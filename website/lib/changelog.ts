@@ -14,6 +14,15 @@ export type Release = {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "1.2.16",
+    date: "2026-11-28",
+    channel: "TestFlight beta",
+    summary: "A Send test error button for checking crash reports.",
+    changes: [
+      "Settings › Share crash reports and usage has a Send test error button in TestFlight builds, which sends one test report to check that reports arrive.",
+    ],
+  },
+  {
     version: "1.2.15",
     date: "2026-11-23",
     channel: "TestFlight beta",
