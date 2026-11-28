@@ -1,0 +1,9 @@
+[Unit]
+Description=ShowRecorder numbers page for the tailnet
+After=network-online.target
+
+[Service]
+Type=oneshot
+EnvironmentFile=-%h/.config/showrecorder/numbers.env
+ExecStart=%h/.local/bin/showrecorder-numbers-page
+TimeoutStartSec=20min

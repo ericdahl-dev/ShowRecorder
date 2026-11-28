@@ -119,6 +119,7 @@ if [ $everything = 1 ]; then
   python3 scripts/test_post_tracker.py
   python3 scripts/test_asc_campaigns.py
   python3 scripts/test_numbers_report.py
+  python3 scripts/test_support_alert.py
   python3 scripts/test_coverage.py
 fi
 
