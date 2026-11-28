@@ -297,5 +297,17 @@ class RenderTests(unittest.TestCase):
         self.assertIn("Site visitors, the last 7 complete days", page)
 
 
+class BundleTests(unittest.TestCase):
+    def test_holds_every_part_and_null_for_a_missing_file(self):
+        now = datetime.datetime(2026, 11, 28, 21, 30, tzinfo=datetime.timezone.utc)
+        b = nr.bundle({"store": {}}, ads={"ads": []}, notes={"needs_you": []}, now=now)
+        self.assertEqual(b["rendered_at"], "2026-11-28T21:30+00:00")
+        self.assertEqual(b["numbers"], {"store": {}})
+        self.assertEqual(b["ads"], {"ads": []})
+        self.assertIsNone(b["glitchtip"])
+        self.assertIsNone(b["apple_ads"])
+        self.assertEqual(set(b), {"rendered_at", "numbers", "ads", "apple_ads", "glitchtip", "notes"})
+
+
 if __name__ == "__main__":
     unittest.main()

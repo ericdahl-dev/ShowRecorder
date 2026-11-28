@@ -1,0 +1,9 @@
+[Unit]
+Description=ShowRecorder support threads waiting on a reply, to Discord
+After=network-online.target
+
+[Service]
+Type=oneshot
+EnvironmentFile=-%h/.config/showrecorder/numbers.env
+ExecStart=%h/.local/bin/showrecorder-support-alert
+TimeoutStartSec=20min
