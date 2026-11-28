@@ -58,8 +58,8 @@ changed_files() {
   git ls-files --others --exclude-standard
 }
 
-vocab=0 package=0 app=0 site=0 mixersim=0 everything=0
-all() { vocab=1 package=1 app=1 site=1 mixersim=1 everything=1; }
+vocab=0 package=0 app=0 site=0 mixersim=0 scripts=0 everything=0
+all() { vocab=1 package=1 app=1 site=1 mixersim=1 scripts=1 everything=1; }
 
 files=$(changed_files | sed '/^$/d' | sort -u)
 if [ "${VERIFY_ALL:-0}" = 1 ] || [ -z "$files" ]; then
@@ -78,6 +78,9 @@ else
       CONTEXT.md | scripts/vocab-*) vocab=1 ;;
       website/*) site=1 ;;
       tools/mixer-sim/*) mixersim=1 ;;
+      # The report, ops and release Python scripts and the hermes jobs build nothing: only their own tests run.
+      # Shell scripts stay under *) below, since the builds and verify.sh itself run them.
+      scripts/*.py | scripts/hermes/* | scripts/__pycache__/*) scripts=1 ;;
       # The site's changelog test reads the release notes.
       docs/release-notes/*) site=1 ;;
       # Claude agent files and .gitignore build nothing.
@@ -100,6 +103,7 @@ plan="spelling"
 [ $app = 1 ] && plan="$plan app"
 [ $site = 1 ] && plan="$plan site"
 [ $mixersim = 1 ] && plan="$plan mixer-sim"
+[ $scripts = 1 ] && plan="$plan scripts"
 echo "== Plan: $plan"
 if [ $skipped_app = 1 ]; then
   echo "== Quick: CI runs the macOS and iOS app builds"
@@ -113,6 +117,10 @@ if [ $everything = 1 ]; then
   ./scripts/test-verify-steps.sh
   ./scripts/test-verify-lock.sh
   ./scripts/test-build-lock.sh
+fi
+
+if [ $scripts = 1 ]; then
+  echo "== Python script tests (scripts/test_*.py)"
   python3 scripts/test_testflight.py
   python3 scripts/test_asc_stats.py
   python3 scripts/test_weekly_numbers.py

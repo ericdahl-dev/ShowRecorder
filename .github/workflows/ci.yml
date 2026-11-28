@@ -15,10 +15,11 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  # Which parts changed: the app (anything outside website/, docs/, design/, .claude/, .gitignore and Markdown files, as verify.sh
-  # sorts them; CONTEXT.md counts as app, for its vocabulary check) and the site (website/, and
-  # docs/release-notes/, which the site's changelog test reads), and the Mixer Link test bench (tools/mixer-sim).
-  # A change to this workflow runs all three.
+  # Which parts changed: the app (anything outside website/, docs/, design/, .claude/, .gitignore, Markdown files and the
+  # Python scripts, as verify.sh sorts them; CONTEXT.md counts as app, for its vocabulary check), the site (website/,
+  # and docs/release-notes/, which the site's changelog test reads), the Mixer Link test bench (tools/mixer-sim) and
+  # the Python scripts (scripts/*.py and scripts/hermes/, which build nothing; shell scripts still count as app).
+  # A change to this workflow runs all four.
   changes:
     name: Changes
     runs-on: ubuntu-latest
@@ -26,6 +27,7 @@ jobs:
       app: ${{ steps.diff.outputs.app }}
       site: ${{ steps.diff.outputs.site }}
       mixersim: ${{ steps.diff.outputs.mixersim }}
+      scripts: ${{ steps.diff.outputs.scripts }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -39,20 +41,24 @@ jobs:
             echo "No usable base; running everything."
             site=true; [ -f website/package.json ] || site=false
             echo "app=true" >> "$GITHUB_OUTPUT"; echo "site=$site" >> "$GITHUB_OUTPUT"
-            echo "mixersim=true" >> "$GITHUB_OUTPUT"; exit 0
+            echo "mixersim=true" >> "$GITHUB_OUTPUT"; echo "scripts=true" >> "$GITHUB_OUTPUT"; exit 0
           fi
           files=$(git diff --name-only "$BASE"...HEAD)
           printf '%s\n' "$files"
-          app=false; site=false; mixersim=false
-          if printf '%s\n' "$files" | grep -qvE '^website/|^docs/|^design/|^\.claude/|^\.gitignore$|\.md$|^$'; then app=true; fi
+          app=false; site=false; mixersim=false; scripts=false
+          py='^scripts/[^/]*\.py$|^scripts/hermes/|^scripts/__pycache__/'
+          if printf '%s\n' "$files" | grep -vE "$py" | grep -qvE '^website/|^docs/|^design/|^\.claude/|^\.gitignore$|\.md$|^$'; then app=true; fi
           if printf '%s\n' "$files" | grep -qxE 'CONTEXT\.md'; then app=true; fi
           if printf '%s\n' "$files" | grep -qE '^website/|^docs/release-notes/|^\.github/workflows/ci\.yml$'; then site=true; fi
           if printf '%s\n' "$files" | grep -qE '^tools/mixer-sim/|^\.github/workflows/ci\.yml$'; then mixersim=true; fi
+          if printf '%s\n' "$files" | grep -qE "$py"'|^\.github/workflows/ci\.yml$'; then scripts=true; fi
+          # An app change runs verify.sh's everything plan locally; here it runs the script tests too.
+          if [ "$app" = true ]; then scripts=true; fi
           # Nothing to build until the site is on this branch.
           if [ ! -f website/package.json ]; then site=false; fi
           echo "app=$app" >> "$GITHUB_OUTPUT"; echo "site=$site" >> "$GITHUB_OUTPUT"
-          echo "mixersim=$mixersim" >> "$GITHUB_OUTPUT"
-          echo "app=$app site=$site mixersim=$mixersim"
+          echo "mixersim=$mixersim" >> "$GITHUB_OUTPUT"; echo "scripts=$scripts" >> "$GITHUB_OUTPUT"
+          echo "app=$app site=$site mixersim=$mixersim scripts=$scripts"
 
   app:
     name: App (${{ matrix.check }})
@@ -260,6 +266,18 @@ jobs:
       - name: Tests
         run: python3 -B -m unittest discover -s tools/mixer-sim/tests -v
 
+  # The report, ops and release Python scripts (scripts/test_*.py): no build, a few seconds.
+  scripts:
+    name: Scripts
+    needs: changes
+    if: needs.changes.outputs.scripts == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tests
+        run: for t in scripts/test_*.py; do echo "== $t"; python3 -B "$t" || exit 1; done
+
   # The required check. It passes when every job that ran passed; skipped jobs are fine.
   # `!cancelled()`, not `always()` (#983): a run that concurrency cancels ends this job as `cancelled` at once. With
   # `always()` it still ran, saw its canceled needs and failed a few seconds later, and that failure could land after
@@ -267,7 +285,7 @@ jobs:
   # only run on a commit and the check stays canceled, so the merge stays blocked.
   gate:
     name: Test and build
-    needs: [changes, app, site, mixer-sim]
+    needs: [changes, app, site, mixer-sim, scripts]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     steps:
@@ -277,9 +295,10 @@ jobs:
           APP: ${{ needs.app.result }}
           SITE: ${{ needs.site.result }}
           MIXERSIM: ${{ needs.mixer-sim.result }}
+          SCRIPTS: ${{ needs.scripts.result }}
         run: |
-          echo "changes=$CHANGES app=$APP site=$SITE mixer-sim=$MIXERSIM"
+          echo "changes=$CHANGES app=$APP site=$SITE mixer-sim=$MIXERSIM scripts=$SCRIPTS"
           [ "$CHANGES" = success ] || exit 1
-          for r in "$APP" "$SITE" "$MIXERSIM"; do
+          for r in "$APP" "$SITE" "$MIXERSIM" "$SCRIPTS"; do
             case "$r" in success|skipped) ;; *) exit 1 ;; esac
           done
