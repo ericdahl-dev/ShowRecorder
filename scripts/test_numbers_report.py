@@ -297,6 +297,26 @@ class RenderTests(unittest.TestCase):
         self.assertIn("Site visitors, the last 7 complete days", page)
 
 
+class GlitchTipTests(unittest.TestCase):
+    NOW = datetime.datetime(2026, 11, 28, 22, 0, tzinfo=datetime.timezone.utc)
+    SINCE = datetime.datetime(2026, 11, 14, tzinfo=datetime.timezone.utc)
+    WEB = [{"title": "RangeError: Maximum call stack size exceeded.", "count": 4, "lastSeen": "2026-11-26T06:24:40.4+00:00"}]
+
+    def test_keeps_app_issues_seen_in_the_window_and_every_open_website_issue(self):
+        app = [{"title": "new", "count": 2, "lastSeen": "2026-11-27T10:00:00Z"},
+               {"title": "old", "count": 9, "lastSeen": "2026-11-01T10:00:00Z"}]
+        g = nr.glitchtip_summary(app, self.WEB, None, self.SINCE, self.NOW)
+        self.assertEqual([i["title"] for i in g["app"]], ["new"])
+        self.assertEqual(g["web"][0]["count"], 4)
+        self.assertEqual(g["read_at"], "2026-11-28T22:00Z")
+
+    def test_a_hand_written_note_stays_with_its_issue(self):
+        previous = {"web": [{"title": self.WEB[0]["title"], "count": 3, "note": "One visitor on the WING guide."}]}
+        g = nr.glitchtip_summary([], self.WEB, previous, self.SINCE, self.NOW)
+        self.assertEqual(g["web"][0]["note"], "One visitor on the WING guide.")
+        self.assertNotIn("note", nr.glitchtip_summary([], self.WEB, None, self.SINCE, self.NOW)["web"][0])
+
+
 class BundleTests(unittest.TestCase):
     def test_holds_every_part_and_null_for_a_missing_file(self):
         now = datetime.datetime(2026, 11, 28, 21, 30, tzinfo=datetime.timezone.utc)

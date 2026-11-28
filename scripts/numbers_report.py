@@ -8,8 +8,9 @@ errors, support and engineering on one HTML page.
 
 Both work in one folder outside the repo, NUMBERS_DIR (default ~/.cache/showrecorder-numbers), because the data
 holds testers' feedback. `collect` reads PostHog, App Store Connect, Chatwoot and GitHub (`gh`; all read only) with the same queries and helpers as
-weekly_numbers.py, so the page, the weekly table and the daily email agree. The rest is written by hand into the
-folder before `render`, since no script can reach it:
+weekly_numbers.py, so the page, the weekly table and the daily email agree. It also rewrites glitchtip.json from
+GlitchTip's API (GLITCHTIP_API_TOKEN, read only), keeping each issue's hand-written note. The rest is written by
+hand into the folder before `render`, since no script can reach it:
   ads.json        Facebook Ads Manager: {"read_at", "range", "start", "budget", "ads": [{"name", "tag", "spent",
                   "impressions", "reach", "clicks", "ends"}], "notices": [...]}
   glitchtip.json  {"read_at", "app": [{"title", "count"}], "web": [{"title", "count", "note"}]}
@@ -231,6 +232,21 @@ def downloads_between(store_daily, start, days):
     first = datetime.date.fromisoformat(start)
     picked = [r["downloads"] for r in store_daily if 0 <= (datetime.date.fromisoformat(r["day"]) - first).days < days]
     return sum(picked) if len(picked) == days else None
+
+
+def glitchtip_summary(app_issues, web_issues, previous, since, now):
+    """glitchtip.json from GlitchTip's issue lists: the app's issues seen since `since` (aware datetime) and the
+    website's unresolved ones. A note written by hand in the previous file stays with its issue's title."""
+    notes = {i["title"]: i["note"] for part in ("app", "web") for i in (previous or {}).get(part, []) if i.get("note")}
+
+    def row(i):
+        r = {"title": i["title"], "count": int(i["count"]), "last_seen": i["lastSeen"]}
+        if i["title"] in notes:
+            r["note"] = notes[i["title"]]
+        return r
+
+    seen = [i for i in app_issues if datetime.datetime.fromisoformat(i["lastSeen"].replace("Z", "+00:00")) >= since]
+    return {"read_at": now.strftime("%Y-%m-%dT%H:%MZ"), "app": [row(i) for i in seen], "web": [row(i) for i in web_issues]}
 
 
 def bundle(n, ads=None, glitchtip=None, notes=None, apple_ads=None, now=None):
@@ -671,6 +687,26 @@ def fetch_support(start):
     return support_summary(conversations, messages, inboxes, start)
 
 
+GLITCHTIP = "https://errors.ericdahl.dev/api/0/projects/ericdahldev"
+
+
+def fetch_glitchtip(since, previous):
+    """glitchtip_summary from GlitchTip's API, read only (GET), or None when GLITCHTIP_API_TOKEN isn't set."""
+    import urllib.request
+    if not os.environ.get("GLITCHTIP_API_TOKEN"):
+        return None
+    headers = {"Authorization": "Bearer " + os.environ["GLITCHTIP_API_TOKEN"]}
+
+    def issues(project, query):
+        url = f"{GLITCHTIP}/{project}/issues/?{query}"
+        with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=60) as r:
+            return json.load(r)
+
+    return glitchtip_summary(issues("showrecorder", "sort=-last_seen&query="),
+                             issues("showrecorder-web", "query=is:unresolved"), previous, since,
+                             datetime.datetime.now(datetime.timezone.utc))
+
+
 REPO = "ericdahl-dev/ShowRecorder"
 
 
@@ -803,6 +839,17 @@ def main():
         print(f"wrote {DIR}/numbers.json: {total.get('downloads')} downloads "
               f"{numbers['store']['first']}..{numbers['store']['last']}, "
               f"review {[(r['platform'], r['review']) for r in numbers['testflight']['beta_review']]}")
+        since = datetime.datetime.combine(today - datetime.timedelta(days=DAYS), datetime.time(),
+                                          datetime.timezone.utc)
+        try:
+            errors = fetch_glitchtip(since, load("glitchtip.json"))
+        except Exception as error:  # the old file stays; the page shows when it was read
+            errors = None
+            print(f"GlitchTip not read ({type(error).__name__}); glitchtip.json kept.", file=sys.stderr)
+        if errors is not None:
+            with open(os.path.join(DIR, "glitchtip.json"), "w") as f:
+                json.dump(errors, f, indent=1)
+            print(f"wrote {DIR}/glitchtip.json: {len(errors['app'])} app, {len(errors['web'])} website issues")
     elif command == "render":
         parts = load("numbers.json"), load("ads.json"), load("glitchtip.json"), load("notes.json"), load("apple_ads.json")
         path = os.path.join(DIR, "showrecorder-numbers.html")
