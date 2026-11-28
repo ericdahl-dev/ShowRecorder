@@ -4,6 +4,7 @@ errors, support and engineering on one HTML page.
 
   doppler run -p ericdahl-dev -c prd -- python3 scripts/numbers_report.py collect   # writes numbers.json
   python3 scripts/numbers_report.py render                                          # writes showrecorder-numbers.html
+                                                                                    # and showrecorder-numbers.json
 
 Both work in one folder outside the repo, NUMBERS_DIR (default ~/.cache/showrecorder-numbers), because the data
 holds testers' feedback. `collect` reads PostHog, App Store Connect, Chatwoot and GitHub (`gh`; all read only) with the same queries and helpers as
@@ -230,6 +231,14 @@ def downloads_between(store_daily, start, days):
     first = datetime.date.fromisoformat(start)
     picked = [r["downloads"] for r in store_daily if 0 <= (datetime.date.fromisoformat(r["day"]) - first).days < days]
     return sum(picked) if len(picked) == days else None
+
+
+def bundle(n, ads=None, glitchtip=None, notes=None, apple_ads=None, now=None):
+    """Everything the page is drawn from, as one JSON document (showrecorder-numbers.json, served beside the page as
+    numbers.json): the collected numbers and each hand-read file as it was read, with null for a missing one."""
+    now = now or datetime.datetime.now(datetime.timezone.utc)
+    return {"rendered_at": now.isoformat(timespec="minutes"), "numbers": n, "ads": ads, "apple_ads": apple_ads,
+            "glitchtip": glitchtip, "notes": notes}
 
 
 def render(n, ads=None, glitchtip=None, notes=None, apple_ads=None):
@@ -795,12 +804,13 @@ def main():
               f"{numbers['store']['first']}..{numbers['store']['last']}, "
               f"review {[(r['platform'], r['review']) for r in numbers['testflight']['beta_review']]}")
     elif command == "render":
-        page = render(load("numbers.json"), load("ads.json"), load("glitchtip.json"), load("notes.json"),
-                      load("apple_ads.json"))
+        parts = load("numbers.json"), load("ads.json"), load("glitchtip.json"), load("notes.json"), load("apple_ads.json")
         path = os.path.join(DIR, "showrecorder-numbers.html")
         with open(path, "w") as f:
-            f.write(page)
-        print(f"wrote {path}")
+            f.write(render(*parts))
+        with open(os.path.join(DIR, "showrecorder-numbers.json"), "w") as f:
+            json.dump(bundle(*parts), f, indent=1)
+        print(f"wrote {path} and showrecorder-numbers.json")
     else:
         sys.exit(__doc__)
 

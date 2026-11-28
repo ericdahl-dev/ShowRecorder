@@ -1,6 +1,6 @@
 #!/bin/bash
 # Hourly on hermes (README.md here): collects and renders the numbers report, and puts it where `tailscale serve`
-# shows it on the tailnet only. Read only everywhere; secrets come from Doppler at run time.
+# shows it on the tailnet only: the page at /numbers/ and its data at /numbers.json. Read only everywhere; secrets come from Doppler at run time.
 set -euo pipefail
 : "${NUMBERS_DIR:=$HOME/.cache/showrecorder-numbers}"
 export NUMBERS_DIR
@@ -11,4 +11,5 @@ git fetch -q origin main && git checkout -q main && git reset -q --hard origin/m
 doppler run -p ericdahl-dev -c prd -- python3 scripts/numbers_report.py collect
 python3 scripts/numbers_report.py render
 mkdir -p "$HOME/www/numbers"
+install -m 644 "$NUMBERS_DIR/showrecorder-numbers.json" "$HOME/www/numbers.json"
 install -m 644 "$NUMBERS_DIR/showrecorder-numbers.html" "$HOME/www/numbers/index.html"
