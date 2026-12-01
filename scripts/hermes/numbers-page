@@ -13,3 +13,7 @@ python3 scripts/numbers_report.py render
 mkdir -p "$HOME/www/numbers"
 install -m 644 "$NUMBERS_DIR/showrecorder-numbers.json" "$HOME/www/numbers.json"
 install -m 644 "$NUMBERS_DIR/showrecorder-numbers.html" "$HOME/www/numbers/index.html"
+# One copy a day of everything the page was drawn from, hand-read files included; each run replaces the day's copy,
+# so the last run of the day is the one kept. Private: it holds testers' feedback.
+install -d -m 700 "$NUMBERS_DIR/history"
+install -m 600 "$NUMBERS_DIR/showrecorder-numbers.json" "$NUMBERS_DIR/history/$(date +%F).json"

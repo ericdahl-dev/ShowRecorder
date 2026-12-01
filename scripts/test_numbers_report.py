@@ -72,6 +72,29 @@ class StoreTests(unittest.TestCase):
         self.assertEqual(nr.store_days({}, [D(2026, 11, 15)], "app", "showrecorder", {"USD": 1}), ([], None))
 
 
+class WeekTests(unittest.TestCase):
+    def test_weeks_run_monday_to_sunday_from_launch_to_yesterday(self):
+        weeks = nr.week_windows(D(2026, 11, 11))
+        self.assertEqual([(w.start, w.end) for w in weeks],
+                         [(D(2026, 10, 28), D(2026, 11, 1)), (D(2026, 11, 2), D(2026, 11, 8)),
+                          (D(2026, 11, 9), D(2026, 11, 10))])
+        self.assertEqual(nr.week_windows(wn.LAUNCH), [])
+
+    def test_counts_visitors_and_app_store_numbers_per_week(self):
+        weeks = nr.week_windows(D(2026, 11, 11))
+        site = [(D(2026, 10, 28), "a", "facebook", "fbad-x32", ""), (D(2026, 10, 28), "b", "", "", ""),
+                (D(2026, 11, 2), "a", "", "", "")]
+        pro = {"Product Type Identifier": "IA1", "SKU": "pro", "Parent Identifier": "showrecorder",
+               "Developer Proceeds": "3.50", "Apple Identifier": "proid"}
+        reports = {"2026-10-30": report({"Product Type Identifier": "1", "Units": "4"}, pro),
+                   "2026-11-03": report({"Product Type Identifier": "1", "Units": "2"})}
+        rows = nr.week_rows(site, reports, weeks, "app", "showrecorder", {"USD": 1})
+        self.assertEqual([(r["start"], r["visitors"], r["facebook"], r["downloads"], r["pro"], r["proceeds_usd"],
+                           r["report_days"]) for r in rows],
+                         [("2026-10-28", 2, 1, 4, 1, 3.5, 1), ("2026-11-02", 1, 0, 2, 0, 0.0, 1),
+                          ("2026-11-09", 0, 0, None, None, None, 0)])
+
+
 class FeedbackTests(unittest.TestCase):
     def test_counts_erics_feedback_and_lists_the_rest_without_names(self):
         response = {
@@ -221,6 +244,18 @@ class RenderTests(unittest.TestCase):
                      "Waiting for review", "Mac 1.1.21 is “Prepare for submission”", "XYZ 5.00",
                      "averaged <strong>100</strong> visitors a day, against 10 the week before", "<th>14 days</th>"):
             self.assertIn(text, page)
+
+    def test_shows_every_week_since_launch_with_a_total(self):
+        n = numbers()
+        n["weeks"] = [{"start": "2026-10-28", "end": "2026-11-01", "visitors": 30, "facebook": 0, "downloads": 40,
+                       "pro": 2, "pro_codes": 0, "proceeds_usd": 7.0, "report_days": 5},
+                      {"start": "2026-11-16", "end": "2026-11-17", "visitors": 12, "facebook": 5, "downloads": None,
+                       "pro": None, "pro_codes": None, "proceeds_usd": None, "report_days": 0}]
+        page = nr.render(n)
+        for text in ("Since launch, by week", "<td>Oct 28-Nov 1</td>", "<td>Nov 16-17</td>",
+                     "<strong>42</strong>", "<strong>40</strong>", "<strong>$7.00</strong>"):
+            self.assertIn(text, page)
+        self.assertNotIn("Since launch, by week", nr.render(numbers()))
 
     def test_compares_downloads_in_the_week_from_the_ads_start_with_the_week_before(self):
         page = nr.render(numbers(), ADS)
