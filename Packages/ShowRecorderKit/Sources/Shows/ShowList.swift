@@ -1,6 +1,7 @@
 import BroadcastWave
 import Destinations
 import Foundation
+import TakeFile
 
 /// One line of the Show list.
 public struct ShowSummary: Equatable, Sendable, Identifiable {
@@ -74,7 +75,7 @@ public enum ShowList {
         func names(in parent: URL?) -> [String] {
             guard let parent, let all = try? fm.contentsOfDirectory(atPath: parent.path) else { return [] }
             // Only Show folders: a stray folder would list with no date, as Dec 31 of year 0 (#1021).
-            return all.filter { !$0.hasPrefix(".") && ShowDeleter.isShowFolder(parent.appending(path: $0, directoryHint: .isDirectory)) }
+            return all.filter { !$0.hasPrefix(".") && ShowList.isShowFolder(parent.appending(path: $0, directoryHint: .isDirectory)) }
         }
         return Set(names(in: device) + names(in: drive)).map { name in
             let folder = device.appending(path: name, directoryHint: .isDirectory)
@@ -96,6 +97,16 @@ public enum ShowList {
         .sorted { ($0.startedAt, $0.name) > ($1.startedAt, $1.name) }
     }
 
+    /// A real folder (not a link) that is a Show: it has a `Show.json` or at least one "Take NN" folder. The Show list
+    /// and deleting a Show use the same rule, so the list shows only what can be deleted (#1021).
+    public static func isShowFolder(_ folder: URL) -> Bool {
+        let fm = FileManager.default
+        guard let values = try? folder.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey]),
+              values.isDirectory == true, values.isSymbolicLink != true else { return false }
+        if fm.fileExists(atPath: folder.appending(path: ShowFile.fileName).path) { return true }
+        return ((try? fm.contentsOfDirectory(atPath: folder.path)) ?? []).contains { $0.hasPrefix("Take ") }
+    }
+
     /// The date a "YYYY-MM-DD …" folder name starts with, at local midnight.
     private static func dateInName(_ name: String) -> Date? {
         let parts = name.prefix(10).split(separator: "-").compactMap { Int($0) }
@@ -111,7 +122,7 @@ public enum ShowList {
         return takeMetadata(in: showFolder).map { $0.take.outcome(ofCopy: copy) }.max { order.firstIndex(of: $0)! < order.firstIndex(of: $1)! } ?? .complete
     }
 
-    static func takeMetadata(in showFolder: URL) -> [(folder: URL, take: TakeMetadata)] {
+    public static func takeMetadata(in showFolder: URL) -> [(folder: URL, take: TakeMetadata)] {
         // A folder whose name starts with "." isn't a Take, such as one a move set aside (#630).
         let entries = ((try? FileManager.default.contentsOfDirectory(at: showFolder, includingPropertiesForKeys: nil)) ?? [])
             .filter { !$0.lastPathComponent.hasPrefix(".") }
@@ -126,7 +137,7 @@ public enum ShowList {
     /// Drive only (ADR 0006) the Drive holds the audio: a Take with no Device folder is read from the Drive, and one the
     /// Device keeps only as stand-ins is as long as the longer of the Drive's Stems and its stand-ins, whose Stems cover
     /// only `start..<end`.
-    static func takeLengths(deviceShow: URL, driveShow: URL?) -> [(take: TakeMetadata, frames: UInt64)] {
+    public static func takeLengths(deviceShow: URL, driveShow: URL?) -> [(take: TakeMetadata, frames: UInt64)] {
         func frames(_ folder: URL, _ take: TakeMetadata) -> UInt64 {
             take.usbChannels.compactMap { try? StemFile.inspect(folder.appending(path: $0.stemFile)).frameCount }.max() ?? 0
         }
