@@ -144,7 +144,8 @@ public enum ShowList {
         let device = takeMetadata(in: deviceShow)
         var lengths: [Int: (take: TakeMetadata, frames: UInt64)] = [:]
         for (folder, take) in device where take.standIns == nil { lengths[take.take] = (take, frames(folder, take)) }
-        for (folder, take) in driveShow.map(takeMetadata(in:)) ?? [] where lengths[take.take] == nil {
+        let drive: [(folder: URL, take: TakeMetadata)] = driveShow.map { takeMetadata(in: $0) } ?? []
+        for (folder, take) in drive where lengths[take.take] == nil {
             lengths[take.take] = (take, frames(folder, take))
         }
         for (_, take) in device {
