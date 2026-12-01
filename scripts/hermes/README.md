@@ -12,6 +12,14 @@ The page's hand-read parts (Facebook ads, Apple Ads, GlitchTip, notes) are the J
 `~/.cache/showrecorder-numbers` on hermes. They are copied there from the machine that reads them, after each update:
 `scp ~/.cache/showrecorder-numbers/{ads,apple_ads,glitchtip,notes}.json hermes:.cache/showrecorder-numbers/`.
 
+History stays in the same folder, which is private to hermes:
+- `history/YYYY-MM-DD.json` holds the day's last `showrecorder-numbers.json`, with the snapshot-only parts (TestFlight
+  testers and Beta Review, support, the hand-read ads) as they stood that day.
+- `sales/YYYY-MM-DD.txt` holds Apple's daily sales reports, each fetched once. Apple serves daily reports for about
+  a year, so this copy is the only one after that.
+
+The page's "Since launch, by week" table is built from PostHog and those reports on every run.
+
 `~/.config/showrecorder/numbers.env` (not in git) sets `MINE`, Eric's TestFlight addresses.
 
 ## Install or update

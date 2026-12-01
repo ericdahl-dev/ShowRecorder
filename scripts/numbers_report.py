@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """The ShowRecorder numbers report: two weeks of the site, Facebook ads, App Store sales, TestFlight, app usage,
-errors, support and engineering on one HTML page.
+errors, support and engineering on one HTML page, and the site and App Store for every week since launch.
 
   doppler run -p ericdahl-dev -c prd -- python3 scripts/numbers_report.py collect   # writes numbers.json
   python3 scripts/numbers_report.py render                                          # writes showrecorder-numbers.html
@@ -17,6 +17,7 @@ hand into the folder before `render`, since no script can reach it:
   apple_ads.json  Apple Ads (dashboard now, its API later): {"read_at", "range", "start", "credit", "campaigns":
                   [{"name", "status", "daily_budget", "spent", "impressions", "taps", "installs"}],
                   "keywords": [{"text", "spent", "taps", "installs"}]}
+  sales/          Apple's daily sales reports, written by `collect`, each fetched once (sales_reports).
   notes.json      {"needs_you": [{"tag", "level", "text"}], "feedback_notes": {"<feedback date>": "..."},
                   "sections": [{"title", "src", "points": [...]}], "price_check": {"label", "needs"}}
 A missing file leaves its part out. MINE (comma-separated) is Eric's TestFlight addresses: his own feedback is
@@ -93,6 +94,31 @@ def store_days(reports, days, app_id, sku, rates, total_days=DAYS):
     published = [datetime.date.fromisoformat(r["day"]) for r in out][-total_days:]
     total = wn.app_store_numbers(reports, wn.Window(min(published), max(published)), app_id, sku, rates) if out else None
     return out, total
+
+
+def week_windows(today):
+    """Monday-to-Sunday weeks from launch (wn.LAUNCH) to yesterday, the first and last cut to those days."""
+    end = today - datetime.timedelta(days=1)
+    monday = wn.LAUNCH - datetime.timedelta(days=wn.LAUNCH.weekday())
+    weeks = []
+    while monday <= end and wn.LAUNCH <= end:
+        weeks.append(wn.Window(max(monday, wn.LAUNCH), min(monday + datetime.timedelta(days=6), end)))
+        monday += datetime.timedelta(days=7)
+    return weeks
+
+
+def week_rows(site_rows, reports, weeks, app_id, sku, rates):
+    """[{start, end, visitors, facebook, downloads, pro, pro_codes, proceeds_usd, report_days}] for each week since
+    launch. `site_rows` are site_days rows with each week's first day in place of the day, one per visitor and
+    week. The App Store numbers are None for a week Apple has published no day of yet."""
+    site = site_days(site_rows, [w.start for w in weeks])
+    out = []
+    for w, s in zip(weeks, site):
+        n = wn.app_store_numbers(reports, w, app_id, sku, rates)
+        out.append({"start": w.start.isoformat(), "end": w.end.isoformat(), "visitors": s["visitors"],
+                    "facebook": s["facebook"], **{k: n[k] for k in ("downloads", "pro", "pro_codes", "proceeds_usd")},
+                    "report_days": len(n["report_days"])})
+    return out
 
 
 def split_feedback(response, mine):
@@ -368,6 +394,30 @@ def render(n, ads=None, glitchtip=None, notes=None, apple_ads=None):
                             f"</strong>.")
     versions.append(f'{len(tf["reviews"])} written App Store reviews in the last ten.' if tf["reviews"]
                     else "No written App Store reviews.")
+    weeks_html = ""
+    if n.get("weeks"):
+        weeks = n["weeks"]
+
+        def blank(v, fmt=str):
+            return "–" if v is None else fmt(v)
+
+        rows = [[esc(wn.Window(datetime.date.fromisoformat(w["start"]), datetime.date.fromisoformat(w["end"])).label),
+                 w["visitors"], w["facebook"], blank(w["downloads"]), blank(w["pro"]), blank(w["proceeds_usd"], money)]
+                for w in weeks]
+        published = [w for w in weeks if w["downloads"] is not None]
+        rows.append(["<strong>Since launch</strong>", f'<strong>{sum(w["visitors"] for w in weeks)}</strong>',
+                     f'<strong>{sum(w["facebook"] for w in weeks)}</strong>',
+                     f'<strong>{sum(w["downloads"] for w in published)}</strong>',
+                     f'<strong>{sum(w["pro"] for w in published)}</strong>',
+                     f'<strong>{money(sum(w["proceeds_usd"] for w in published))}</strong>'])
+        weeks_html = section("Since launch, by week", f"PostHog and App Store Connect, {long_day(wn.LAUNCH.isoformat())} on "
+                             f"· {read_at(n['collected_at'])}",
+                             table(["Week", "Site visitors", "From Facebook", "Downloads", "Pro purchases", "Proceeds"],
+                                   rows, right=(1, 2, 3, 4, 5)),
+                             points(["Weeks run Monday to Sunday. A visitor counts once a week, so the total counts "
+                                     "someone who came back in a later week again.",
+                                     "App Store weeks hold the days Apple has published; the newest is usually short a "
+                                     "day or two. Pro purchases leave out offer codes; proceeds are in USD at today's rates."]))
     marker = next((i for i, r in enumerate(shown) if ads and r["day"] == ads.get("start")), None)
     app_store = section("App Store", f"App Store Connect sales reports, {span} · {read_at(n['collected_at'])}",
                         '<div class="chart"><div class="legend"><span><i style="background:var(--accent)"></i>'
@@ -538,8 +588,8 @@ def render(n, ads=None, glitchtip=None, notes=None, apple_ads=None):
     updated = read_at(n["collected_at"])
     return (PAGE_HEAD + f'<main><header><div class="eyebrow">ShowRecorder · updated {esc(updated)}</div>'
             "<h1>ShowRecorder numbers</h1><p class=\"lede\">The last two weeks of website traffic, Facebook ads, App "
-            "Store sales, TestFlight, app usage and errors. Each section says when its numbers were read.</p>"
-            f"</header>{strip}{website}{ads_html}{apple_html}{app_store}{testflight}{usage}{errors}{support_html}{eng_html}"
+            "Store sales, TestFlight, app usage and errors, and every week since launch. Each section says when its numbers were read.</p>"
+            f"</header>{strip}{website}{ads_html}{apple_html}{app_store}{weeks_html}{testflight}{usage}{errors}{support_html}{eng_html}"
             f"{extra_sections}{needs}<footer>Built by scripts/numbers_report.py from PostHog (Owned Sites), App Store "
             "Connect, Chatwoot, GitHub, "
             "and hand-read Apple Ads, "
@@ -657,6 +707,40 @@ def fetch_site(start, end):
     return visitors, clicks, usage
 
 
+def fetch_site_weeks(start, end):
+    """site_days rows for week_rows: one per visitor and Monday-to-Sunday week, from `start` to `end`."""
+    day = f"toDate(toTimeZone(timestamp, '{wn.TIME_ZONE}'))"
+    site = f"properties.$host = '{wn.SITE}' AND {day} >= toDate('{start}') AND {day} <= toDate('{end}')"
+    return [(datetime.date.fromisoformat(r[0]), *r[1:]) for r in wn.posthog(
+        f"SELECT toString(greatest(toMonday({day}), toDate('{start}'))) w, toString(person_id), "
+        f"argMin(properties.utm_source, timestamp), argMin(properties.utm_campaign, timestamp), "
+        f"argMin(properties.$referring_domain, timestamp) FROM events WHERE event = '$pageview' AND {site} "
+        f"GROUP BY w, person_id LIMIT 50000")]
+
+
+def sales_reports(start, end):
+    """wn.fetch_sales_reports, keeping each published day in DIR/sales/<day>.txt: Apple doesn't change a daily report
+    once it's out, so each is fetched once, and the folder keeps them past the year Apple serves them for."""
+    import asc_stats
+    folder = os.path.join(DIR, "sales")
+    os.makedirs(folder, mode=0o700, exist_ok=True)
+    reports, day = {}, start
+    while day <= end:
+        path = os.path.join(folder, f"{day.isoformat()}.txt")
+        if os.path.exists(path):
+            with open(path) as f:
+                reports[day.isoformat()] = f.read()
+        else:
+            text = asc_stats.sales_report(day.isoformat())
+            if text is not None:
+                with open(os.open(path + ".part", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as f:
+                    f.write(text)
+                os.replace(path + ".part", path)
+                reports[day.isoformat()] = text
+        day += datetime.timedelta(days=1)
+    return reports
+
+
 CHATWOOT = "https://chatwoot.ericdahl.dev"
 
 
@@ -767,8 +851,12 @@ def collect(today):
     store_span = [today - datetime.timedelta(days=back) for back in range(2 * DAYS, 0, -1)]
     with asc_stats.asc_key():
         app_id, sku = asc_stats.app_ids()
-        reports = wn.fetch_sales_reports(store_span[0], store_span[-1])
-        daily, total = store_days(reports, store_span, app_id, sku, wn.usd_rates())
+        reports = sales_reports(min(store_span[0], wn.LAUNCH), store_span[-1])
+        rates = wn.usd_rates()
+        daily, total = store_days(reports, store_span, app_id, sku, rates)
+        weeks = week_windows(today)
+        if weeks:
+            out["weeks"] = week_rows(fetch_site_weeks(weeks[0].start, weeks[-1].end), reports, weeks, app_id, sku, rates)
         shown = total["report_days"] if total else []
         summary = asc_stats.summarize({d: reports[d] for d in shown}, app_id, sku)
         out["store"] = {"daily": daily, "total": total, "first": shown[0] if shown else None,
