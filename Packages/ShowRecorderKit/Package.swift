@@ -70,6 +70,7 @@ let package = Package(
             .product(name: "PostHog", package: "posthog-ios"),
         ]),
         .testTarget(name: "DestinationsTests", dependencies: ["Destinations"]),
+        .testTarget(name: "ShowsTests", dependencies: ["Shows", "TakeFile", "BroadcastWave", "Destinations"]),
         .testTarget(name: "TakeActivityTests", dependencies: ["TakeActivity"]),
         .testTarget(name: "AutoGainTests", dependencies: ["AutoGain"]),
         .testTarget(name: "WatchRemoteTests", dependencies: ["WatchRemote"]),

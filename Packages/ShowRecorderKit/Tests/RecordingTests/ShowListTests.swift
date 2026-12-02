@@ -285,4 +285,20 @@ struct ShowListTests {
         #expect(ShowList.read(device: device, drive: drive).map(\.takeCount) == [2])
         #expect(abs(try #require(both.currentShow).recordedSeconds(leavingOut: nil) - 0.02) < 0.000_1)
     }
+
+    @Test("A Take the recorder wrote opens for playback with each Stem on its own USB Channel (#1282)")
+    func recordedTakeOpens() async throws {
+        let recorder = recorder()
+        let audio = FakeAudioDevice(inputChannelCount: 3)
+        try recorder.getReady(audio)
+        try recorder.startTake()
+        audio.deliver(Array(repeating: Array(repeating: Float(0.1), count: 480), count: 3))
+        try await recorder.stopTake()
+        recorder.standDown()
+
+        let take = try #require(ShowList.takes(deviceShow: device.appending(path: "2026-10-06 Show"), driveShow: nil).first)
+        #expect(take.stems.map(\.usbChannels) == [[1], [2], [3]])
+        #expect(take.copy == .device && take.outcome == .complete && take.silentUSBChannels.isEmpty)
+        #expect(take.sampleRate == 48_000)
+    }
 }
