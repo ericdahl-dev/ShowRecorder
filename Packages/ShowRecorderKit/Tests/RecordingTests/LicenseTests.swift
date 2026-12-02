@@ -51,6 +51,18 @@ struct LicenseTests {
         #expect(Self.free.templateAccess(isRecording: true) == .takeRunning)
     }
 
+    @Test("Playing a Take back is Pro, and never while a Take or its files are busy (#1257)")
+    func playbackAccess() {
+        #expect(Self.free.playbackAccess(takeBusy: false) == .proOnly)
+        for license in [Self.trial, Self.pro, Self.unknown, Self.notOffered] {
+            #expect(license.playbackAccess(takeBusy: false) == .usable)
+        }
+        #expect(Self.pro.playbackAccess(takeBusy: true) == .takeRunning)
+        #expect(Self.free.playbackAccess(takeBusy: true) == .takeRunning)
+        #expect(PlaybackAccess.usable.note == nil)
+        #expect(PlaybackAccess.proOnly.note == "Listening to a Take is part of Pro.")
+    }
+
     @Test("Settings names the plan, and says it's checking until the App Store answers")
     func planTitle() {
         #expect(Self.free.planTitle == "Free")
