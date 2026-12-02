@@ -23,6 +23,9 @@ struct ShowDetailView: View {
                     }
                     ForEach(takes) { take in
                         Section {
+                            if TakePlaybackAvailability.isAvailableInThisBuild {
+                                PlayBar(model: model, take: take.number) { play(take: take.number) }
+                            }
                             if take.markers.isEmpty {
                                 Text("No Markers").secondaryText()
                             }
@@ -79,6 +82,8 @@ struct ShowDetailView: View {
         .navigationBarTitleDisplayMode(.inline)
         #endif
         .task { await reload() }
+        // Leaving the Show stops playback, and the recorder gets Ready again.
+        .onDisappear { model.player.stop() }
         .sheet(item: Binding(get: { deletingFile.map { FileID(take: $0.take, channel: $0.channel) } }, set: { deletingFile = $0.map { ($0.take, $0.channel) } })) { id in
             DeleteShowSheet(model: model, show: show, take: id.take, channel: id.channel) { Task { await reload() } }
                 .modifier(AppearanceRoot(mode: model.appearance))
@@ -142,6 +147,84 @@ struct ShowDetailView: View {
         default: message = "That Marker couldn't be renamed."
         }
         await reload()
+    }
+}
+
+extension ShowDetailView {
+    /// Plays Take `number`, or pauses and resumes it when it's the one loaded. The Take is opened from the Copy best to
+    /// play (`ShowList.takes`); for the Drive's, the Drive is held for as long as it plays.
+    fileprivate func play(take number: Int) {
+        if model.player.takeNumber == number {
+            model.player.togglePlay()
+            return
+        }
+        let store = model.drive.store, deviceShow = show.folder, name = show.name
+        Task {
+            let opened: (TakeContents?, DriveAccess?) = await Task.detached {
+                let access = store.beginAccess()
+                let driveShow = access?.folder.appending(path: name, directoryHint: .isDirectory)
+                let take = ShowList.takes(deviceShow: deviceShow, driveShow: driveShow).first { $0.metadata.take == number }
+                return (take, access)
+            }.value
+            guard let contents = opened.0 else {
+                opened.1?.end()
+                message = "\(TakeMetadata.name(take: number)) couldn't be found on the Device or the Drive."
+                return
+            }
+            let access = contents.copy == .drive ? opened.1 : nil
+            if contents.copy != .drive { opened.1?.end() }
+            model.startPlayback(contents, take: number, driveAccess: access)
+        }
+    }
+}
+
+/// One Take's play bar (#1257): previous Marker, back 10 s, play or pause, forward 10 s, next Marker, the time, and a
+/// solo choice once the Take is loaded.
+private struct PlayBar: View {
+    let model: RecordScreenModel
+    let take: Int
+    let onPlay: () -> Void
+
+    var body: some View {
+        let player = model.player
+        let current = player.takeNumber == take ? player.transport : nil
+        let access = model.playbackAccess
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 20) {
+                Button { player.previousMarker() } label: { Image(systemName: "backward.end.fill") }
+                    .accessibilityLabel("Previous Marker").disabled(current == nil)
+                Button { player.skip(-TakeTransport.skipSeconds) } label: { Image(systemName: "gobackward.10") }
+                    .accessibilityLabel("Back 10 seconds").disabled(current == nil)
+                Button(action: onPlay) { Image(systemName: current?.isPlaying == true ? "pause.fill" : "play.fill").font(.title2) }
+                    .accessibilityLabel(current?.isPlaying == true ? "Pause" : "Play").disabled(access != .usable)
+                Button { player.skip(TakeTransport.skipSeconds) } label: { Image(systemName: "goforward.10") }
+                    .accessibilityLabel("Forward 10 seconds").disabled(current == nil)
+                Button { player.nextMarker() } label: { Image(systemName: "forward.end.fill") }
+                    .accessibilityLabel("Next Marker").disabled(current == nil)
+                Spacer()
+                if let current {
+                    Text("\(Self.clock(current.seconds)) / \(Self.clock(current.lengthSeconds))").monospacedDigit().secondaryText()
+                }
+            }
+            .buttonStyle(.borderless)
+            if let current, current.take.stems.count > 1 {
+                Picker("Solo", selection: Binding(get: { current.soloChannel ?? 0 }, set: { player.solo($0 == 0 ? nil : $0) })) {
+                    Text("All Stems").tag(0)
+                    ForEach(current.take.stems, id: \.file) { stem in
+                        Text("\(stem.usbChannels.map(String.init).joined(separator: "-"))  \(stem.name)").tag(stem.usbChannels.first ?? 0)
+                    }
+                }
+            }
+            if let note = access.note { Text(note).secondaryText() }
+            if player.errorTake == take, let error = player.error { Text(error).errorText() }
+        }
+    }
+
+    /// "1:05" or "1:02:05".
+    static func clock(_ seconds: Double) -> String {
+        let total = Int(seconds.rounded(.down))
+        let h = total / 3600, m = total / 60 % 60, s = total % 60
+        return h > 0 ? String(format: "%d:%02d:%02d", h, m, s) : String(format: "%d:%02d", m, s)
     }
 }
 

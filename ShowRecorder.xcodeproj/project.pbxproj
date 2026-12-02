@@ -65,6 +65,7 @@
 		C8FAB22502DCD4DD3F5DED9D /* NewShowSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 391362E4626ED278BF3DF54D /* NewShowSheet.swift */; };
 		C9A86B331CB95AFDA60C89EC /* AutoGainSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 72C6BE33F49834B5129EA247 /* AutoGainSheet.swift */; };
 		CD0970AC1E67A961E697395E /* ShowDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2220CC601D180E6771D03197 /* ShowDetailView.swift */; };
+		307FDC5A4F15F965B7DC9500 /* TakePlayer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2407B865C5C1B4E9489217E0 /* TakePlayer.swift */; };
 		CEBB4F6E4EDB75CF2144D738 /* HoldToStopRecordButton.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0BD8856753920B8E59A371BE /* HoldToStopRecordButton.swift */; };
 		CFC9F8D3194115954ABE8B0D /* Destinations in Frameworks */ = {isa = PBXBuildFile; productRef = 2A213300C93BF0054D83D85D /* Destinations */; };
 		D1B69547449C5B4B58E8DBEA /* MixerLink in Frameworks */ = {isa = PBXBuildFile; productRef = 3F4AE86B4D698E33356CCFFE /* MixerLink */; };
@@ -142,6 +143,7 @@
 		1BA48054FA4738E31732A40E /* DemoLink.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DemoLink.swift; sourceTree = "<group>"; };
 		1D92CE73B1DEF77200CB6705 /* DemoStemsDevice.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DemoStemsDevice.swift; sourceTree = "<group>"; };
 		2220CC601D180E6771D03197 /* ShowDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShowDetailView.swift; sourceTree = "<group>"; };
+		2407B865C5C1B4E9489217E0 /* TakePlayer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TakePlayer.swift; sourceTree = "<group>"; };
 		252D564B3B9FE54ED487A88C /* FindMixersRow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FindMixersRow.swift; sourceTree = "<group>"; };
 		2794C7A06BF3F0B4E5F274F6 /* DemoAudioDevice.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DemoAudioDevice.swift; sourceTree = "<group>"; };
 		38DF639C46586DCDF4866E87 /* QuitGuard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuitGuard.swift; sourceTree = "<group>"; };
@@ -314,6 +316,7 @@
 				D83A06F2A87BD02D91E46F2B /* SaveBackgroundTask.swift */,
 				8CC47A3C7EE61A034F3F6FE0 /* SettingsView.swift */,
 				2220CC601D180E6771D03197 /* ShowDetailView.swift */,
+				2407B865C5C1B4E9489217E0 /* TakePlayer.swift */,
 				034579A5DCE44DCC61521CA4 /* ShowListView.swift */,
 				A570C7ADCE1D60BED124A213 /* ShowRecorder.entitlements */,
 				848566071F05B3D655086E7A /* ShowRecorder.storekit */,
@@ -603,6 +606,7 @@
 				5728BC31633F5D4D4AB0BF99 /* SaveBackgroundTask.swift in Sources */,
 				BDB211EC46C2B160A043D06F /* SettingsView.swift in Sources */,
 				CD0970AC1E67A961E697395E /* ShowDetailView.swift in Sources */,
+				307FDC5A4F15F965B7DC9500 /* TakePlayer.swift in Sources */,
 				255D20FDD3402F29F4A72FE9 /* ShowListView.swift in Sources */,
 				1D0AAB2401EFEADA6CDDEB2C /* ShowRecorderApp.swift in Sources */,
 				E8ED4177702282C467A8AC09 /* SoundcheckView.swift in Sources */,

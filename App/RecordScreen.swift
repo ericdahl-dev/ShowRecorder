@@ -751,6 +751,8 @@ final class RecordScreenModel {
     let drive: DriveFolderModel
     /// The Drive speed test (#807, Debug only); while it runs Record is locked.
     let speedTest = DriveSpeedTestModel()
+    /// Plays a finished Take from the Show detail (#1257), only while the recorder is stood down.
+    let player = TakePlayer()
     @ObservationIgnored private let saveTask = SaveBackgroundTask()
     /// The Mixer Link as the app uses it (#556).
     let mixer: MixerSession
@@ -893,6 +895,12 @@ final class RecordScreenModel {
                 }
                 // Whoever started or ended the Take: Stop, the watch, or the recorder itself (#551).
                 guard let self else { return }
+                // Record always wins (#1257): the recorder getting Ready or a Take starting, from anywhere (the record
+                // button, the watch, the Live Activity, a Mixer trigger), stops playback.
+                switch event {
+                case .ready, .takeStarted: self.player.stop()
+                default: break
+                }
                 // Crash reports and usage (ADR 0007): take_started and take_stopped, off the audio path.
                 self.takeTelemetry.handle(event, context: TakeContext(
                     recorder: self.recorder, mixerFamily: self.mixer.family.map { String(describing: $0) }))
@@ -1416,6 +1424,25 @@ final class RecordScreenModel {
     /// Whether Templates can be used now: between Takes, and on Pro or the Trial once Pro is offered.
     var templateAccess: TemplateAccess {
         pro.license().templateAccess(isRecording: recorder.isRecording)
+    }
+
+    /// Whether a Take can be played back now (#1257): Pro, and never while a Take is running, starting or finishing, or
+    /// Takes are moving.
+    var playbackAccess: PlaybackAccess {
+        pro.license().playbackAccess(takeBusy: recorder.isRecording || recorder.isStarting || recorder.isFinishing || recorder.isMoving)
+    }
+
+    /// Plays Take `number` from `contents`: stands the recorder down first (never during a Take), so playback has the
+    /// audio session to itself; once playback stops the recorder gets Ready again. Holds `driveAccess` while it plays.
+    func startPlayback(_ contents: TakeContents, take number: Int, driveAccess: DriveAccess?) {
+        guard TakePlaybackAvailability.isAvailableInThisBuild, playbackAccess == .usable else {
+            driveAccess?.end()
+            return
+        }
+        player.onStop = { [weak self] in self?.sequencer.screenAppeared() }
+        sequencer.screenDisappeared()
+        player.load(contents, take: number, driveAccess: driveAccess)
+        player.togglePlay()
     }
 
     /// Saves this setup as a Template named `name`: the typed channel names, the open Show's venue, the Pre-roll, Record
