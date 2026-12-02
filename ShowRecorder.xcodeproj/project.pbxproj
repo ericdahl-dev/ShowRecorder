@@ -501,6 +501,7 @@
 			mainGroup = 0F3D60D88E0358A4BF77F4DA;
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
+				C9E226DC74877D7738D3D6D0 /* XCRemoteSwiftPackageReference "ShowKit" */,
 				5DB02B24CB6B6C775EF1D338 /* XCLocalSwiftPackageReference "Packages/ShowRecorderKit" */,
 			);
 			preferredProjectObjectVersion = 77;
@@ -1007,9 +1008,21 @@
 		};
 /* End XCLocalSwiftPackageReference section */
 
+/* Begin XCRemoteSwiftPackageReference section */
+		C9E226DC74877D7738D3D6D0 /* XCRemoteSwiftPackageReference "ShowKit" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/ericdahl-dev/ShowKit";
+			requirement = {
+				kind = exactVersion;
+				version = 0.1.0;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
 /* Begin XCSwiftPackageProductDependency section */
 		06DFC4C4263644F94AB1BE1B /* AudioIO */ = {
 			isa = XCSwiftPackageProductDependency;
+			package = C9E226DC74877D7738D3D6D0 /* XCRemoteSwiftPackageReference "ShowKit" */;
 			productName = AudioIO;
 		};
 		088A13AE7FA3CCC83D48ADB2 /* TelemetrySinks */ = {
@@ -1018,10 +1031,12 @@
 		};
 		2A213300C93BF0054D83D85D /* Destinations */ = {
 			isa = XCSwiftPackageProductDependency;
+			package = C9E226DC74877D7738D3D6D0 /* XCRemoteSwiftPackageReference "ShowKit" */;
 			productName = Destinations;
 		};
 		3F4AE86B4D698E33356CCFFE /* MixerLink */ = {
 			isa = XCSwiftPackageProductDependency;
+			package = C9E226DC74877D7738D3D6D0 /* XCRemoteSwiftPackageReference "ShowKit" */;
 			productName = MixerLink;
 		};
 		47B54BB211AC8DBB5B2896CB /* TakeActivity */ = {
@@ -1034,6 +1049,7 @@
 		};
 		B522A67B83347A950AE9826A /* Telemetry */ = {
 			isa = XCSwiftPackageProductDependency;
+			package = C9E226DC74877D7738D3D6D0 /* XCRemoteSwiftPackageReference "ShowKit" */;
 			productName = Telemetry;
 		};
 		BBE7703958E4B165D4C0B1E7 /* WatchRemote */ = {
@@ -1046,6 +1062,7 @@
 		};
 		F366717F80C358C5B3DD7D70 /* CoreAudioIO */ = {
 			isa = XCSwiftPackageProductDependency;
+			package = C9E226DC74877D7738D3D6D0 /* XCRemoteSwiftPackageReference "ShowKit" */;
 			productName = CoreAudioIO;
 		};
 		F6DD90F1FF19921D6607F431 /* WatchRemote */ = {

@@ -2,7 +2,7 @@
 
 `mixer_sim.py` answers on the network like a Behringer mixer, so the app's Mixer Link can be tried from a real
 iPhone, iPad or Mac without the mixer on the desk. It answers the same messages the app's drivers send
-(`Packages/ShowRecorderKit/Sources/MixerLink/`), from a scene file: model, firmware, Source names and colors, USB
+(ShowKit's `Sources/MixerLink/`, ericdahl-dev/ShowKit), from a scene file: model, firmware, Source names and colors, USB
 routing, preamp gains and the settings Mix Hold reads. A scene can be changed live while a Take runs, and the mixer
 can be made to misbehave (answer late, drop off, answer discovery only).
 
@@ -134,8 +134,9 @@ and arguments (or the text), plus a line per command:
 
 ## Scenes
 
-A scene is a JSON file in `tools/mixer-sim/scenes/`. They are plain data, and the package's Swift tests load the
-same files as fixtures: `SimScene` (`Packages/ShowRecorderKit/Tests/MixerLinkTests/Support/SimScene.swift`) turns a
+A scene is a JSON file in `tools/mixer-sim/scenes/`. They are plain data, and ShowKit's Swift tests load copies of
+the same files as fixtures (its `Tests/MixerLinkTests/Scenes/`): **when a scene changes here, copy it to ShowKit too**,
+and the other way round. `SimScene` (ShowKit's `Tests/MixerLinkTests/Support/SimScene.swift`) turns a
 scene into the Swift fake mixer's state, so the drivers are tested against the band the simulator answers with.
 It reads all three families' scenes (a WING scene's `channels` are let through unread: the driver never asks for
 them). It refuses a key it doesn't read yet: when a scene gains a key, teach `SimScene` the key

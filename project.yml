@@ -10,6 +10,10 @@ options:
 packages:
   ShowRecorderKit:
     path: Packages/ShowRecorderKit
+  # The modules shared with SoundcheckPlayer (ShowKit#3), pinned exactly as in Packages/ShowRecorderKit/Package.swift.
+  ShowKit:
+    url: https://github.com/ericdahl-dev/ShowKit
+    exactVersion: 0.1.0
 
 settings:
   base:
@@ -34,22 +38,22 @@ targets:
       storeKitConfiguration: App/ShowRecorder.storekit
       testTargets: [AppTests]
     dependencies:
-      - package: ShowRecorderKit
+      - package: ShowKit
         product: AudioIO
       - package: ShowRecorderKit
         product: Recording
-      - package: ShowRecorderKit
+      - package: ShowKit
         product: CoreAudioIO
-      - package: ShowRecorderKit
+      - package: ShowKit
         product: MixerLink
-      - package: ShowRecorderKit
+      - package: ShowKit
         product: Destinations
       - package: ShowRecorderKit
         product: TakeActivity
       - package: ShowRecorderKit
         product: WatchRemote
       # Crash reports and usage (ADR 0007, #1026).
-      - package: ShowRecorderKit
+      - package: ShowKit
         product: Telemetry
       - package: ShowRecorderKit
         product: TelemetrySinks
