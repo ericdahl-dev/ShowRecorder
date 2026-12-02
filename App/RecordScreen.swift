@@ -898,7 +898,8 @@ final class RecordScreenModel {
                 // Record always wins (#1257): the recorder getting Ready or a Take starting, from anywhere (the record
                 // button, the watch, the Live Activity, a Mixer trigger), stops playback.
                 switch event {
-                case .ready, .takeStarted: self.player.stop()
+                case .ready: self.player.stop(reason: "the recorder got Ready")
+                case .takeStarted: self.player.stop(reason: "a Take started")
                 default: break
                 }
                 // Crash reports and usage (ADR 0007): take_started and take_stopped, off the audio path.
@@ -1850,6 +1851,9 @@ final class RecordScreenModel {
         var readyRoute = Self.currentRouteSignature()
         for await _ in NotificationCenter.default.notifications(named: AVAudioSession.routeChangeNotification).map({ _ in () }) {
             let route = Self.currentRouteSignature()
+            // Playback switches the session to play only, which drops the input from the route (#1257): not an input
+            // change. readyRoute stays as it was, so the recorder's own session coming back afterwards isn't one either.
+            guard player.takeNumber == nil else { continue }
             guard route != readyRoute else { continue }
             readyRoute = route
             devices = Self.availableDevices()

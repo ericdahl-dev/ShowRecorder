@@ -19,6 +19,8 @@ final class TakePlayer {
     private(set) var error: String?
     /// The Take `error` is about.
     private(set) var errorTake: Int?
+    /// Why playback last stopped or paused on its own, shown under the play bar in Debug builds (#1257).
+    private(set) var lastStop: String?
     /// Called once playback has fully stopped and the audio session is released, so the recorder can get Ready again.
     @ObservationIgnored var onStop: (() -> Void)?
 
@@ -38,6 +40,7 @@ final class TakePlayer {
         // Switching Takes isn't the end of playback: the recorder stays down, so `onStop` isn't called.
         stop(notifying: false)
         error = nil
+        lastStop = nil
         errorTake = number
         // The session plays before the engine is built: an engine built while the recorder's record-only session was
         // still current was stopped by iOS about half a second into the first Play, when the category then changed
@@ -102,8 +105,9 @@ final class TakePlayer {
 
     /// Stops playback, unloads the Take and releases the audio session and the Drive. Safe to call at any time.
     /// `notifying` false leaves `onStop` uncalled, for loading another Take.
-    func stop(notifying: Bool = true) {
+    func stop(notifying: Bool = true, reason: String = "stopped") {
         guard engine != nil || transport != nil else { return }
+        lastStop = "Stopped: \(reason), at \(transport.map { String(format: "%.1f", $0.seconds) } ?? "?") s"
         ticker?.cancel()
         ticker = nil
         stopNodes()
@@ -181,6 +185,7 @@ final class TakePlayer {
                 // and Play goes on from there, rather than playing on to the wrong output.
                 if self.engine?.isRunning != true {
                     if let played = self.playedFrame() { transport.reached(frame: played) }
+                    self.lastStop = String(format: "Paused: the engine stopped, at %.1f s", transport.seconds)
                     transport.pause()
                     self.transport = transport
                     self.stopNodes()
@@ -188,7 +193,11 @@ final class TakePlayer {
                 }
                 if let played = self.playedFrame() { transport.reached(frame: played) }
                 self.transport = transport
-                if !transport.isPlaying { self.stopNodes(); return }
+                if !transport.isPlaying {
+                    self.lastStop = String(format: "Ended: reached %.1f s of %.1f s", transport.seconds, transport.lengthSeconds)
+                    self.stopNodes()
+                    return
+                }
             }
         }
     }

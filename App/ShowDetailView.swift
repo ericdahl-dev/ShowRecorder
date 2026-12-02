@@ -84,7 +84,7 @@ struct ShowDetailView: View {
         #endif
         .task { await reload() }
         // Leaving the Show stops playback, and the recorder gets Ready again.
-        .onDisappear { model.player.stop() }
+        .onDisappear { model.player.stop(reason: "left the Show") }
         .sheet(item: Binding(get: { deletingFile.map { FileID(take: $0.take, channel: $0.channel) } }, set: { deletingFile = $0.map { ($0.take, $0.channel) } })) { id in
             DeleteShowSheet(model: model, show: show, take: id.take, channel: id.channel) { Task { await reload() } }
                 .modifier(AppearanceRoot(mode: model.appearance))
@@ -218,6 +218,9 @@ private struct PlayBar: View {
             }
             if let note = access.note { Text(note).secondaryText() }
             if player.errorTake == take, let error = player.error { Text(error).errorText() }
+            #if DEBUG
+            if player.errorTake == take, let lastStop = player.lastStop { Text(lastStop).font(.caption).secondaryText() }
+            #endif
         }
     }
 
