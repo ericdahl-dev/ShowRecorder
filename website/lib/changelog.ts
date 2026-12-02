@@ -14,6 +14,17 @@ export type Release = {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "1.3.0",
+    date: "2026-12-02",
+    channel: "TestFlight beta",
+    summary: "Listen to a Take in the app.",
+    changes: [
+      "Each Take in a Show has a play bar: play and pause, back and forward 10 seconds, previous and next Marker, and Solo to hear one Stem on its own. A Pro feature, in TestFlight builds.",
+      "Pressing Play stands the recorder down while you listen; pressing record stops playback and records as usual.",
+      "Auto-gain's Undo stays usable on Free after the Trial ends.",
+    ],
+  },
+  {
     version: "1.2.16",
     date: "2026-11-28",
     channel: "TestFlight beta",
