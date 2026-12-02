@@ -78,8 +78,9 @@ jobs:
       - uses: actions/checkout@v4
 
       # Swift package checkouts (sentry-cocoa and posthog-ios): about a minute of cloning and working copies per job
-      # without it. Keyed on the pinned versions, one cache per check (each fills different folders). Only sources:
-      # nothing compiled is cached, so a stale cache can't hide a build problem.
+      # without it. Keyed on Package.swift, which pins exact versions (Package.resolved isn't committed), one cache per
+      # check (each fills different folders). Sources and the Sentry binary (.build/artifacts, which
+      # workspace-state.json points to) only: nothing compiled is cached, so a stale cache can't hide a build problem.
       - name: Cache Swift package checkouts
         uses: actions/cache@v4
         with:
@@ -87,9 +88,10 @@ jobs:
             ~/Library/Caches/org.swift.swiftpm
             Packages/ShowRecorderKit/.build/repositories
             Packages/ShowRecorderKit/.build/checkouts
+            Packages/ShowRecorderKit/.build/artifacts
             Packages/ShowRecorderKit/.build/workspace-state.json
             build/dd/SourcePackages
-          key: swiftpm-${{ runner.os }}-${{ matrix.check }}-${{ hashFiles('Packages/ShowRecorderKit/Package.resolved') }}
+          key: swiftpm-${{ runner.os }}-${{ matrix.check }}-${{ hashFiles('Packages/ShowRecorderKit/Package.swift') }}
           restore-keys: swiftpm-${{ runner.os }}-${{ matrix.check }}-
 
       - name: Show toolchain
