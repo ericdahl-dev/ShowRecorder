@@ -23,6 +23,19 @@ public struct ShowSummary: Equatable, Sendable, Identifiable {
     /// The folder to hand to the share sheet or Files: the Device Copy, with its Stems, report and Reaper
     /// project. Nil when the Show is only on the Drive, which is a disk of its own.
     public var shareFolder: URL? { deviceCopy == nil ? nil : folder }
+
+    public init(name: String, folder: URL, startedAt: Date, takeCount: Int, duration: TimeInterval, deviceCopy: CopyOutcome?,
+                driveCopy: CopyOutcome?, driveCopyWritten: Bool? = nil, driveConnected: Bool = false) {
+        self.name = name
+        self.folder = folder
+        self.startedAt = startedAt
+        self.takeCount = takeCount
+        self.duration = duration
+        self.deviceCopy = deviceCopy
+        self.driveCopy = driveCopy
+        self.driveCopyWritten = driveCopyWritten
+        self.driveConnected = driveConnected
+    }
 }
 
 /// The one quiet line under a Show in the list, shown only when a Copy isn't complete.
@@ -30,6 +43,11 @@ public struct CopyNote: Equatable, Sendable {
     public enum Severity: Equatable, Sendable { case warning, problem }
     public var text: String
     public var severity: Severity
+
+    public init(text: String, severity: Severity) {
+        self.text = text
+        self.severity = severity
+    }
 }
 
 extension ShowSummary {
