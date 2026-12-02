@@ -77,6 +77,21 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # Swift package checkouts (sentry-cocoa and posthog-ios): about a minute of cloning and working copies per job
+      # without it. Keyed on the pinned versions, one cache per check (each fills different folders). Only sources:
+      # nothing compiled is cached, so a stale cache can't hide a build problem.
+      - name: Cache Swift package checkouts
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/Library/Caches/org.swift.swiftpm
+            Packages/ShowRecorderKit/.build/repositories
+            Packages/ShowRecorderKit/.build/checkouts
+            Packages/ShowRecorderKit/.build/workspace-state.json
+            build/dd/SourcePackages
+          key: swiftpm-${{ runner.os }}-${{ matrix.check }}-${{ hashFiles('Packages/ShowRecorderKit/Package.resolved') }}
+          restore-keys: swiftpm-${{ runner.os }}-${{ matrix.check }}-
+
       - name: Show toolchain
         run: |
           xcodebuild -version
@@ -176,6 +191,7 @@ jobs:
         run: >
           xcodebuild -project ShowRecorder.xcodeproj -scheme ShowRecorder
           -destination 'generic/platform=iOS Simulator' -derivedDataPath build/dd
+          ARCHS=arm64 ONLY_ACTIVE_ARCH=YES
           CODE_SIGNING_ALLOWED=NO build
 
   # codecov/project and codecov/patch are required on main. When the app job is skipped (a website-only change),
