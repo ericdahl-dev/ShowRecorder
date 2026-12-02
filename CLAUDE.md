@@ -10,6 +10,16 @@
 - Run `scripts/preflight.sh` before anything that touches the icon, Info.plist, the privacy manifest or entitlements.
 - The Demo signal is compiled into Release but offered only in Debug and TestFlight builds, never the App Store build (`DemoSignalAvailability`).
 
+## Shared code lives in ShowKit (since 2026-12-02)
+
+AudioIO, CoreAudioIO, BroadcastWave, OSC, MixerLink, AutoGain, Telemetry, Destinations, TakeFile and Shows moved to
+[ericdahl-dev/ShowKit](https://github.com/ericdahl-dev/ShowKit) with their history (ShowKit#3), shared with SoundcheckPlayer.
+ShowRecorderKit keeps Recording, ShowReport, ProjectExport, TakeActivity, WatchRemote and TelemetrySinks, and depends
+on ShowKit at an exact version (`Packages/ShowRecorderKit/Package.swift` and `project.yml`, kept the same). A change to
+shared code is a ShowKit PR and release, then a version bump here. The mixer simulator's scenes are copied in ShowKit's
+`Tests/MixerLinkTests/Scenes/`: change both. Release branches cut before the move (`release/1.1`, `release/1.2`) keep their
+own copy; port a fix to them by hand.
+
 ## Rules
 
 - Do not push a release tag unless Eric asks for it in this conversation; a tag uploads a build to his testers.
