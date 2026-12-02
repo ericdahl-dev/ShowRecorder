@@ -39,6 +39,20 @@ final class TakePlayer {
         stop(notifying: false)
         error = nil
         errorTake = number
+        // The session plays before the engine is built: an engine built while the recorder's record-only session was
+        // still current was stopped by iOS about half a second into the first Play, when the category then changed
+        // (Eric's iPhone, 2026-12-02). The second Play worked, as the session was already set.
+        #if os(iOS)
+        do {
+            let session = AVAudioSession.sharedInstance()
+            try session.setCategory(.playback, mode: .default)
+            try session.setActive(true)
+        } catch {
+            driveAccess?.end()
+            self.error = "Couldn't play: \(error.localizedDescription)"
+            return
+        }
+        #endif
         let engine = AVAudioEngine()
         var opened: [(stem: TakeContents.Stem, node: AVAudioPlayerNode, file: AVAudioFile)] = []
         for stem in contents.stems {
@@ -120,11 +134,6 @@ final class TakePlayer {
     private func start(at frame: Int) {
         guard let engine else { return }
         do {
-            #if os(iOS)
-            let session = AVAudioSession.sharedInstance()
-            try session.setCategory(.playback, mode: .default)
-            try session.setActive(true)
-            #endif
             if !engine.isRunning { try engine.start() }
         } catch {
             self.error = "Couldn't play: \(error.localizedDescription)"
@@ -168,6 +177,15 @@ final class TakePlayer {
             while !Task.isCancelled {
                 try? await Task.sleep(for: .milliseconds(100))
                 guard let self, var transport = self.transport, transport.isPlaying else { return }
+                // iOS stops the engine on a configuration change (another route, headphones out): pause where it was,
+                // and Play goes on from there, rather than playing on to the wrong output.
+                if self.engine?.isRunning != true {
+                    if let played = self.playedFrame() { transport.reached(frame: played) }
+                    transport.pause()
+                    self.transport = transport
+                    self.stopNodes()
+                    return
+                }
                 if let played = self.playedFrame() { transport.reached(frame: played) }
                 self.transport = transport
                 if !transport.isPlaying { self.stopNodes(); return }
