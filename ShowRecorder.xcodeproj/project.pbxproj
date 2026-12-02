@@ -8,6 +8,7 @@
 
 /* Begin PBXBuildFile section */
 		01E4851C32FBDE4D3CCC11D7 /* DriveFolderModelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C8309F65F6D2135D9274A367 /* DriveFolderModelTests.swift */; };
+		07A2B5C4C91A8DF67E26B4B2 /* TakePlayer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E253FF8BEC914DD4D41A160 /* TakePlayer.swift */; };
 		07FB0DD2A97E806B1CB409A1 /* TrialSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = DDDF413BFBEF5212621189D4 /* TrialSheet.swift */; };
 		0AFD0C740A130CFC0DDF7E9D /* HoldToStopButton.swift in Sources */ = {isa = PBXBuildFile; fileRef = EB84E97783AC024563C212F7 /* HoldToStopButton.swift */; };
 		1339BC14126FF5CDF750BC20 /* TakeLiveActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 95E36C84780061B781FBBE4D /* TakeLiveActivity.swift */; };
@@ -36,8 +37,11 @@
 		4B277180EC441F56D74ED665 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 8F032F2B06E5F2F3AA51A95B /* Assets.xcassets */; };
 		4ED0D022389613E78380D23E /* TrialSheetTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC392AB28BE7D826B3A9216D /* TrialSheetTests.swift */; };
 		5728BC31633F5D4D4AB0BF99 /* SaveBackgroundTask.swift in Sources */ = {isa = PBXBuildFile; fileRef = D83A06F2A87BD02D91E46F2B /* SaveBackgroundTask.swift */; };
+		5CFE2DBA2D31FD906993F115 /* Telemetry in Frameworks */ = {isa = PBXBuildFile; productRef = B522A67B83347A950AE9826A /* Telemetry */; };
 		5D5D12F59403A4A68536795A /* SupportMail.swift in Sources */ = {isa = PBXBuildFile; fileRef = E951F97A3A234FFB9E4215B5 /* SupportMail.swift */; };
+		5FD132AD2A1123B084439C54 /* AppTelemetry.swift in Sources */ = {isa = PBXBuildFile; fileRef = C904468F632FB21CD9A390EB /* AppTelemetry.swift */; };
 		67544CE867E86B27CB07C95E /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = FEA294E3885AFF04F6D8CED9 /* Assets.xcassets */; };
+		6BFF07D7B10241B06A7C54B0 /* TelemetrySection.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F7D098FDCAC3BD735E16E27 /* TelemetrySection.swift */; };
 		70AA117DAA1414DE3DC7CC7F /* RecordScreen+Watch.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC3CAB67C71FB3C5018C1B22 /* RecordScreen+Watch.swift */; };
 		722E175492AEBC8B8B8304BE /* RemoteView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9383D6894516F217BC4158B8 /* RemoteView.swift */; };
 		75CA30F76EAD77FB29C41E7C /* StatusStrip.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3F25297D625A2C059541D858 /* StatusStrip.swift */; };
@@ -46,8 +50,6 @@
 		7F1555A334A37A41677E5B47 /* TakeActivity in Frameworks */ = {isa = PBXBuildFile; productRef = 4DDAD2337FDDC304B0F1E946 /* TakeActivity */; };
 		86D02F5B48C3A86B008A219F /* TrialNoteTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9258491DEF2285144B77ED93 /* TrialNoteTests.swift */; };
 		876AC19AE21C45AFA7E6C512 /* SupportSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = 74ACE7E232B13FE02C923373 /* SupportSection.swift */; };
-		BA8BFF0914F9A9605251266C /* TelemetrySection.swift in Sources */ = {isa = PBXBuildFile; fileRef = A9CF7B82A3E93D337B3AC74B /* TelemetrySection.swift */; };
-		135A7907C63B8886260FE840 /* AppTelemetry.swift in Sources */ = {isa = PBXBuildFile; fileRef = DF191012370D6D9CC7A0FF22 /* AppTelemetry.swift */; };
 		992430B53737588E241A07B2 /* RecordScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 84AAAF44EF0038E4AFC2D899 /* RecordScreen.swift */; };
 		9FD36E125AA2BC7EE8AAEAD5 /* MonitorExperiment.swift in Sources */ = {isa = PBXBuildFile; fileRef = D942D124B2BCC55DD0044462 /* MonitorExperiment.swift */; };
 		A159D220EC3F72CD05142F7A /* LaunchFlag.swift in Sources */ = {isa = PBXBuildFile; fileRef = 625D1286301830679767FD67 /* LaunchFlag.swift */; };
@@ -65,16 +67,14 @@
 		C8FAB22502DCD4DD3F5DED9D /* NewShowSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 391362E4626ED278BF3DF54D /* NewShowSheet.swift */; };
 		C9A86B331CB95AFDA60C89EC /* AutoGainSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 72C6BE33F49834B5129EA247 /* AutoGainSheet.swift */; };
 		CD0970AC1E67A961E697395E /* ShowDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2220CC601D180E6771D03197 /* ShowDetailView.swift */; };
-		307FDC5A4F15F965B7DC9500 /* TakePlayer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2407B865C5C1B4E9489217E0 /* TakePlayer.swift */; };
 		CEBB4F6E4EDB75CF2144D738 /* HoldToStopRecordButton.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0BD8856753920B8E59A371BE /* HoldToStopRecordButton.swift */; };
 		CFC9F8D3194115954ABE8B0D /* Destinations in Frameworks */ = {isa = PBXBuildFile; productRef = 2A213300C93BF0054D83D85D /* Destinations */; };
 		D1B69547449C5B4B58E8DBEA /* MixerLink in Frameworks */ = {isa = PBXBuildFile; productRef = 3F4AE86B4D698E33356CCFFE /* MixerLink */; };
 		D21BC5FCF582EFFE9FB1139F /* ShowRecorderWatchApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = F4BD6DB3A3F8D99EBA48DB48 /* ShowRecorderWatchApp.swift */; };
 		DA46657B1E3BAA150CD1F749 /* SupportMailTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F3D98E5C83E528C4AEB5B355 /* SupportMailTests.swift */; };
 		DE5FD4B161A06DAE42652163 /* WatchRemote in Frameworks */ = {isa = PBXBuildFile; productRef = BBE7703958E4B165D4C0B1E7 /* WatchRemote */; };
-		E8B185D8D368C25946EB9781 /* TelemetrySinks in Frameworks */ = {isa = PBXBuildFile; productRef = A338FE70FFA909F80737DA91 /* TelemetrySinks */; };
-		C0F85FB1CB17F667F63642CE /* Telemetry in Frameworks */ = {isa = PBXBuildFile; productRef = C43B1E7B06EBACC3DB050530 /* Telemetry */; };
 		E1A7E2310CDCF098C85053B3 /* TakeActivity in Frameworks */ = {isa = PBXBuildFile; productRef = 47B54BB211AC8DBB5B2896CB /* TakeActivity */; };
+		E7E085F3976D0C9A75919356 /* TelemetrySinks in Frameworks */ = {isa = PBXBuildFile; productRef = 088A13AE7FA3CCC83D48ADB2 /* TelemetrySinks */; };
 		E81A70130E30A8E156EDA841 /* AudioIO in Frameworks */ = {isa = PBXBuildFile; productRef = 06DFC4C4263644F94AB1BE1B /* AudioIO */; };
 		E8ED4177702282C467A8AC09 /* SoundcheckView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6D7ADCDE507077F908B89E77 /* SoundcheckView.swift */; };
 		F0A5153775BAC95DDB97A860 /* PlaceMarkerIntent.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E985CF3CE8841F8B27E26DC /* PlaceMarkerIntent.swift */; };
@@ -143,7 +143,6 @@
 		1BA48054FA4738E31732A40E /* DemoLink.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DemoLink.swift; sourceTree = "<group>"; };
 		1D92CE73B1DEF77200CB6705 /* DemoStemsDevice.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DemoStemsDevice.swift; sourceTree = "<group>"; };
 		2220CC601D180E6771D03197 /* ShowDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShowDetailView.swift; sourceTree = "<group>"; };
-		2407B865C5C1B4E9489217E0 /* TakePlayer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TakePlayer.swift; sourceTree = "<group>"; };
 		252D564B3B9FE54ED487A88C /* FindMixersRow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FindMixersRow.swift; sourceTree = "<group>"; };
 		2794C7A06BF3F0B4E5F274F6 /* DemoAudioDevice.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DemoAudioDevice.swift; sourceTree = "<group>"; };
 		38DF639C46586DCDF4866E87 /* QuitGuard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuitGuard.swift; sourceTree = "<group>"; };
@@ -156,6 +155,8 @@
 		4848C84B8C23B1500159B172 /* RecordScreenSnapshotTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecordScreenSnapshotTests.swift; sourceTree = "<group>"; };
 		497820F0F5EF694FC7765883 /* DriveFolderModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DriveFolderModel.swift; sourceTree = "<group>"; };
 		4AE3649927662D4F08EC25D9 /* MeterGridTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MeterGridTests.swift; sourceTree = "<group>"; };
+		4F7D098FDCAC3BD735E16E27 /* TelemetrySection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TelemetrySection.swift; sourceTree = "<group>"; };
+		5E253FF8BEC914DD4D41A160 /* TakePlayer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TakePlayer.swift; sourceTree = "<group>"; };
 		5E878A7AD64F581255B82A6E /* ProSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProSection.swift; sourceTree = "<group>"; };
 		5E985CF3CE8841F8B27E26DC /* PlaceMarkerIntent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaceMarkerIntent.swift; sourceTree = "<group>"; };
 		625D1286301830679767FD67 /* LaunchFlag.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LaunchFlag.swift; sourceTree = "<group>"; };
@@ -164,8 +165,6 @@
 		73AD2B8943A74372332C3D8E /* DriveSpeedTestModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DriveSpeedTestModel.swift; sourceTree = "<group>"; };
 		7433F0C38BA17BE5139E5326 /* ShowRecorderApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShowRecorderApp.swift; sourceTree = "<group>"; };
 		74ACE7E232B13FE02C923373 /* SupportSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SupportSection.swift; sourceTree = "<group>"; };
-		A9CF7B82A3E93D337B3AC74B /* TelemetrySection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TelemetrySection.swift; sourceTree = "<group>"; };
-		DF191012370D6D9CC7A0FF22 /* AppTelemetry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppTelemetry.swift; sourceTree = "<group>"; };
 		7D19A6F0E786B644500ED381 /* ThisHardware.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ThisHardware.swift; sourceTree = "<group>"; };
 		803373069C5B52C0B8A79AD8 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		848566071F05B3D655086E7A /* ShowRecorder.storekit */ = {isa = PBXFileReference; path = ShowRecorder.storekit; sourceTree = "<group>"; };
@@ -190,6 +189,7 @@
 		BC392AB28BE7D826B3A9216D /* TrialSheetTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrialSheetTests.swift; sourceTree = "<group>"; };
 		BFEAAED834B651D2EB178389 /* TakeLiveActivityWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TakeLiveActivityWidget.swift; sourceTree = "<group>"; };
 		C8309F65F6D2135D9274A367 /* DriveFolderModelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DriveFolderModelTests.swift; sourceTree = "<group>"; };
+		C904468F632FB21CD9A390EB /* AppTelemetry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppTelemetry.swift; sourceTree = "<group>"; };
 		CAE710202D63B74CD7D41083 /* ShowRecorderWatch.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = ShowRecorderWatch.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		D83A06F2A87BD02D91E46F2B /* SaveBackgroundTask.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SaveBackgroundTask.swift; sourceTree = "<group>"; };
 		D942D124B2BCC55DD0044462 /* MonitorExperiment.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MonitorExperiment.swift; sourceTree = "<group>"; };
@@ -237,8 +237,8 @@
 				CFC9F8D3194115954ABE8B0D /* Destinations in Frameworks */,
 				E1A7E2310CDCF098C85053B3 /* TakeActivity in Frameworks */,
 				DE5FD4B161A06DAE42652163 /* WatchRemote in Frameworks */,
-				E8B185D8D368C25946EB9781 /* TelemetrySinks in Frameworks */,
-				C0F85FB1CB17F667F63642CE /* Telemetry in Frameworks */,
+				5CFE2DBA2D31FD906993F115 /* Telemetry in Frameworks */,
+				E7E085F3976D0C9A75919356 /* TelemetrySinks in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -287,6 +287,7 @@
 			isa = PBXGroup;
 			children = (
 				3F1B5EEDD8FA484B7416BB0B /* AppearanceStyle.swift */,
+				C904468F632FB21CD9A390EB /* AppTelemetry.swift */,
 				0862F49085300EE64A47A859 /* AppVersion.swift */,
 				8F032F2B06E5F2F3AA51A95B /* Assets.xcassets */,
 				A28ABB2DC3361762848F2190 /* AudioSessionEvents.swift */,
@@ -316,7 +317,6 @@
 				D83A06F2A87BD02D91E46F2B /* SaveBackgroundTask.swift */,
 				8CC47A3C7EE61A034F3F6FE0 /* SettingsView.swift */,
 				2220CC601D180E6771D03197 /* ShowDetailView.swift */,
-				2407B865C5C1B4E9489217E0 /* TakePlayer.swift */,
 				034579A5DCE44DCC61521CA4 /* ShowListView.swift */,
 				A570C7ADCE1D60BED124A213 /* ShowRecorder.entitlements */,
 				848566071F05B3D655086E7A /* ShowRecorder.storekit */,
@@ -325,9 +325,9 @@
 				3F25297D625A2C059541D858 /* StatusStrip.swift */,
 				E951F97A3A234FFB9E4215B5 /* SupportMail.swift */,
 				74ACE7E232B13FE02C923373 /* SupportSection.swift */,
-				A9CF7B82A3E93D337B3AC74B /* TelemetrySection.swift */,
-				DF191012370D6D9CC7A0FF22 /* AppTelemetry.swift */,
 				95E36C84780061B781FBBE4D /* TakeLiveActivity.swift */,
+				5E253FF8BEC914DD4D41A160 /* TakePlayer.swift */,
+				4F7D098FDCAC3BD735E16E27 /* TelemetrySection.swift */,
 				7D19A6F0E786B644500ED381 /* ThisHardware.swift */,
 				DDDF413BFBEF5212621189D4 /* TrialSheet.swift */,
 				B226D8F0693756FC24B78255 /* WatchLink.swift */,
@@ -426,8 +426,8 @@
 				2A213300C93BF0054D83D85D /* Destinations */,
 				47B54BB211AC8DBB5B2896CB /* TakeActivity */,
 				BBE7703958E4B165D4C0B1E7 /* WatchRemote */,
-				A338FE70FFA909F80737DA91 /* TelemetrySinks */,
-				C43B1E7B06EBACC3DB050530 /* Telemetry */,
+				B522A67B83347A950AE9826A /* Telemetry */,
+				088A13AE7FA3CCC83D48ADB2 /* TelemetrySinks */,
 			);
 			productName = ShowRecorder;
 			productReference = DBBDC7B3AA4C8B14B57747DD /* ShowRecorder.app */;
@@ -578,6 +578,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				5FD132AD2A1123B084439C54 /* AppTelemetry.swift in Sources */,
 				2AF765A05EE05F3C4D63AB9B /* AppVersion.swift in Sources */,
 				4B1D83A876DD31D7B6E31F73 /* AppearanceStyle.swift in Sources */,
 				27511B0372DDD64DA03A84AC /* AudioSessionEvents.swift in Sources */,
@@ -606,16 +607,15 @@
 				5728BC31633F5D4D4AB0BF99 /* SaveBackgroundTask.swift in Sources */,
 				BDB211EC46C2B160A043D06F /* SettingsView.swift in Sources */,
 				CD0970AC1E67A961E697395E /* ShowDetailView.swift in Sources */,
-				307FDC5A4F15F965B7DC9500 /* TakePlayer.swift in Sources */,
 				255D20FDD3402F29F4A72FE9 /* ShowListView.swift in Sources */,
 				1D0AAB2401EFEADA6CDDEB2C /* ShowRecorderApp.swift in Sources */,
 				E8ED4177702282C467A8AC09 /* SoundcheckView.swift in Sources */,
 				75CA30F76EAD77FB29C41E7C /* StatusStrip.swift in Sources */,
 				5D5D12F59403A4A68536795A /* SupportMail.swift in Sources */,
 				876AC19AE21C45AFA7E6C512 /* SupportSection.swift in Sources */,
-				BA8BFF0914F9A9605251266C /* TelemetrySection.swift in Sources */,
-				135A7907C63B8886260FE840 /* AppTelemetry.swift in Sources */,
 				1339BC14126FF5CDF750BC20 /* TakeLiveActivity.swift in Sources */,
+				07A2B5C4C91A8DF67E26B4B2 /* TakePlayer.swift in Sources */,
+				6BFF07D7B10241B06A7C54B0 /* TelemetrySection.swift in Sources */,
 				3930FE44AD5ADF645A034892 /* ThisHardware.swift in Sources */,
 				07FB0DD2A97E806B1CB409A1 /* TrialSheet.swift in Sources */,
 				FFB051D0C43CF1136FC20431 /* WatchLink.swift in Sources */,
@@ -1012,6 +1012,10 @@
 			isa = XCSwiftPackageProductDependency;
 			productName = AudioIO;
 		};
+		088A13AE7FA3CCC83D48ADB2 /* TelemetrySinks */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = TelemetrySinks;
+		};
 		2A213300C93BF0054D83D85D /* Destinations */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = Destinations;
@@ -1028,17 +1032,13 @@
 			isa = XCSwiftPackageProductDependency;
 			productName = TakeActivity;
 		};
+		B522A67B83347A950AE9826A /* Telemetry */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = Telemetry;
+		};
 		BBE7703958E4B165D4C0B1E7 /* WatchRemote */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = WatchRemote;
-		};
-		A338FE70FFA909F80737DA91 /* TelemetrySinks */ = {
-			isa = XCSwiftPackageProductDependency;
-			productName = TelemetrySinks;
-		};
-		C43B1E7B06EBACC3DB050530 /* Telemetry */ = {
-			isa = XCSwiftPackageProductDependency;
-			productName = Telemetry;
 		};
 		E4B425D454C0ADEC5187ABCF /* Recording */ = {
 			isa = XCSwiftPackageProductDependency;
