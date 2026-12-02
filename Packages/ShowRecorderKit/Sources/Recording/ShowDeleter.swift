@@ -65,11 +65,5 @@ public enum ShowDeleter {
 
     /// A real folder (not a link) that is a Show: it has a `Show.json` or at least one "Take NN" folder. The Show list
     /// uses the same rule, so it lists only what can be deleted (#1021).
-    static func isShowFolder(_ folder: URL) -> Bool {
-        let fm = FileManager.default
-        guard let values = try? folder.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey]),
-              values.isDirectory == true, values.isSymbolicLink != true else { return false }
-        if fm.fileExists(atPath: folder.appending(path: ShowFile.fileName).path) { return true }
-        return ((try? fm.contentsOfDirectory(atPath: folder.path)) ?? []).contains { $0.hasPrefix("Take ") }
-    }
+    static func isShowFolder(_ folder: URL) -> Bool { ShowList.isShowFolder(folder) }
 }

@@ -8,6 +8,7 @@ let package = Package(
         .library(name: "AudioIO", targets: ["AudioIO"]),
         .library(name: "BroadcastWave", targets: ["BroadcastWave"]),
         .library(name: "Recording", targets: ["Recording"]),
+        .library(name: "Shows", targets: ["Shows"]),
         .library(name: "CoreAudioIO", targets: ["CoreAudioIO"]),
         .library(name: "OSC", targets: ["OSC"]),
         .library(name: "MixerLink", targets: ["MixerLink"]),
@@ -30,7 +31,10 @@ let package = Package(
         // Broadcast WAV Stem files.
         .target(name: "BroadcastWave"),
         // The recorder: Ready state, meters, Shows and Takes. No platform audio frameworks.
-        .target(name: "Recording", dependencies: ["AudioIO", "BroadcastWave", "MixerLink", "ShowReport", "ProjectExport", "Destinations", "TakeFile", "AutoGain", "WatchRemote", "Telemetry"]),
+        .target(name: "Recording", dependencies: ["AudioIO", "BroadcastWave", "MixerLink", "ShowReport", "ProjectExport", "Destinations", "TakeFile", "Shows", "AutoGain", "WatchRemote", "Telemetry"]),
+        // Reading Shows and Takes from their folders on the Device or the Drive: the Show list, `Show.json` and each
+        // Take's length and Copies. No recorder, so a player can read Shows too (#1282).
+        .target(name: "Shows", dependencies: ["Destinations", "TakeFile", "BroadcastWave"]),
         // A Take's Take.json: what was recorded, its Markers, Gaps, Dropouts and Repairs. Written by Recording,
         // read by Recording and the Show report.
         .target(name: "TakeFile", dependencies: ["Destinations"]),
