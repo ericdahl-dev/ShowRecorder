@@ -6,7 +6,7 @@
 #   vocab    scripts/vocab-check.sh      App/, package Sources/, CONTEXT.md, scripts/vocab-*
 #   package  swift test                  Packages/
 #   app      macOS (with AppTests), iOS  App/, AppTests/, Packages/, project.yml, ShowRecorder.xcodeproj/
-#   site     website lint, tests, build  website/, docs/release-notes/
+#   site     website page dates, lint, tests, build  website/, docs/release-notes/
 #   mixer-sim  Python unittest            tools/mixer-sim/ (the Mixer Link test bench; no build)
 # The package tests, the two app builds and the website run side by side, each into its own log; when all have
 # finished each one's result and time is printed, with the log of any that failed (scripts/verify-steps.sh).
@@ -189,7 +189,7 @@ if [ $app = 1 ]; then
   fi
 fi
 [ $site = 1 ] && run_step "Website lint, tests and build" sh -c \
-  'cd website && { corepack enable >/dev/null 2>&1 || true; } && yarn install --immutable && yarn lint && yarn test:run && yarn build'
+  'cd website && { corepack enable >/dev/null 2>&1 || true; } && node scripts/page-dates.mjs --check "${VERIFY_BASE:-origin/main}" && yarn install --immutable && yarn lint && yarn test:run && yarn build'
 if ! steps_finish; then
   echo "== Failed after $(( $(date +%s) - started ))s ($plan)"
   exit 1

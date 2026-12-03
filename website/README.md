@@ -51,7 +51,26 @@ yarn lint         # eslint with eslint-config-next
   and Mac", and a capital "Mixer" outside "Mixer Link", "Find Mixers" and the app's quoted UI strings
   in bold in MDX.
 
-`./scripts/verify.sh` at the repo root does not build or test the site; run the commands above.
+`./scripts/verify.sh` at the repo root runs the page dates check below, lint, the tests and the build
+when a change touches `website/`.
+
+## Page dates
+
+`lib/pageDates.ts` holds each page's last-edit date. The sitemap's `lastmod`, a guide's "Last checked"
+line and its `dateModified` show it, and the deployed site reads the committed file (its Docker build
+has no git history).
+
+- `scripts/page-dates.mjs` writes the file from git. `yarn build` runs it first as
+  `node scripts/page-dates.mjs --changed origin/main`, which moves the dates of the pages your
+  branch edits and leaves every other page's date as committed.
+- Commit `lib/pageDates.ts` with the page change. On a branch based on another branch, name that
+  branch instead of `origin/main`.
+- CI's "Page dates" job, and `verify.sh`, run `node scripts/page-dates.mjs --check <base>`: it fails
+  when a pull request edits a page's sources (its `page.tsx` or `page.mdx`, the MDX next to it, the
+  `lib/` file that holds its copy) and leaves that page's date behind. It runs on pull requests
+  only; on `main`, `tests/pageDates.test.ts` checks that the file lists every page.
+- Plain `node scripts/page-dates.mjs` writes every page's date, edited on your branch or not. Don't
+  commit that by habit: it moves "Last checked" on guides nobody checked (#1318).
 
 ## Where content lives
 
