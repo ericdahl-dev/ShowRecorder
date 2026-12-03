@@ -173,3 +173,69 @@ struct DemoSignalLastVerifiedTests {
         #expect(result == [.unknown, .unknown])
     }
 }
+
+/// Both rules together, as `resolveEnvironment()` applies them: the saved answer across launches, then what one launch
+/// keeps (#994). Each launch is a new `Resolved` on the same defaults suite.
+@Suite("Demo signal availability: launches, one after another")
+struct DemoSignalLaunchesTests {
+    typealias Answer = (fresh: DistributionEnvironment?, receipt: String?)
+    static let testFlight = DemoSignalLastVerifiedTests.testFlightReceipt
+    static let appStore = DemoSignalLastVerifiedTests.appStoreReceipt
+
+    /// Feeds each launch its answers in order (nil: StoreKit couldn't answer) and returns what each launch kept at its end.
+    private func kept(launches: [[Answer]]) throws -> [DistributionEnvironment?] {
+        let suite = "DemoSignalLaunchesTests-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        return launches.map { answers in
+            let resolved = DemoSignalAvailability.Resolved()
+            for answer in answers {
+                let returned = DemoSignalAvailability.settle(answer.fresh, receiptName: answer.receipt, defaults: defaults, into: resolved)
+                #expect(returned == resolved.environment)
+            }
+            return resolved.environment
+        }
+    }
+
+    private func offered(_ environment: DistributionEnvironment?) -> Bool {
+        DemoSignalAvailability.isAvailable(isDebugBuild: false, environment: environment)
+    }
+
+    @Test("A TestFlight build verified online, then opened with no network: TestFlight features are on in both launches")
+    func testFlightThenOffline() throws {
+        let result = try kept(launches: [[(.sandbox, Self.testFlight)], [(nil, Self.testFlight), (nil, Self.testFlight)]])
+        #expect(result == [.sandbox, .sandbox])
+        #expect(offered(result[1]))
+    }
+
+    @Test("A first launch ever with no network: TestFlight features stay off until StoreKit answers")
+    func firstLaunchOffline() throws {
+        let result = try kept(launches: [[(nil, Self.testFlight)], [(nil, Self.testFlight), (.sandbox, Self.testFlight)]])
+        #expect(result == [.unknown, .sandbox])
+        #expect(!offered(result[0]))
+    }
+
+    @Test("The App Store build installed over a TestFlight one and opened with no network: no TestFlight features")
+    func appStoreBuildOverTestFlightOffline() throws {
+        let result = try kept(launches: [[(.sandbox, Self.testFlight)], [(nil, Self.appStore)], [(nil, Self.appStore)]])
+        #expect(result == [.sandbox, .unknown, .unknown])
+        #expect(!offered(result[1]))
+        #expect(!offered(result[2]))
+    }
+
+    @Test("A launch that began on the saved TestFlight answer takes a verified App Store answer when it comes, and later launches keep it")
+    func savedSandboxThenVerifiedProduction() throws {
+        let result = try kept(launches: [
+            [(.sandbox, Self.testFlight)], [(nil, Self.testFlight), (.production, Self.appStore)], [(nil, Self.appStore)],
+        ])
+        #expect(result == [.sandbox, .production, .production])
+        #expect(!offered(result[1]))
+        #expect(!offered(result[2]))
+    }
+
+    @Test("Only unverified answers, in every launch: TestFlight features never come on")
+    func onlyUnverified() throws {
+        let result = try kept(launches: [[(.unknown, Self.testFlight)], [(.unknown, Self.testFlight), (nil, Self.testFlight)]])
+        #expect(result == [.unknown, .unknown])
+    }
+}

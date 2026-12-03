@@ -105,20 +105,25 @@ public enum DemoSignalAvailability {
     /// can't answer at all (no network), the last verified answer saved on this device stands in (`LastVerified`).
     @discardableResult
     public static func resolveEnvironment() async -> DistributionEnvironment {
-        let fresh = await currentEnvironment()
-        return resolved.remember(LastVerified.settle(fresh, receiptName: receiptName, defaults: .standard))
+        settle(await currentEnvironment(), receiptName: receiptName, defaults: .standard, into: resolved)
+    }
+
+    /// One StoreKit answer through both rules: the saved answer across launches (`LastVerified`), then what this launch
+    /// has kept (`Resolved`). Internal so tests can feed it answers.
+    static func settle(
+        _ fresh: DistributionEnvironment?, receiptName: String?, defaults: UserDefaults, into resolved: Resolved
+    ) -> DistributionEnvironment {
+        resolved.remember(LastVerified.settle(fresh, receiptName: receiptName, defaults: defaults))
     }
 
     /// The App Store receipt file's name: `sandboxReceipt` in a TestFlight build, `receipt` in the App Store build. A
     /// local path, so it needs no network. Deprecated since iOS 18 in favor of `AppTransaction`, which is what can't
     /// answer here; it is only ever a second signal beside a saved verified answer, never one on its own.
-    private static var receiptName: String? {
-        #if canImport(StoreKit)
-        return Bundle.main.appStoreReceiptURL?.lastPathComponent
-        #else
-        return nil
-        #endif
-    }
+    #if canImport(StoreKit)
+    private static var receiptName: String? { Bundle.main.appStoreReceiptURL?.lastPathComponent }
+    #else
+    private static let receiptName: String? = nil
+    #endif
 
     /// Nil when StoreKit couldn't answer; `.unknown` for an unverified answer or an environment this app doesn't know.
     private static func currentEnvironment() async -> DistributionEnvironment? {
