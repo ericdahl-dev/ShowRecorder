@@ -32,7 +32,8 @@ describe("the link to soundcheckplayer.app", () => {
   it("is never written as a bare, untagged address anywhere on the site", () => {
     for (const file of ["app", "components", "lib"].flatMap((d) => sources(path.join(ROOT, d)))) {
       for (const [url] of readFileSync(file, "utf8").matchAll(/https:\/\/soundcheckplayer\.app[^\s"'`)<]*/g)) {
-        expect(url, file).toMatch(/\?utm_source=showrecorder&utm_campaign=[a-z0-9-]+$/);
+        // A fixed campaign, or the one place that builds the link: soundcheckPlayerLink(campaign) in lib/site.ts.
+        expect(url, file).toMatch(/\?utm_source=showrecorder&utm_campaign=([a-z0-9-]+|\$\{campaign\})$/);
       }
     }
   });

@@ -287,6 +287,26 @@ export const HUB_COPY = {
   glossaryTitle: "Glossary",
 } as const;
 
+// The hub's section on recording the multitrack for a virtual soundcheck (#virtual-soundcheck). The XR18 and X32
+// guides' playback sections link here. "Virtual soundcheck" describes the job; it is never an app's name. What it says
+// of ShowRecorder is what `fits` above and lib/guide.ts say; what it says of SoundcheckPlayer is what soundcheckplayer.app
+// says. The link to that site is added by the page (lib/site.ts imports this file, so it can't be built here).
+export const VIRTUAL_SOUNDCHECK_ID = "virtual-soundcheck";
+export const VIRTUAL_SOUNDCHECK_COPY = {
+  title: "Record the multitrack for a virtual soundcheck",
+  intro:
+    "A virtual soundcheck plays a recorded show back through the mixer's channels over USB, so you can set the mix with no band on stage. It starts with the recording: one track per channel, from a show or a rehearsal.",
+  steps: [
+    "**Record every channel to its own track.** Any of the three ways above does it. ShowRecorder does it on an iPhone or iPad: every USB Channel to its own WAV file.",
+    `**Record the raw input.** The playback comes back in at the same point, so the channel's trim, EQ and dynamics work on it as they did on the live input. [Pre or post fader](${TAP_POINT_GUIDE}) explains each tap point.`,
+    "**Mark the songs.** In ShowRecorder, tap the flag at each song to drop a Marker, so you can find the song again.",
+  ],
+  playback: `To play it back, the mixer's channels take the USB returns in place of the stage inputs. The guides show where: [XR18 playback](${GUIDES_HUB}/xr18#xr18-playback-for-virtual-soundcheck) and [X32 playback](${GUIDES_HUB}/x32#x32-playback-for-virtual-soundcheck), or pick your mixer above.`,
+  player:
+    "SoundcheckPlayer, from the maker of ShowRecorder, plays the tracks back from an iPhone, iPad or Mac, each one on its own channel. It opens a ShowRecorder Take with its Markers. On an XR18 or MR18 it switches the channels to USB, and puts them back when you're done. It is in testing now.",
+  playerLink: "SoundcheckPlayer, the virtual soundcheck app",
+} as const;
+
 // The line under a guide in "Pick your mixer" when ShowRecorder has Mixer Link for it, linking to its ShowRecorder page.
 export function pickMixerLink(productPage: string): string {
   return `Mixer Link: ShowRecorder takes the channel names and colors from this mixer ([how it works](${productPage})).`;
