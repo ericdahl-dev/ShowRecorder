@@ -17,7 +17,10 @@ export const ISSUES_URL = `${REPO_URL}/issues`;
 export const FACEBOOK_URL = "https://www.facebook.com/profile.php?id=61596288844683";
 // The sister site: SoundcheckPlayer plays a Take back into the mixer. Tagged like every link we write, so PostHog
 // (Owned Sites, $host soundcheckplayer.app) shows the visits this site sent. One campaign per placement.
-export const SOUNDCHECKPLAYER_URL = "https://soundcheckplayer.app/?utm_source=showrecorder&utm_campaign=footer";
+export function soundcheckPlayerLink(campaign: string): string {
+  return `https://soundcheckplayer.app/?utm_source=showrecorder&utm_campaign=${campaign}`;
+}
+export const SOUNDCHECKPLAYER_URL = soundcheckPlayerLink("footer");
 
 // Pro's price. It is set in lib/price.ts (lib/docs.ts needs it, and this file imports lib/docs.ts) and read from here.
 export { PRO_PRICE, PRO_PRICE_TEXT } from "@/lib/price";

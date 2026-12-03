@@ -2,7 +2,17 @@ import { AskUs, Breadcrumbs, GetTheApp, LastChecked } from "@/components/GuidePa
 import { MixerFaq } from "@/components/MixerFaq";
 import { PAGES, pageMetadata } from "@/lib/metadata";
 import { InlineMarkdown } from "@/components/InlineMarkdown";
-import { GLOSSARY, HUB_COPY, HUB_FAQS, MIXER_GUIDES, MIXER_ROWS, pickMixerLink } from "@/lib/mixerGuides";
+import {
+  GLOSSARY,
+  HUB_COPY,
+  HUB_FAQS,
+  MIXER_GUIDES,
+  MIXER_ROWS,
+  VIRTUAL_SOUNDCHECK_COPY,
+  VIRTUAL_SOUNDCHECK_ID,
+  pickMixerLink,
+} from "@/lib/mixerGuides";
+import { soundcheckPlayerLink } from "@/lib/site";
 import { breadcrumbListJsonLd, faqPageJsonLd, jsonLdScript } from "@/lib/structuredData";
 
 export const metadata = pageMetadata(PAGES.guidesHub);
@@ -140,6 +150,30 @@ export default function GuidesHubPage() {
           <InlineMarkdown text={HUB_COPY.fits} />
         </p>
         <GetTheApp campaign="site-guides" />
+      </section>
+
+      <section aria-labelledby={VIRTUAL_SOUNDCHECK_ID} className="feature-group doc">
+        <div className="section-head">
+          <h2 id={VIRTUAL_SOUNDCHECK_ID}>{VIRTUAL_SOUNDCHECK_COPY.title}</h2>
+        </div>
+        <p>
+          <InlineMarkdown text={VIRTUAL_SOUNDCHECK_COPY.intro} />
+        </p>
+        <ul>
+          {VIRTUAL_SOUNDCHECK_COPY.steps.map((s) => (
+            <li key={s}>
+              <InlineMarkdown text={s} />
+            </li>
+          ))}
+        </ul>
+        <p>
+          <InlineMarkdown text={VIRTUAL_SOUNDCHECK_COPY.playback} />
+        </p>
+        <p>{VIRTUAL_SOUNDCHECK_COPY.player}</p>
+        {/* The link in a paragraph of its own, tagged so PostHog shows the visits this section sent. */}
+        <p>
+          <a href={soundcheckPlayerLink("guides-virtual-soundcheck")}>{VIRTUAL_SOUNDCHECK_COPY.playerLink}</a>
+        </p>
       </section>
 
       <section aria-labelledby="glossary" className="feature-group doc">
