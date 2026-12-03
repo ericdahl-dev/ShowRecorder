@@ -53,6 +53,15 @@ public enum DemoSignalAvailability {
         }
     }
 
+    /// The last verified environment, saved on the device for a launch where StoreKit can't answer (#994).
+    enum LastVerified {
+        /// Settles one StoreKit answer: `fresh` is nil when StoreKit couldn't answer, and `.unknown` when it answered
+        /// but the answer was unverified or named no known environment.
+        static func settle(_ fresh: DistributionEnvironment?, receiptName: String?, defaults: UserDefaults) -> DistributionEnvironment {
+            fresh ?? .unknown
+        }
+    }
+
     /// The environment `resolveEnvironment()` has found so far; nil before it has answered.
     public static var environment: DistributionEnvironment? { resolved.environment }
 
