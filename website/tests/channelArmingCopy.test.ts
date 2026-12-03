@@ -32,9 +32,9 @@ describe("choosing which channels record", () => {
   });
 
   it("uses the app's own words for the menu and the header", () => {
-    const item = swift("Packages/ShowRecorderKit/Sources/Recording/ChannelArmMenuItem.swift");
+    // The menu item moved to ShowKit (#1296), which this repo doesn't hold as source, so its two names are written
+    // here: `accessibilityName` in ShowKit's Sources/Meters/ChannelArmMenuItem.swift (ShowKit 0.2.0). Change both.
     for (const name of ["Don't arm channel", "Arm channel"]) {
-      expect(item).toContain(`"${name}"`);
       expect(page()).toContain(`**${name} 5**`);
     }
     const state = swift("Packages/ShowRecorderKit/Sources/Recording/RecordScreenState.swift");

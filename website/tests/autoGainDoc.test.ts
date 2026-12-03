@@ -34,7 +34,9 @@ describe("the auto-gain docs page", () => {
   });
 
   it("names the same target level as the auto-gain rule", () => {
-    const target = swift("Packages/ShowRecorderKit/Sources/AutoGain/AutoGainRule.swift").match(/targetDbfs: Double = (-?\d+)/)![1];
+    // The rule moved to ShowKit (#1294), which this repo doesn't hold as source, so its value is written here:
+    // `targetDbfs: Double = -18` in ShowKit's Sources/AutoGain/AutoGainRule.swift (ShowKit 0.2.0). Change both.
+    const target = "-18";
     expect(page()).toContain(`${target} dBFS`);
   });
 
