@@ -1,13 +1,13 @@
 // Written by scripts/page-dates.mjs from git history: each route's last-edit date, for the sitemap's lastmod and
-// the guides' "Last checked" line. `yarn build` moves the dates of the pages a branch edits: commit the file with
+// the guides' "Last updated" line. `yarn build` moves the dates of the pages a branch edits: commit the file with
 // the page change. CI's "Page dates" check fails a pull request that leaves an edited page at its old date
 // (website/README.md, "Page dates").
 export const PAGE_DATES: Record<string, string> = {
   "/": "2026-11-12",
-  "/changelog": "2026-11-18",
-  "/compare": "2026-11-05",
+  "/changelog": "2026-12-02",
+  "/compare": "2026-12-03",
   "/docs": "2026-11-08",
-  "/docs/apple-watch": "2026-11-01",
+  "/docs/apple-watch": "2026-12-03",
   "/docs/arming-channels": "2026-11-08",
   "/docs/auto-gain": "2026-12-03",
   "/docs/daw": "2026-10-16",
@@ -22,7 +22,7 @@ export const PAGE_DATES: Record<string, string> = {
   "/docs/what-gets-recorded": "2026-11-02",
   "/features": "2026-11-12",
   "/guides/best-app-record-digital-mixer-iphone": "2026-11-07",
-  "/guides/record": "2026-11-07",
+  "/guides/record": "2026-12-03",
   "/guides/record-gig-without-laptop": "2026-11-07",
   "/guides/record/ah-avantis": "2026-11-07",
   "/guides/record/ah-cq": "2026-11-07",
@@ -35,17 +35,17 @@ export const PAGE_DATES: Record<string, string> = {
   "/guides/record/qu": "2026-11-07",
   "/guides/record/signature-mtk": "2026-11-07",
   "/guides/record/ui24r": "2026-11-07",
-  "/guides/record/wing": "2026-11-07",
-  "/guides/record/x32": "2026-11-07",
+  "/guides/record/wing": "2026-11-24",
+  "/guides/record/x32": "2026-12-03",
   "/guides/record/xr12-xr16-mr12": "2026-11-07",
-  "/guides/record/xr18": "2026-11-07",
+  "/guides/record/xr18": "2026-12-03",
   "/guides/record/yamaha-dm3": "2026-11-07",
   "/guides/record/yamaha-mg-xu": "2026-11-07",
   "/guides/record/yamaha-mgx": "2026-11-07",
   "/guides/record/yamaha-tf": "2026-11-07",
-  "/guides/record/zoom-l12": "2026-11-07",
-  "/mixers/x32": "2026-11-13",
-  "/mixers/xr18": "2026-11-07",
+  "/guides/record/zoom-l12": "2026-12-03",
+  "/mixers/x32": "2026-12-03",
+  "/mixers/xr18": "2026-12-03",
   "/privacy": "2026-11-23",
   "/support": "2026-11-15",
 };
