@@ -82,7 +82,7 @@ function mixerGuidesFull(): string[] {
     "",
     `URL: ${abs(hub)}`,
     "",
-    ...(PAGE_DATES[hub] ? [`Last checked: ${PAGE_DATES[hub]}`, ""] : []),
+    ...(PAGE_DATES[hub] ? [`Last updated: ${PAGE_DATES[hub]}`, ""] : []),
     md(HUB_COPY.lede),
     "",
     md(HUB_COPY.method),

@@ -64,7 +64,7 @@ export function guideMarkdown(src: string, pagePath: string, depth = 2): GuideMa
     .replace(/\{\/\*[\s\S]*?\*\/\}/g, "")
     .replace(/^import .*$/gm, "")
     .replace(/<Breadcrumbs\b[^>]*\/>/g, "")
-    .replace(/<LastChecked\b[^>]*\/>/g, PAGE_DATES[pagePath] ? `Last checked: ${PAGE_DATES[pagePath]}` : "")
+    .replace(/<LastChecked\b[^>]*\/>/g, PAGE_DATES[pagePath] ? `Last updated: ${PAGE_DATES[pagePath]}` : "")
     // The call to get the app and the "ask us" link: the Facts at the top of llms-full.txt say both once.
     .replace(/<GetTheApp\b[^>]*\/>/g, "")
     .replace(/<AskUs\s*\/>/g, "")

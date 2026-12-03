@@ -6,7 +6,7 @@ import { TESTFLIGHT_URL, type AppStoreCampaign } from "@/lib/site";
 import type { Crumb } from "@/lib/structuredData";
 
 // Pieces every mixer recording guide and the hub share (review batch 1 on #1081): the visible breadcrumb, the day the
-// page was last checked, the call to get the app and the "ask us" line.
+// page was last updated, the call to get the app and the "ask us" line.
 
 // Home > ... > the page, as a visible list. The page's BreadcrumbList JSON-LD uses the same trail.
 export function Breadcrumbs({ trail }: { trail: readonly Crumb[] }) {
@@ -33,13 +33,13 @@ export function Breadcrumbs({ trail }: { trail: readonly Crumb[] }) {
   );
 }
 
-// "Last checked 2026-11-06", from the page's date in PAGE_DATES (scripts/page-dates.mjs).
+// "Last updated 2026-11-06", from the page's date in PAGE_DATES (scripts/page-dates.mjs).
 export function LastChecked({ path }: { path: string }) {
   const day = PAGE_DATES[path];
   if (!day) return null;
   return (
     <p className="last-checked">
-      Last checked <time dateTime={day}>{day}</time>
+      Last updated <time dateTime={day}>{day}</time>
     </p>
   );
 }
