@@ -113,23 +113,10 @@ final class FakeXAirMixer: Sendable {
 
     deinit { listener.withLock { $0?.cancel() } }
 
-    /// Opens a loopback UDP listener on `port` that answers with `responder`, and returns it with its port.
+    /// Opens a loopback UDP listener on `port` that answers with `responder`, and returns it with its port. A Mixer
+    /// switched on again keeps its port; a new one takes any port that can be reached.
     private static func listen(on port: NWEndpoint.Port, responder: Responder) async throws -> (NWListener, UInt16) {
-        let parameters = NWParameters.udp
-        parameters.requiredLocalEndpoint = .hostPort(host: "127.0.0.1", port: port)
-        parameters.allowLocalEndpointReuse = true
-        let listener = try NWListener(using: parameters)
-        let ready = AsyncStream<UInt16>.makeStream()
-        listener.stateUpdateHandler = { [listener] update in
-            if case .ready = update, let port = listener.port?.rawValue { ready.continuation.yield(port) }
-        }
-        listener.newConnectionHandler = { connection in
-            connection.start(queue: .global())
-            responder.serve(connection)
-        }
-        listener.start(queue: .global())
-        var iterator = ready.stream.makeAsyncIterator()
-        return (listener, await iterator.next() ?? 0)
+        try await Loopback.listen(on: port, keepsPort: port != .any, reusesPort: true) { responder.serve($0) }
     }
 
     /// Switches the Mixer off, as a power cycle does: nothing listens on its port any more. (On loopback macOS doesn't
