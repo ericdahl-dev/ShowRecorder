@@ -53,12 +53,43 @@ public enum DemoSignalAvailability {
         }
     }
 
-    /// The last verified environment, saved on the device for a launch where StoreKit can't answer (#994).
+    /// The last verified environment, saved on the device for a launch where StoreKit can't answer: a TestFlight build
+    /// opened on a mixer's Wi-Fi with no internet (#994). Internal so tests can feed it answers.
     enum LastVerified {
-        /// Settles one StoreKit answer: `fresh` is nil when StoreKit couldn't answer, and `.unknown` when it answered
+        private static let key = "distributionEnvironment.lastVerified"
+        /// The receipt file's name in a TestFlight build; the App Store build's is `receipt`.
+        private static let testFlightReceipt = "sandboxReceipt"
+        private static let appStoreReceipt = "receipt"
+
+        /// Settles one StoreKit answer. `fresh` is nil when StoreKit couldn't answer, and `.unknown` when it answered
         /// but the answer was unverified or named no known environment.
+        /// - A verified answer is saved and returned: it always replaces the saved one.
+        /// - `.unknown` is returned as it is and saves nothing: an unverified answer never turns TestFlight features on.
+        /// - With no answer, the saved one is used. A saved TestFlight answer counts only while the receipt is also
+        ///   named as TestFlight names it, so the App Store build installed over a TestFlight one never offers TestFlight
+        ///   features from it; there it is dropped. Any other receipt name, or none, reads as unknown.
         static func settle(_ fresh: DistributionEnvironment?, receiptName: String?, defaults: UserDefaults) -> DistributionEnvironment {
-            fresh ?? .unknown
+            switch fresh {
+            case .sandbox:
+                defaults.set("sandbox", forKey: key)
+                return .sandbox
+            case .production:
+                defaults.set("production", forKey: key)
+                return .production
+            case .unknown:
+                return .unknown
+            case nil:
+                switch defaults.string(forKey: key) {
+                case "production":
+                    return .production
+                case "sandbox":
+                    if receiptName == testFlightReceipt { return .sandbox }
+                    if receiptName == appStoreReceipt { defaults.removeObject(forKey: key) }
+                    return .unknown
+                default:
+                    return .unknown
+                }
+            }
         }
     }
 
@@ -70,15 +101,30 @@ public enum DemoSignalAvailability {
 
     /// Asks StoreKit which environment this build came from, remembers it, and returns the environment kept (the
     /// same as `environment` afterwards). An unverified or failed answer is not trusted: it leaves the Demo signal off
-    /// in a Release build, unless a verified answer arrived earlier in this launch, which it then keeps.
+    /// in a Release build, unless a verified answer arrived earlier in this launch, which it then keeps. When StoreKit
+    /// can't answer at all (no network), the last verified answer saved on this device stands in (`LastVerified`).
     @discardableResult
     public static func resolveEnvironment() async -> DistributionEnvironment {
-        resolved.remember(await currentEnvironment())
+        let fresh = await currentEnvironment()
+        return resolved.remember(LastVerified.settle(fresh, receiptName: receiptName, defaults: .standard))
     }
 
-    private static func currentEnvironment() async -> DistributionEnvironment {
+    /// The App Store receipt file's name: `sandboxReceipt` in a TestFlight build, `receipt` in the App Store build. A
+    /// local path, so it needs no network. Deprecated since iOS 18 in favor of `AppTransaction`, which is what can't
+    /// answer here; it is only ever a second signal beside a saved verified answer, never one on its own.
+    private static var receiptName: String? {
         #if canImport(StoreKit)
-        guard case .verified(let transaction) = try? await AppTransaction.shared else { return .unknown }
+        return Bundle.main.appStoreReceiptURL?.lastPathComponent
+        #else
+        return nil
+        #endif
+    }
+
+    /// Nil when StoreKit couldn't answer; `.unknown` for an unverified answer or an environment this app doesn't know.
+    private static func currentEnvironment() async -> DistributionEnvironment? {
+        #if canImport(StoreKit)
+        guard let answer = try? await AppTransaction.shared else { return nil }
+        guard case .verified(let transaction) = answer else { return .unknown }
         switch transaction.environment {
         case .production: return .production
         case .sandbox: return .sandbox
