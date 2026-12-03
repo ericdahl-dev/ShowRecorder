@@ -12,6 +12,12 @@ mkdir "$root/mixers"
 echo x32 >"$root/mixers/x32.html"
 echo xr18 >"$root/mixers/xr18.html"
 echo later >"$root/mixers/x32-later.html"
+# Folders the export has: /guides and /guides/record hold pages, /images holds files. guides/record is both a
+# page (record.html) and a folder.
+mkdir -p "$root/guides/record" "$root/images"
+echo hub >"$root/guides/record.html"
+echo x32guide >"$root/guides/record/x32.html"
+echo shot >"$root/images/shot.jpg"
 # mktemp -d is 0700: on Linux (CI) nginx's worker user can't read it and every page 404s. Docker Desktop on a
 # Mac hid this.
 chmod -R a+rX "$root"
@@ -53,4 +59,17 @@ check '/mixers/x32-later' 200 ''
 check '/mixers/x32/' 301 '/mixers/x32'
 check '/mixers/wing' 404 ''
 check '/mixers/x32Tell/more' 301 '/mixers/x32'
+# A folder that is not a page is a 404, never a redirect to itself with a slash and back (a loop until 2026-12-03).
+check '/' 200 ''
+check '/?utm_source=facebook&utm_campaign=x32-group' 200 ''
+check '/mixers' 404 ''
+check '/mixers/' 301 '/mixers'
+check '/images' 404 ''
+check '/images/' 301 '/images'
+# /guides goes to the guides hub.
+check '/guides' 301 '/guides/record'
+check '/guides/' 301 '/guides/record'
+check '/guides/record' 200 ''
+check '/guides/record/' 301 '/guides/record'
+check '/guides/record/x32' 200 ''
 exit "$fail"

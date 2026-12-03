@@ -126,6 +126,8 @@ Coolify's proxy terminates TLS. nginx then:
 - serves clean URLs: `/privacy` from `privacy.html`
 - redirects any trailing slash and any `.html` address to the clean URL (301): `/privacy/` and
   `/privacy.html` to `/privacy`, `/docs/usb-drive.html` to `/docs/usb-drive`, `/index.html` to `/`
+- redirects `/guides` to the guides hub, `/guides/record` (301); any other folder that is not a page
+  (`/mixers`, `/images`) is a 404
 - redirects `www.showrecorder.app` to `https://showrecorder.app` with the same path (301)
 - caches `/_next/static/` for a year (immutable, hashed file names) and everything else for
   5 minutes
