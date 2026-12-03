@@ -41,12 +41,12 @@ struct DeleteProExtrasTests {
         _ = try await threeTakes(free)
         #expect(!hasReport && !hasProject, "a Free Take writes neither")
 
-        let take = TakeDeleter.delete(take: 1, ofShow: show, from: [.device], device: root, drive: nil, openShow: nil)
+        let take = TakeDeleter.delete(take: 1, ofShow: show, from: [.device], device: root, drive: nil, openShow: nil, allowsProExtras: false)
         #expect(take.deleted == [.device])
         #expect(!hasReport, "deleting a Take wrote a Show report")
         #expect(!hasProject, "deleting a Take wrote a Reaper project")
 
-        let stem = StemDeleter.delete(channel: 2, inTake: 2, ofShow: show, from: [.device], device: root, drive: nil, openShow: nil)
+        let stem = StemDeleter.delete(channel: 2, inTake: 2, ofShow: show, from: [.device], device: root, drive: nil, openShow: nil, allowsProExtras: false)
         #expect(stem.deleted == [.device])
         #expect(!hasReport, "deleting a Stem wrote a Show report")
         #expect(!hasProject, "deleting a Stem wrote a Reaper project")
@@ -57,26 +57,39 @@ struct DeleteProExtrasTests {
         defer { try? FileManager.default.removeItem(at: root) }
         let recorder = try await threeTakes(free)
 
-        #expect(await recorder.deleteTakeOffMain(1, ofShow: show, from: [.device]).deleted == [.device])
+        #expect(await recorder.deleteTakeOffMain(1, ofShow: show, from: [.device], allowsProExtras: false).deleted == [.device])
         #expect(!hasReport && !hasProject, "deleting a Take")
-        #expect(await recorder.deleteChannelOffMain(2, inTake: 2, ofShow: show, from: [.device]).deleted == [.device])
+        #expect(await recorder.deleteChannelOffMain(2, inTake: 2, ofShow: show, from: [.device], allowsProExtras: false).deleted == [.device])
         #expect(!hasReport && !hasProject, "deleting a Stem")
         // No Drive holds Take 3, so the Device's is its only copy.
-        #expect(await recorder.deleteDeviceCopy(of: show, take: 3).deleted == [.device])
+        #expect(await recorder.deleteDeviceCopy(of: show, take: 3, allowsProExtras: false).deleted == [.device])
         #expect(!hasReport && !hasProject, "deleting a Take's Device copy")
     }
 
-    @Test("A Show report and a Reaper project that are already there are rewritten after a delete, so they never list what is gone")
+    @Test("On Pro, a delete writes the Show report and the Reaper project, even to a Show that had none")
+    func proDeleteWritesExtras() async throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        _ = try await threeTakes(free)
+
+        _ = TakeDeleter.delete(take: 1, ofShow: show, from: [.device], device: root, drive: nil, openShow: nil, allowsProExtras: true)
+        #expect(hasReport && hasProject)
+        #expect(try !read("\(show)/Report.html").contains("Take 01") && read("\(show)/Report.html").contains("Take 02"))
+
+        _ = StemDeleter.delete(channel: 2, inTake: 2, ofShow: show, from: [.device], device: root, drive: nil, openShow: nil, allowsProExtras: true)
+        #expect(try !read("\(show)/\(show).RPP").contains("Take 02/02 USB 02.wav"))
+    }
+
+    @Test("On Free, a Show report and a Reaper project that are already there are rewritten after a delete, so they never list what is gone")
     func extrasAlreadyThereAreRewritten() async throws {
         defer { try? FileManager.default.removeItem(at: root) }
         _ = try await threeTakes(pro)
         #expect(try read("\(show)/Report.html").contains("Take 02"))
 
-        _ = TakeDeleter.delete(take: 2, ofShow: show, from: [.device], device: root, drive: nil, openShow: nil)
+        _ = TakeDeleter.delete(take: 2, ofShow: show, from: [.device], device: root, drive: nil, openShow: nil, allowsProExtras: false)
         #expect(try !read("\(show)/Report.html").contains("Take 02"))
         #expect(try !read("\(show)/\(show).RPP").contains("Take 02/"))
 
-        _ = StemDeleter.delete(channel: 2, inTake: 3, ofShow: show, from: [.device], device: root, drive: nil, openShow: nil)
+        _ = StemDeleter.delete(channel: 2, inTake: 3, ofShow: show, from: [.device], device: root, drive: nil, openShow: nil, allowsProExtras: false)
         #expect(try !read("\(show)/\(show).RPP").contains("Take 03/02 USB 02.wav"))
         #expect(try read("\(show)/\(show).RPP").contains("Take 03/01 USB 01.wav"))
     }
@@ -91,7 +104,7 @@ extension RecorderReleaseTests {
         try makeOrdinary()
         let showFolder = device.appending(path: "2026-10-06 Show")
 
-        let outcome = await recorder().deleteDeviceCopy(of: "2026-10-06 Show", take: 1)
+        let outcome = await recorder().deleteDeviceCopy(of: "2026-10-06 Show", take: 1, allowsProExtras: false)
 
         #expect(outcome.deleted == [.device], "\(outcome.failed)")
         #expect(!FileManager.default.fileExists(atPath: showFolder.appending(path: "Report.html").path))

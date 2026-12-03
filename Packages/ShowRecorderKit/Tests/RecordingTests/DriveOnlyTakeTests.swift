@@ -522,7 +522,7 @@ struct DriveOnlyTakeTests {
         let standIn = device.appending(path: "\(take)/Stand-in 0/01 USB 01.wav")
         #expect(FileManager.default.fileExists(atPath: standIn.path))
 
-        let outcome = recorder.deleteChannel(1, inTake: 1, ofShow: "2026-10-06 Show", from: [.device, .drive])
+        let outcome = recorder.deleteChannel(1, inTake: 1, ofShow: "2026-10-06 Show", from: [.device, .drive], allowsProExtras: true)
 
         #expect(outcome.deleted == [.device, .drive])
         #expect(!FileManager.default.fileExists(atPath: standIn.path), "the stand-in's Stem is gone")

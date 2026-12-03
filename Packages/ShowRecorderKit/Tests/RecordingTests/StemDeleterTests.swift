@@ -45,7 +45,7 @@ struct StemDeleterTests {
     func channelGoes() async throws {
         _ = try await record()
 
-        let outcome = StemDeleter.delete(channel: 2, inTake: 1, ofShow: show, from: [.device, .drive], device: device, drive: drive, openShow: nil)
+        let outcome = StemDeleter.delete(channel: 2, inTake: 1, ofShow: show, from: [.device, .drive], device: device, drive: drive, openShow: nil, allowsProExtras: true)
 
         #expect(outcome.deleted == [.device, .drive])
         for parent in [device, drive] {
@@ -60,7 +60,7 @@ struct StemDeleterTests {
     @Test("Device only keeps the channel on the Drive; a later Marker rename and channel rename still work on the Copy that lacks it")
     func oneCopyThenRename() async throws {
         let recorder = try await record()
-        _ = StemDeleter.delete(channel: 2, inTake: 1, ofShow: show, from: [.device], device: device, drive: drive, openShow: nil)
+        _ = StemDeleter.delete(channel: 2, inTake: 1, ofShow: show, from: [.device], device: device, drive: drive, openShow: nil, allowsProExtras: true)
         #expect(try channels(device) == [1, 3] && channels(drive) == [1, 2, 3])
         #expect(exists(drive, "\(show)/Take 01/02 USB 02.wav"))
 
@@ -76,12 +76,12 @@ struct StemDeleterTests {
     func refusals() async throws {
         _ = try await record()
         for (channel, take, name, open) in [(2, 1, show, show), (9, 1, show, nil), (0, 1, show, nil), (2, 5, show, nil), (2, 1, "../Drive", nil)] as [(Int, Int, String, String?)] {
-            let outcome = StemDeleter.delete(channel: channel, inTake: take, ofShow: name, from: [.device, .drive], device: device, drive: drive, openShow: open)
+            let outcome = StemDeleter.delete(channel: channel, inTake: take, ofShow: name, from: [.device, .drive], device: device, drive: drive, openShow: open, allowsProExtras: true)
             #expect(outcome.deleted.isEmpty, "\(name) take \(take) channel \(channel)")
         }
         #expect(try channels(device) == [1, 2, 3] && channels(drive) == [1, 2, 3])
 
-        let noDrive = StemDeleter.delete(channel: 3, inTake: 1, ofShow: show, from: [.device, .drive], device: device, drive: nil, openShow: nil)
+        let noDrive = StemDeleter.delete(channel: 3, inTake: 1, ofShow: show, from: [.device, .drive], device: device, drive: nil, openShow: nil, allowsProExtras: true)
         #expect(noDrive.deleted == [.device] && noDrive.failed.map(\.copy) == [.drive])
         #expect(try channels(drive) == [1, 2, 3])
     }
@@ -100,7 +100,7 @@ struct StemDeleterTests {
         try Data("keep".utf8).write(to: outside.appending(path: file))
         try FileManager.default.createSymbolicLink(at: takeFolder.appending(path: standIn.folderName), withDestinationURL: outside)
 
-        let outcome = StemDeleter.delete(channel: 1, inTake: 1, ofShow: show, from: [.device], device: device, drive: drive, openShow: nil)
+        let outcome = StemDeleter.delete(channel: 1, inTake: 1, ofShow: show, from: [.device], device: device, drive: drive, openShow: nil, allowsProExtras: true)
 
         #expect(outcome.deleted.isEmpty)
         #expect(FileManager.default.fileExists(atPath: outside.appending(path: file).path), "the target is untouched")
@@ -116,7 +116,7 @@ struct StemDeleterTests {
         try take.write(to: takeFolder)
         let file = take.usbChannels[0].stemFile
 
-        #expect(StemDeleter.delete(channel: 1, inTake: 1, ofShow: show, from: [.device], device: device, drive: drive, openShow: nil).deleted == [.device])
+        #expect(StemDeleter.delete(channel: 1, inTake: 1, ofShow: show, from: [.device], device: device, drive: drive, openShow: nil, allowsProExtras: true).deleted == [.device])
         #expect(!exists(device, "\(show)/Take 01/\(file)"))
     }
 
@@ -126,10 +126,10 @@ struct StemDeleterTests {
         let audio = FakeAudioDevice(inputChannelCount: 3)
         try recorder.getReady(audio)
         try recorder.startTake()
-        #expect(recorder.deleteChannel(2, inTake: 1, ofShow: show, from: [.device]).deleted.isEmpty, "during a Take")
+        #expect(recorder.deleteChannel(2, inTake: 1, ofShow: show, from: [.device], allowsProExtras: true).deleted.isEmpty, "during a Take")
         try await recorder.stopTake()
         let open = try #require(recorder.currentShow?.name)
-        #expect(recorder.deleteChannel(1, inTake: 1, ofShow: open, from: [.device]).deleted.isEmpty, "the open Show")
-        #expect(recorder.deleteChannel(2, inTake: 1, ofShow: show, from: [.device, .drive]).deleted == [.device, .drive])
+        #expect(recorder.deleteChannel(1, inTake: 1, ofShow: open, from: [.device], allowsProExtras: true).deleted.isEmpty, "the open Show")
+        #expect(recorder.deleteChannel(2, inTake: 1, ofShow: show, from: [.device, .drive], allowsProExtras: true).deleted == [.device, .drive])
     }
 }

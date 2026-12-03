@@ -347,8 +347,8 @@ struct AsyncStopOffMainTests {
         let stop = try await startBlockedStop(recorder, audio: audio, gated: { gated })
         let deleted = [
             recorder.deleteShow(named: "Other", from: [.device]),
-            recorder.deleteTake(1, ofShow: "Other", from: [.device]),
-            recorder.deleteChannel(1, inTake: 1, ofShow: "Other", from: [.device]),
+            recorder.deleteTake(1, ofShow: "Other", from: [.device], allowsProExtras: true),
+            recorder.deleteChannel(1, inTake: 1, ofShow: "Other", from: [.device], allowsProExtras: true),
         ]
         for outcome in deleted {
             #expect(outcome.deleted.isEmpty)

@@ -64,13 +64,13 @@ struct NameChannelsOffMainTests {
 
         try await waitUntil { entered.withLock { $0 } }   // the rename is under way, held
         try recorder.endShow()   // an open Show is refused for its own reason: end it, so only the rename is in the way
-        let outcome = recorder.deleteTake(1, ofShow: "2026-10-06 Show", from: [.device, .drive])
+        let outcome = recorder.deleteTake(1, ofShow: "2026-10-06 Show", from: [.device, .drive], allowsProExtras: true)
 
         #expect(outcome.deleted.isEmpty && outcome.failed.contains { $0.reason.contains("renamed") }, "\(outcome)")
         #expect(FileManager.default.fileExists(atPath: device.appending(path: "2026-10-06 Show/Take 01").path))
         gate.signal()
         await recorder.waitForRepair()
-        let after = recorder.deleteTake(1, ofShow: "2026-10-06 Show", from: [.device])
+        let after = recorder.deleteTake(1, ofShow: "2026-10-06 Show", from: [.device], allowsProExtras: true)
         #expect(after.deleted == [.device], "and once it is done, the delete goes through: \(after)")
     }
 }

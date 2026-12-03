@@ -89,8 +89,8 @@ extension DriveOnlyTakeTests {
 
         for outcome in [
             launched.deleteShow(named: "2026-10-06 Show", from: [.device]),
-            launched.deleteTake(1, ofShow: "2026-10-06 Show", from: [.device]),
-            launched.deleteChannel(1, inTake: 1, ofShow: "2026-10-06 Show", from: [.device]),
+            launched.deleteTake(1, ofShow: "2026-10-06 Show", from: [.device], allowsProExtras: true),
+            launched.deleteChannel(1, inTake: 1, ofShow: "2026-10-06 Show", from: [.device], allowsProExtras: true),
         ] {
             #expect(outcome.deleted.isEmpty)
             #expect(outcome.failed.map(\.reason) == ["Takes are moving to the Drive."])
