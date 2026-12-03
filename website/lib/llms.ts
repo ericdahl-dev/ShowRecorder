@@ -1,10 +1,11 @@
 import { BEST_APP_FAQS, BEST_APP_GUIDE } from "@/lib/bestApp";
 import { RELEASES, newestRelease } from "@/lib/changelog";
+import { AS_OF, COMPARE_FAQS, PRODUCTS, ROWS } from "@/lib/compare";
 import { DOCS, docHref } from "@/lib/docs";
 import { featureGroups, inBetaFeatures } from "@/lib/features";
 import { PAGES } from "@/lib/metadata";
 import { absoluteLinks, guideMarkdown, guideMdx } from "@/lib/guideMarkdown";
-import type { Faq } from "@/lib/mixerFaqs";
+import { X32_FAQS, XR18_FAQS, type Faq } from "@/lib/mixerFaqs";
 import { GLOSSARY, HUB_COPY, HUB_FAQS, MIXER_GUIDES, MIXER_ROWS, TAP_POINT_FAQS, TAP_POINT_GUIDE, headlineOf, pickMixerLink } from "@/lib/mixerGuides";
 import { PAGE_DATES } from "@/lib/pageDates";
 import { inBeta, planned, worksNow } from "@/lib/mixers";
@@ -125,6 +126,44 @@ function mixerGuidesFull(): string[] {
   ];
 }
 
+// The comparison page (/compare), from the lists the page renders (lib/compare.ts).
+const COMPARE_PATH = "/compare";
+const COMPARE_TITLE = "ShowRecorder compared with the other ways to record a mixer";
+const comparedWith = PRODUCTS.filter((p) => p.id !== "showrecorder");
+const compareNote = `ShowRecorder next to ${comparedWith.map((p) => p.name).join(", ")}, as of ${AS_OF}, and when to pick each of the others.`;
+
+// A product page's questions in llms-full.txt: the page's address, then each question and answer as the page shows
+// them. These are the questions people ask an assistant about the app itself.
+const pageQuestions = (title: string, path: string, faqs: readonly Faq[]) => [
+  `## ${title}`,
+  "",
+  `URL: ${abs(path)}`,
+  "",
+  ...faqs.flatMap((f) => [`### ${f.q}`, "", f.a, ""]),
+];
+
+// The comparison in full: the table, when to pick each product, and the page's questions.
+function compareFull(): string[] {
+  const cell = (s: string) => s.replace(/\|/g, "/");
+  return [
+    `## ${COMPARE_TITLE}`,
+    "",
+    `URL: ${abs(COMPARE_PATH)}`,
+    "",
+    `Four other ways to get every channel of a mixer onto a recording, side by side with ShowRecorder, as of ${AS_OF}. A row that says a listing does not mention something means we could not find it on the page we read, not that the product lacks it. Check the maker's page before you buy.`,
+    "",
+    `| | ${PRODUCTS.map((p) => p.name).join(" | ")} |`,
+    `| --- |${" --- |".repeat(PRODUCTS.length)}`,
+    ...ROWS.map((row) => `| ${row.label} | ${PRODUCTS.map((p) => cell(row.cells[p.id])).join(" | ")} |`),
+    "",
+    "When to pick each:",
+    "",
+    ...[...comparedWith, PRODUCTS[0]].map((p) => `- ${p.name}: ${p.pickIt}`),
+    "",
+    ...COMPARE_FAQS.flatMap((f) => [`### ${f.q}`, "", f.a, ""]),
+  ];
+}
+
 // A page's questions, as the page shows them at the end.
 const faqSection = (faqs: readonly Faq[]) => ["#### Frequently asked questions", "", ...faqs.flatMap((f) => [`##### ${f.q}`, "", f.a, ""])];
 
@@ -146,6 +185,7 @@ export function llmsTxt(): string {
     link("Home", PAGES.home.path, "What ShowRecorder does, what you need, pricing and the FAQ."),
     link("Features", PAGES.features.path, PAGES.features.description),
     ...MIXER_PAGES.map((m) => link(m.title, m.page.path, m.page.description)),
+    link("Compare", COMPARE_PATH, compareNote),
     link("What's new", PAGES.changelog.path, PAGES.changelog.description),
     link("Support", PAGES.support.path, PAGES.support.description),
     link("Privacy policy", PAGES.privacy.path, PAGES.privacy.description),
@@ -178,6 +218,9 @@ export function llmsFullTxt(): string {
     ...worksNow.map((m) => `- ${m.name}${m.href ? ` (${abs(m.href)})` : ""}: ${m.body}`),
     ...inBeta.map((m) => `- ${m.name}${m.href ? ` (${abs(m.href)})` : ""}, public beta: ${m.body}`),
     "",
+    ...pageQuestions("XR18 and MR18: questions and answers", PAGES.mixersXR18.path, XR18_FAQS),
+    ...pageQuestions("X32 and M32: questions and answers", PAGES.mixersX32.path, X32_FAQS),
+    ...compareFull(),
     "## Features",
     "",
     "Each feature is marked Free or Pro.",
