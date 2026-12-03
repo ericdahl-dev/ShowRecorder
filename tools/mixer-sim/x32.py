@@ -9,6 +9,8 @@ Addresses and scales from Maillot's X32 OSC protocol 4.06 and the driver (X32Dri
 - `/-ha/00..31/index`: the headamp (0-127) behind channel 1-32, -1 for none.
 - `/headamp/000..127/gain`: 0..1 over -12..+60 dB.
 - `/config/routing/CARD/1-8` .. `25-32` and `/config/routing/IN/...`: one bank number per block of 8.
+- `/config/routing/routswitch` (0 REC: the desk uses the IN table, 1 PLAY: the PLAY table) and
+  `/config/routing/PLAY/1-8` .. `25-32`, bank numbers as for IN.
 - `/config/chlink/1-2` .. `31-32`, `/config/linkcfg/hadly`: stereo links, and whether they link the headamps.
 """
 import behringer
@@ -55,6 +57,13 @@ class X32(behringer.OSCMixer):
         for index, block in enumerate(BLOCKS):
             p["/config/routing/CARD/" + block] = [index]   # the card carries AN1-8 .. AN25-32
             p["/config/routing/IN/" + block] = [index]     # the inputs are AN1-8 .. AN25-32
+        # The Record/Play switch on REC and the PLAY table on CARD1-8 .. CARD25-32: both defaults are from second-hand
+        # sources (Patrick-Gilles Maillot's X32 emulator source, Bitfocus Companion's X32 module); not confirmed on a
+        # real X32 or M32. Companion reads the switch here but sets it at `/-config/routing/routswitch`, which this
+        # doesn't know: a set there is ignored.
+        p["/config/routing/routswitch"] = [0]
+        for index, block in enumerate(BLOCKS):
+            p["/config/routing/PLAY/" + block] = [16 + index]
         for first in range(1, CHANNELS, 2):
             p["/config/chlink/%d-%d" % (first, first + 1)] = [0]
         p["/config/linkcfg/hadly"] = [0]

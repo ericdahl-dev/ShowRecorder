@@ -12,7 +12,7 @@ Pure Python 3 standard library: no pip, nothing to install. Runs on Linux and ma
 |---|---|---|---|
 | Behringer WING, WING Compact, WING Rack | `wing` | UDP 2222 (knock), UDP 2223 (OSC) | `WING?`, `/?`, USB routing, Source and channel names and colors, `/*S` pushes |
 | Behringer X-Air (XR18, MR18) | `xair` | UDP 10024 | `/xinfo`, channel and aux return names and colors, USB routing, mix state, preamp gain, USB return trims, Mix Hold settings, `/xremote` pushes |
-| Behringer X32, Midas M32 (with a USB card) | `x32` | UDP 10023 | `/xinfo`, channel names, colors and sources, card and input routing, headamps and their gain, Mix Hold settings, `/xremote` pushes |
+| Behringer X32, Midas M32 (with a USB card) | `x32` | UDP 10023 | `/xinfo`, channel names, colors and sources, card and input routing, the Record/Play switch and the Play routing, headamps and their gain, Mix Hold settings, `/xremote` pushes |
 
 ## Run it
 
@@ -166,7 +166,7 @@ too, as the simulator reads it.
 | `card_blocks`, `input_blocks` | `[0, 1, 2, 3]`: `/config/routing/CARD/1-8` .. `25-32` and `/config/routing/IN/...`, the bank each block of 8 carries (0-3 AN1-32, 4-9 AES50 A, 10-15 AES50 B, 16-19 the card, 32-35 user inputs on the card; see `X32Routing`). The default is that. |
 | `headamps` | `[{"headamp": 10, "gain_db": 38.5}]`: `/headamp/010/gain`, -12 to +60 dB. Default 0 dB. |
 | `links`, `link_preamps` | `["9-10"]`: `/config/chlink/9-10`; `true` links the headamps too (`/config/linkcfg/hadly`). |
-| `osc`, `remove` | As for the X-Air. |
+| `osc`, `remove` | As for the X-Air. The Record/Play switch (`/config/routing/routswitch`, default 0, REC) and the Play table (`/config/routing/PLAY/1-8` .. `25-32`, default the card, 16-19) have no key: set them with `osc`, or `remove` them for firmware that doesn't know them. Both defaults are from second-hand sources, not confirmed on a real X32 or M32. |
 
 ### WING (`scenes/wing-band.json`)
 
