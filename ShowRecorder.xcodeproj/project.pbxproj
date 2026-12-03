@@ -1005,8 +1005,8 @@
 			isa = XCRemoteSwiftPackageReference;
 			repositoryURL = "https://github.com/ericdahl-dev/ShowKit";
 			requirement = {
-				kind = revision;
-				revision = f318e11af264f0f73f243b55cdb46de87b6c16f2;
+				kind = exactVersion;
+				version = 0.2.0;
 			};
 		};
 /* End XCRemoteSwiftPackageReference section */
