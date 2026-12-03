@@ -100,7 +100,7 @@ else
     printf '%s\n' "$f" | grep -qE "$sim_pattern" && { echo "FAIL: CI runs the mixer-sim job for $f"; fail=1; }
   done
 fi
-grep -q "needs: \[changes, app, site, mixer-sim\]" .github/workflows/ci.yml ||
+grep -q "needs: \[changes, app, site, mixer-sim, scripts\]" .github/workflows/ci.yml ||
   { echo "FAIL: the required Test and build check doesn't wait for the mixer-sim job"; fail=1; }
 
 [ $fail -eq 0 ] && echo "verify.sh plan: all cases pass"

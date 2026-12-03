@@ -38,7 +38,7 @@ public final class TakeTelemetry {
             send(.takeStarted(
                 channelCount: context.channelCount, destinations: context.destinations, mixerFamily: context.mixerFamily
             ))
-        case let .takeEnded(end):
+        case .takeEnded(let end):
             let seconds = startedAt.map { Int(now().timeIntervalSince($0)) } ?? 0
             startedAt = nil
             send(.takeStopped(

@@ -137,9 +137,9 @@ public final class PostHogSink: TelemetrySink {
         var properties: [String: Any] = ["app": "showrecorder"]
         for (key, value) in event.properties {
             switch value {
-            case let .int(number): properties[key] = number
-            case let .string(text): properties[key] = text
-            case let .bool(flag): properties[key] = flag
+            case .int(let number): properties[key] = number
+            case .string(let text): properties[key] = text
+            case .bool(let flag): properties[key] = flag
             }
         }
         return properties

@@ -58,7 +58,7 @@ public enum DriveSpeedTest {
             for index in 0..<frames { buffer[index] = sinf(Float(index + channel * 7) * 0.05) * 0.25 }
             return buffer
         }
-        defer { buffers.forEach { $0.deallocate() } }
+        defer { for buffer in buffers { buffer.deallocate() } }
         let pointers = buffers.map { UnsafePointer($0) }
 
         let clock = ContinuousClock()

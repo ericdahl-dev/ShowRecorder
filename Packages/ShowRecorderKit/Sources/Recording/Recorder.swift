@@ -737,7 +737,10 @@ public final class Recorder {
         }
     }
 
-    private enum DeviceCopyDelete: Sendable { case refused(String), onlyCopy, checked }
+    private enum DeviceCopyDelete: Sendable {
+        case refused(String)
+        case onlyCopy, checked
+    }
 
     /// Whether Take `take`'s Device copy is refused, is the only copy, or needs the Drive check first (#925). The refusals
     /// are checked here; the files and the Drive are read on a thread of their own (#1021), counted like a Show detail edit.

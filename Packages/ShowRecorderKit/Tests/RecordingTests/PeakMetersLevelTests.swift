@@ -13,7 +13,7 @@ struct PeakMetersLevelTests {
             buffer.initialize(from: samples, count: samples.count)
             return buffer
         }
-        defer { buffers.forEach { $0.deallocate() } }
+        defer { for buffer in buffers { buffer.deallocate() } }
         var pointers = buffers.map { UnsafePointer<Float>($0) }
         pointers.withUnsafeMutableBufferPointer {
             meters.record(AudioBlock(channels: $0.baseAddress!, channelCount: channels, frameCount: samples.count, hostTime: 0))
