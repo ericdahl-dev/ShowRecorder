@@ -13,7 +13,8 @@ packages:
   # The modules shared with SoundcheckPlayer (ShowKit#3), pinned exactly as in Packages/ShowRecorderKit/Package.swift.
   ShowKit:
     url: https://github.com/ericdahl-dev/ShowKit
-    exactVersion: 0.1.0
+    # A branch commit (ShowKit meters, for SoundcheckPlayer #25) until Eric tags it; then back to exactVersion: the tag.
+    revision: f318e11af264f0f73f243b55cdb46de87b6c16f2
 
 settings:
   base:

@@ -1,21 +1,6 @@
+// Color(RGB), the appearanceMode environment value and secondaryText() are in ShowKit's Appearance module.
 import Recording
 import SwiftUI
-
-extension Color {
-    init(_ rgb: RGB) { self.init(.sRGB, red: rgb.red, green: rgb.green, blue: rgb.blue, opacity: 1) }
-}
-
-private struct AppearanceModeKey: EnvironmentKey {
-    static let defaultValue = AppearanceMode.system
-}
-
-extension EnvironmentValues {
-    /// Which appearance the app is in: System, Dark (dark room) or Sunlight (high contrast).
-    var appearanceMode: AppearanceMode {
-        get { self[AppearanceModeKey.self] }
-        set { self[AppearanceModeKey.self] = newValue }
-    }
-}
 
 extension AppearanceMode {
     var title: String {
@@ -59,19 +44,6 @@ struct AppearanceRoot: ViewModifier {
     }
 }
 
-/// Secondary text: the system's gray, or a stronger gray (7:1 or more) in Dark and Sunlight.
-struct SecondaryText: ViewModifier {
-    @Environment(\.appearanceMode) private var mode
-
-    func body(content: Content) -> some View {
-        if mode == .system {
-            content.foregroundStyle(.secondary)
-        } else {
-            content.foregroundStyle(Color(Palette.secondaryText(mode)))
-        }
-    }
-}
-
 /// Error and warning text inside sheets and Settings: 4.5:1 or better on the sheet in every appearance (#252), where
 /// the system's red and orange are not.
 struct InlineText: ViewModifier {
@@ -85,7 +57,6 @@ struct InlineText: ViewModifier {
 }
 
 extension View {
-    func secondaryText() -> some View { modifier(SecondaryText()) }
     func errorText() -> some View { modifier(InlineText(tone: .error)) }
     func warningText() -> some View { modifier(InlineText(tone: .warning)) }
     func inlineText(_ tone: Palette.InlineTone) -> some View { modifier(InlineText(tone: tone)) }
