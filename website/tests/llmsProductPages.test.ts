@@ -22,7 +22,8 @@ describe("llms.txt lists the comparison page", () => {
   it("links /compare with the products it compares", () => {
     const line = short.split("\n").find((l) => l.includes("](https://showrecorder.app/compare)")) ?? "";
     expect(line).not.toBe("");
-    for (const p of PRODUCTS.filter((p) => p.id !== "showrecorder")) expect(line).toContain(p.name);
+    for (const p of PRODUCTS.filter((p) => p.id !== "showrecorder")) expect(line.toLowerCase()).toContain(p.name.toLowerCase());
+    expect(line).not.toMatch(/, A laptop/);
     expect(line).toContain(AS_OF);
   });
 });
@@ -68,6 +69,27 @@ describe("llms-full.txt carries the comparison", () => {
     for (const f of COMPARE_FAQS) {
       expect(s).toContain(`### ${f.q}`);
       expect(s).toContain(f.a);
+    }
+  });
+});
+
+describe("llms.txt names SoundcheckPlayer", () => {
+  const line = short.split("\n").find((l) => l.includes("soundcheckplayer.app")) ?? "";
+
+  it("links it with source tags, as in testing, and says which app records and which plays", () => {
+    expect(line).toContain("](https://soundcheckplayer.app/?utm_source=showrecorder&utm_campaign=llms): ");
+    expect(line).toMatch(/in testing/);
+    expect(line).toMatch(/ShowRecorder records; SoundcheckPlayer plays\./);
+  });
+
+  it("states no price and no App Store, and uses virtual soundcheck only as a description", () => {
+    expect(line).not.toMatch(/\$\d|price|free|App Store/i);
+    expect(line).not.toMatch(/Virtual Soundcheck/);
+  });
+
+  it("has no untagged link to soundcheckplayer.app in either file", () => {
+    for (const body of [short, full]) {
+      for (const m of body.matchAll(/https:\/\/soundcheckplayer\.app[^\s)]*/g)) expect(m[0]).toMatch(/\?utm_source=showrecorder&utm_campaign=[a-z0-9-]+$/);
     }
   });
 });

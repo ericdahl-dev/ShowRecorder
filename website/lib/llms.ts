@@ -126,11 +126,17 @@ function mixerGuidesFull(): string[] {
   ];
 }
 
+// SoundcheckPlayer, the same maker's app that plays the Stems back into the mixer (Eric, 2026-12-03: the site may name
+// and link it, as "in testing"). The line says only what soundcheckplayer.app says. The link is tagged, like every
+// link from one site to the other, and the line ends after the link's closing bracket and a colon, never glued to it.
+const SOUNDCHECKPLAYER_LINE =
+  "- [SoundcheckPlayer](https://soundcheckplayer.app/?utm_source=showrecorder&utm_campaign=llms): a separate app from the same maker, in testing. It plays the Stems back into the mixer over USB from an iPhone, iPad or Mac, for a virtual soundcheck. ShowRecorder records; SoundcheckPlayer plays.";
+
 // The comparison page (/compare), from the lists the page renders (lib/compare.ts).
 const COMPARE_PATH = "/compare";
 const COMPARE_TITLE = "ShowRecorder compared with the other ways to record a mixer";
 const comparedWith = PRODUCTS.filter((p) => p.id !== "showrecorder");
-const compareNote = `ShowRecorder next to ${comparedWith.map((p) => p.name).join(", ")}, as of ${AS_OF}, and when to pick each of the others.`;
+const compareNote = `ShowRecorder next to ${comparedWith.map((p) => p.name.replace(/^A /, "a ")).join(", ")}, as of ${AS_OF}, and when to pick each of the others.`;
 
 // A product page's questions in llms-full.txt: the page's address, then each question and answer as the page shows
 // them. These are the questions people ask an assistant about the app itself.
@@ -200,6 +206,7 @@ export function llmsTxt(): string {
     "",
     `- [Everything on one page](${abs("/llms-full.txt")})`,
     `- [Source and issues](${REPO_URL})`,
+    SOUNDCHECKPLAYER_LINE,
     "",
     TRADEMARK_LINE,
     "",
