@@ -20,7 +20,7 @@ describe("the best-app guide", () => {
   it("is a route in the sitemap, with metadata, a date and an llms.txt line", () => {
     expect(ROUTES).toContain(PATH);
     expect(PAGES.guideBestApp.path).toBe(PATH);
-    expect(PAGES.guideBestApp.title).toMatch(/best app/i);
+    expect(PAGES.guideBestApp.title).toMatch(/best iPhone app/i);
     expect(PAGES.guideBestApp.title).toMatch(/iPhone/);
     expect(PAGE_DATES[PATH]).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     expect(llmsTxt()).toContain(`https://showrecorder.app${PATH})`);

@@ -5,7 +5,7 @@ import { faqPageJsonLd, jsonLdScript } from "@/lib/structuredData";
 
 export const metadata = pageMetadata({
   path: "/compare",
-  title: "ShowRecorder compared with Manytrack, Reaper, X-Live and Auria - ShowRecorder",
+  title: "ShowRecorder vs Manytrack, Reaper, X-Live and Auria",
   description: "How ShowRecorder compares with Manytrack Recorder, a laptop with Reaper or Mixbus, X-Live and Auria, and when to pick each of the others.",
 });
 

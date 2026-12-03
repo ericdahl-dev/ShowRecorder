@@ -17,7 +17,8 @@ export const OG_IMAGE = {
 
 export type PageInfo = {
   path: string;
-  // The full <title>. Inner pages use "Name - ShowRecorder" (a spaced hyphen).
+  // The full <title>. Inner pages use "Name - ShowRecorder" (a spaced hyphen), except a title that already names
+  // ShowRecorder or was picked to stand alone (tests/pageTitles.test.ts).
   title: string;
   description: string;
   // The page's own share image (1200x630, in public/); the site's OG_IMAGE when absent.
@@ -39,7 +40,7 @@ const STATIC_PAGES = {
   },
   changelog: {
     path: "/changelog",
-    title: `What's new in the multitrack recorder for iPhone and iPad - ${SITE_NAME}`,
+    title: `What's new in ${SITE_NAME}`,
     description:
       "Every ShowRecorder version for iPhone and iPad, newest first: what changed, when, and whether it's in the App Store or the TestFlight beta.",
   },
@@ -87,7 +88,7 @@ const STATIC_PAGES = {
   },
   guideBestApp: {
     path: BEST_APP_GUIDE,
-    title: "Best app to multitrack record a digital mixer on iPhone and iPad - ShowRecorder",
+    title: "Best iPhone app to multitrack record a digital mixer",
     description:
       "Nine iPhone and iPad apps for recording a digital mixer, compared from each maker's own page: files per channel, inputs, price model, editing.",
   },

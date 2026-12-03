@@ -340,6 +340,8 @@ export type MixerGuide = {
   pageKey: string;
   // The mixer's short name, for the title, the breadcrumb and the section headings: "X32".
   short: string;
+  // Its own <title>, without the " - ShowRecorder" ending, when the usual one is too long (the L-12 and L-20).
+  title?: string;
   // The full name, for the H1 and the article headline: "Behringer X32".
   mixer: string;
   // Its short facts in plain words, under its name in the hub's "Pick your mixer" list. From its hub rows.
@@ -376,9 +378,9 @@ export function guideHeadline(mixer: string, noMultitrack = false): string {
   return `How to ${noMultitrack ? "record" : "multitrack record"} ${/^[AEIOU]/.test(mixer) ? "an" : "a"} ${mixer}`;
 }
 
-// A guide's own headline and <title>, with its noMultitrack override applied.
+// A guide's own headline and <title>, with its noMultitrack override or its own title applied.
 export const headlineOf = (g: MixerGuide) => guideHeadline(g.mixer, g.noMultitrack);
-export const titleOf = (g: MixerGuide) => guideTitle(g.short, g.noMultitrack ? headlineOf(g) : undefined);
+export const titleOf = (g: MixerGuide) => guideTitle(g.short, g.title ?? (g.noMultitrack ? headlineOf(g) : undefined));
 
 // Home > Recording guides > the page.
 export function guideTrail(name: string, path: string): Crumb[] {
@@ -1061,6 +1063,7 @@ export const MIXER_GUIDES: readonly MixerGuide[] = [
     path: "/guides/record/zoom-l12",
     pageKey: "guideZoomL12",
     short: "L-12 and L-20",
+    title: "Zoom L-12 and L-20 multitrack recording",
     mixer: "Zoom LiveTrak L-12 or L-20",
     pick: "14 channels (L-12) or 22 (L-20) over USB. Records every channel by itself to an SD card. Zoom names the iPhone and iPad (Lightning adapter; USB-C not tested yet).",
     description:

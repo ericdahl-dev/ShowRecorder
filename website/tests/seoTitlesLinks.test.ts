@@ -22,9 +22,8 @@ describe("titles and headline", () => {
     expect(PAGES.features.title).toMatch(/^Multitrack recording features and supported mixers - /);
   });
 
-  it("the changelog title has the product's keywords", () => {
-    expect(PAGES.changelog.title).toMatch(/^What's new in /);
-    expect(PAGES.changelog.title).toMatch(/multitrack recorder for iPhone/);
+  it("the changelog title names the app", () => {
+    expect(PAGES.changelog.title).toBe("What's new in ShowRecorder");
   });
 });
 
