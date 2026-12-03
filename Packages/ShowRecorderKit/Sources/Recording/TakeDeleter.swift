@@ -5,8 +5,11 @@ import ShowReport
 /// Deletes one Take's folder from the Copies the operator chose, then regenerates the Show's report and
 /// project there. Permanent. The other Takes keep their numbers.
 public enum TakeDeleter {
+    /// - Parameter allowsProExtras: whether the Show report and Reaper project may be written (`License.allowsProExtras`);
+    ///   ones already there are rewritten either way (#438, #1325).
     public static func delete(
-        take: Int, ofShow show: String, from copies: Set<DestinationKind>, device: URL, drive: URL?, openShow: String?
+        take: Int, ofShow show: String, from copies: Set<DestinationKind>, device: URL, drive: URL?, openShow: String?,
+        allowsProExtras: Bool
     ) -> ShowDeleter.Outcome {
         let kinds = copies.sorted { $0.index < $1.index }
         func refuse(_ reason: String) -> ShowDeleter.Outcome { .init(deleted: [], failed: kinds.map { .init(copy: $0, reason: reason) }) }
@@ -30,8 +33,7 @@ public enum TakeDeleter {
             do {
                 try FileManager.default.removeItem(at: folder)
                 deleted.append(kind)
-                try? ShowReport.write(showFolder: showFolder)
-                try? Show(name: show, folder: showFolder, takeCount: 0).writeProjects()
+                Show.refreshExtras(showFolder: showFolder, allowed: allowsProExtras)
             } catch {
                 failed.append(.init(copy: kind, reason: error.localizedDescription))
             }

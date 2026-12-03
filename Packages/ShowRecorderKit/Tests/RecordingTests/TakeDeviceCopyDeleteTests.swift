@@ -11,7 +11,7 @@ extension RecorderReleaseTests {
         defer { try? FileManager.default.removeItem(at: root) }
         try makeKeptTake()
 
-        let outcome = await recorder().deleteDeviceCopy(of: "2026-10-06 Show", take: 1)
+        let outcome = await recorder().deleteDeviceCopy(of: "2026-10-06 Show", take: 1, allowsProExtras: true)
 
         #expect(outcome.deleted == [.device] && outcome.failed.isEmpty, "\(outcome.failed)")
         #expect(!FileManager.default.fileExists(atPath: deviceTake.path))
@@ -24,7 +24,7 @@ extension RecorderReleaseTests {
         try makeKeptTake()
         try writeStem(driveTake.appending(path: DeviceTakeReleaseTests.channel(1).stemFile), frames: 2_000, channel: 1)
 
-        let outcome = await recorder().deleteDeviceCopy(of: "2026-10-06 Show", take: 1)
+        let outcome = await recorder().deleteDeviceCopy(of: "2026-10-06 Show", take: 1, allowsProExtras: true)
 
         #expect(outcome.deleted.isEmpty)
         #expect(!outcome.failed.isEmpty && outcome.failed.allSatisfy { $0.copy == .device && !$0.reason.isEmpty })
@@ -44,7 +44,7 @@ extension RecorderReleaseTests {
         try makeKeptTake()
         try makeOrdinary()
 
-        let outcome = await recorder(withDrive: false).deleteDeviceCopy(of: "2026-10-06 Show", take: 1)
+        let outcome = await recorder(withDrive: false).deleteDeviceCopy(of: "2026-10-06 Show", take: 1, allowsProExtras: true)
 
         #expect(outcome.deleted == [.device] && outcome.failed.isEmpty, "\(outcome.failed)")
         #expect(!FileManager.default.fileExists(atPath: deviceTake.path))
@@ -57,7 +57,7 @@ extension RecorderReleaseTests {
         try makeOrdinary()
         try FileManager.default.removeItem(at: driveTake)
 
-        let outcome = await recorder().deleteDeviceCopy(of: "2026-10-06 Show", take: 1)
+        let outcome = await recorder().deleteDeviceCopy(of: "2026-10-06 Show", take: 1, allowsProExtras: true)
 
         #expect(outcome.deleted == [.device] && outcome.failed.isEmpty, "\(outcome.failed)")
     }
@@ -67,7 +67,7 @@ extension RecorderReleaseTests {
         defer { try? FileManager.default.removeItem(at: root) }
         try makeKeptTake()
 
-        let outcome = await recorder(withDrive: false).deleteDeviceCopy(of: "2026-10-06 Show", take: 1)
+        let outcome = await recorder(withDrive: false).deleteDeviceCopy(of: "2026-10-06 Show", take: 1, allowsProExtras: true)
 
         #expect(outcome.deleted.isEmpty)
         #expect(outcome.failed.map(\.reason) == ["This Take was recorded for the Drive. Connect that Drive, so it can be checked first."])
@@ -83,7 +83,7 @@ extension RecorderReleaseTests {
         try ShowReport.write(showFolder: showFolder)
         #expect(try String(contentsOf: showFolder.appending(path: "Report.html"), encoding: .utf8).contains("Take 01"))
 
-        let outcome = await recorder().deleteDeviceCopy(of: "2026-10-06 Show", take: 1)
+        let outcome = await recorder().deleteDeviceCopy(of: "2026-10-06 Show", take: 1, allowsProExtras: true)
 
         #expect(outcome.deleted == [.device], "\(outcome.failed)")
         #expect(!(try String(contentsOf: showFolder.appending(path: "Report.html"), encoding: .utf8)).contains("Take 01"))
@@ -99,7 +99,7 @@ extension RecorderReleaseTests {
         metadata.standIns = [.init(start: 0, end: 0)]
         try metadata.write(to: deviceTake)
 
-        let outcome = await recorder(withDrive: false).deleteDeviceCopy(of: "2026-10-06 Show", take: 1)
+        let outcome = await recorder(withDrive: false).deleteDeviceCopy(of: "2026-10-06 Show", take: 1, allowsProExtras: true)
 
         #expect(outcome.deleted.isEmpty)
         #expect(FileManager.default.fileExists(atPath: deviceTake.path))
@@ -111,7 +111,7 @@ extension RecorderReleaseTests {
         try makeKeptTake()
         try Data("not a Take".utf8).write(to: deviceTake.appending(path: "Take.json"))
 
-        let outcome = await recorder(withDrive: false).deleteDeviceCopy(of: "2026-10-06 Show", take: 1)
+        let outcome = await recorder(withDrive: false).deleteDeviceCopy(of: "2026-10-06 Show", take: 1, allowsProExtras: true)
 
         #expect(outcome.deleted.isEmpty)
         #expect(outcome.failed.map(\.reason) == ["This Take's details can't be read on the Device, so it can't be checked against the Drive."])
@@ -139,7 +139,7 @@ extension RecorderReleaseTests {
         try makeOrdinary()
         try writeStem(driveTake.appending(path: DeviceTakeReleaseTests.channel(2).stemFile), frames: 1_000, channel: 2)
 
-        let outcome = await recorder().deleteDeviceCopy(of: "2026-10-06 Show", take: 1)
+        let outcome = await recorder().deleteDeviceCopy(of: "2026-10-06 Show", take: 1, allowsProExtras: true)
 
         #expect(outcome.deleted.isEmpty && !outcome.failed.isEmpty)
         #expect(FileManager.default.fileExists(atPath: deviceTake.path))

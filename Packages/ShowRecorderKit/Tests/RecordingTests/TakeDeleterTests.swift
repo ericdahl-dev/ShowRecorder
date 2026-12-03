@@ -41,7 +41,7 @@ struct TakeDeleterTests {
     func takeGoesOthersStay() async throws {
         _ = try await threeTakes()
 
-        let outcome = TakeDeleter.delete(take: 2, ofShow: show, from: [.device, .drive], device: device, drive: drive, openShow: nil)
+        let outcome = TakeDeleter.delete(take: 2, ofShow: show, from: [.device, .drive], device: device, drive: drive, openShow: nil, allowsProExtras: true)
 
         #expect(outcome.deleted == [.device, .drive])
         for parent in [device, drive] {
@@ -57,11 +57,11 @@ struct TakeDeleterTests {
     @Test("One Copy only, and a Drive that isn't there is reported and not touched")
     func oneCopyAndMissingDrive() async throws {
         _ = try await threeTakes()
-        let deviceOnly = TakeDeleter.delete(take: 1, ofShow: show, from: [.device], device: device, drive: drive, openShow: nil)
+        let deviceOnly = TakeDeleter.delete(take: 1, ofShow: show, from: [.device], device: device, drive: drive, openShow: nil, allowsProExtras: true)
         #expect(deviceOnly.deleted == [.device])
         #expect(!exists(device, "\(show)/Take 01") && exists(drive, "\(show)/Take 01"))
 
-        let noDrive = TakeDeleter.delete(take: 3, ofShow: show, from: [.device, .drive], device: device, drive: nil, openShow: nil)
+        let noDrive = TakeDeleter.delete(take: 3, ofShow: show, from: [.device, .drive], device: device, drive: nil, openShow: nil, allowsProExtras: true)
         #expect(noDrive.deleted == [.device])
         #expect(noDrive.failed.map(\.copy) == [.drive])
         #expect(exists(drive, "\(show)/Take 03"))
@@ -73,7 +73,7 @@ struct TakeDeleterTests {
         try FileManager.default.createDirectory(at: device.appending(path: "\(show)/Take 09"), withIntermediateDirectories: true)
 
         for (take, name, open) in [(1, show, show), (7, show, nil), (0, show, nil), (9, show, nil), (1, "../Drive", nil), (1, "", nil)] as [(Int, String, String?)] {
-            let outcome = TakeDeleter.delete(take: take, ofShow: name, from: [.device, .drive], device: device, drive: drive, openShow: open)
+            let outcome = TakeDeleter.delete(take: take, ofShow: name, from: [.device, .drive], device: device, drive: drive, openShow: open, allowsProExtras: true)
             #expect(outcome.deleted.isEmpty, "\(name) Take \(take)")
         }
         for n in 1...3 { #expect(exists(device, "\(show)/Take 0\(n)/Take.json") && exists(drive, "\(show)/Take 0\(n)/Take.json")) }
@@ -83,7 +83,7 @@ struct TakeDeleterTests {
     @Test("Deleting the last Take of a Show leaves the Show folder, with no Takes")
     func lastTake() async throws {
         _ = try await threeTakes()
-        for n in 1...3 { _ = TakeDeleter.delete(take: n, ofShow: show, from: [.device], device: device, drive: nil, openShow: nil) }
+        for n in 1...3 { _ = TakeDeleter.delete(take: n, ofShow: show, from: [.device], device: device, drive: nil, openShow: nil, allowsProExtras: true) }
         #expect(exists(device, "\(show)/Show.json"))
         #expect(!exists(device, "\(show)/Take 01") && !exists(device, "\(show)/Take 03"))
     }
@@ -94,12 +94,12 @@ struct TakeDeleterTests {
         let audio = FakeAudioDevice(inputChannelCount: 1)
         try recorder.getReady(audio)
         try recorder.startTake()   // a new Show, now open and recording
-        #expect(recorder.deleteTake(2, ofShow: show, from: [.device, .drive]).deleted.isEmpty, "during a Take")
+        #expect(recorder.deleteTake(2, ofShow: show, from: [.device, .drive], allowsProExtras: true).deleted.isEmpty, "during a Take")
         try await recorder.stopTake()
         let open = try #require(recorder.currentShow?.name)
-        #expect(recorder.deleteTake(1, ofShow: open, from: [.device]).deleted.isEmpty, "the open Show")
+        #expect(recorder.deleteTake(1, ofShow: open, from: [.device], allowsProExtras: true).deleted.isEmpty, "the open Show")
 
-        #expect(recorder.deleteTake(2, ofShow: show, from: [.device, .drive]).deleted == [.device, .drive])
+        #expect(recorder.deleteTake(2, ofShow: show, from: [.device, .drive], allowsProExtras: true).deleted == [.device, .drive])
         #expect(!exists(drive, "\(show)/Take 02"))
     }
 }

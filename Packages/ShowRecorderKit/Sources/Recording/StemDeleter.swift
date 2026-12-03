@@ -6,8 +6,11 @@ import ShowReport
 /// leaves that Copy's `Take.json`, and the report and project are regenerated there. The other Copy, if not
 /// chosen, keeps the channel. Permanent.
 public enum StemDeleter {
+    /// - Parameter allowsProExtras: whether the Show report and Reaper project may be written (`License.allowsProExtras`);
+    ///   ones already there are rewritten either way (#438, #1325).
     public static func delete(
-        channel: Int, inTake take: Int, ofShow show: String, from copies: Set<DestinationKind>, device: URL, drive: URL?, openShow: String?
+        channel: Int, inTake take: Int, ofShow show: String, from copies: Set<DestinationKind>, device: URL, drive: URL?, openShow: String?,
+        allowsProExtras: Bool
     ) -> ShowDeleter.Outcome {
         let kinds = copies.sorted { $0.index < $1.index }
         func refuse(_ reason: String) -> ShowDeleter.Outcome { .init(deleted: [], failed: kinds.map { .init(copy: $0, reason: reason) }) }
@@ -24,7 +27,7 @@ public enum StemDeleter {
             let showFolder = parent.appending(path: show, directoryHint: .isDirectory)
             let takeFolder = showFolder.appending(path: TakeMetadata.name(take: take), directoryHint: .isDirectory)
             do {
-                try delete(channel: channel, in: takeFolder, showFolder: showFolder, copy: kind)
+                try delete(channel: channel, in: takeFolder, showFolder: showFolder, copy: kind, allowsProExtras: allowsProExtras)
                 deleted.append(kind)
             } catch let error as DeleteError {
                 failed.append(.init(copy: kind, reason: error.description))
@@ -46,7 +49,7 @@ public enum StemDeleter {
         }
     }
 
-    private static func delete(channel: Int, in takeFolder: URL, showFolder: URL, copy: DestinationKind) throws {
+    private static func delete(channel: Int, in takeFolder: URL, showFolder: URL, copy: DestinationKind, allowsProExtras: Bool) throws {
         guard ShowDeleter.isRealFolder(showFolder), ShowDeleter.isRealFolder(takeFolder) else { throw DeleteError.noSuchChannel }
         var take = try TakeMetadata.read(fromTakeFolder: takeFolder)
         guard let index = take.usbChannels.firstIndex(where: { $0.usbChannel == channel }) else { throw DeleteError.noSuchChannel }
@@ -63,7 +66,6 @@ public enum StemDeleter {
         }
         take.usbChannels.remove(at: index)
         try take.write(to: takeFolder)
-        try? ShowReport.write(showFolder: showFolder)
-        try? Show(name: showFolder.lastPathComponent, folder: showFolder, takeCount: 0).writeProjects()
+        Show.refreshExtras(showFolder: showFolder, allowed: allowsProExtras)
     }
 }

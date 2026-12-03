@@ -702,19 +702,18 @@ public final class Recorder {
     /// Deletes Take `take`'s Device copy, once the Drive is checked to hold everything the Device holds of it (#925): the
     /// check and delete of Delete from iPhone (#656, `releaseFromDevice`). A Take the Drive doesn't have is the only copy and
     /// is deleted as it is, unless it was recorded for the Drive: then the Drive it was recorded to must be connected.
-    public func deleteDeviceCopy(of show: String, take: Int) async -> ShowDeleter.Outcome {
+    /// `allowsProExtras` is as for `deleteTake`.
+    public func deleteDeviceCopy(of show: String, take: Int, allowsProExtras: Bool) async -> ShowDeleter.Outcome {
         func refuse(_ reasons: [String]) -> ShowDeleter.Outcome { .init(deleted: [], failed: reasons.map { .init(copy: .device, reason: $0) }) }
         switch await deviceCopyDelete(of: show, take: take) {
         case .refused(let reason): return refuse([reason])
-        case .onlyCopy: return await deleteTakeOffMain(take, ofShow: show, from: [.device])
+        case .onlyCopy: return await deleteTakeOffMain(take, ofShow: show, from: [.device], allowsProExtras: allowsProExtras)
         case .checked: break
         }
         switch await releaseFromDevice(show: show, take: take) {
         case .released:
             // As `TakeDeleter` does: the Device's report and projects no longer list the Take.
-            let folder = deviceFolder.appending(path: show, directoryHint: .isDirectory)
-            try? ShowReport.write(showFolder: folder)
-            try? Show(name: show, folder: folder, takeCount: 0).writeProjects()
+            Show.refreshExtras(showFolder: deviceFolder.appending(path: show, directoryHint: .isDirectory), allowed: allowsProExtras)
             return .init(deleted: [.device], failed: [])
         case .kept(let reasons): return refuse(reasons)
         case .stopped: return refuse(["A Take started, so nothing was deleted."])
@@ -771,33 +770,48 @@ public final class Recorder {
     }
 
     /// Deletes Take `take` of Show `show` from the chosen Copies, for good, with the same refusals as `deleteShow`.
-    public func deleteTake(_ take: Int, ofShow show: String, from copies: Set<DestinationKind>) -> ShowDeleter.Outcome {
+    /// - Parameter allowsProExtras: whether the Show report and Reaper project may be written (`License.allowsProExtras`);
+    ///   ones already there are rewritten either way (#438, #1325).
+    public func deleteTake(_ take: Int, ofShow show: String, from copies: Set<DestinationKind>, allowsProExtras: Bool) -> ShowDeleter.Outcome {
         if let refused = deleteRefusal(copies) { return refused }
         let access = copies.contains(.drive) ? driveFolder() : nil
         defer { access?.end() }
-        return TakeDeleter.delete(take: take, ofShow: show, from: copies, device: deviceFolder, drive: access?.folder, openShow: currentShow?.name)
+        return TakeDeleter.delete(
+            take: take, ofShow: show, from: copies, device: deviceFolder, drive: access?.folder, openShow: currentShow?.name,
+            allowsProExtras: allowsProExtras)
     }
 
     /// Deletes USB Channel `channel`'s file from Take `take` of Show `show` in the chosen Copies, for good, with
-    /// the same refusals as `deleteShow`.
-    public func deleteChannel(_ channel: Int, inTake take: Int, ofShow show: String, from copies: Set<DestinationKind>) -> ShowDeleter.Outcome {
+    /// the same refusals as `deleteShow`. `allowsProExtras` is as for `deleteTake`.
+    public func deleteChannel(
+        _ channel: Int, inTake take: Int, ofShow show: String, from copies: Set<DestinationKind>, allowsProExtras: Bool
+    ) -> ShowDeleter.Outcome {
         if let refused = deleteRefusal(copies) { return refused }
         let access = copies.contains(.drive) ? driveFolder() : nil
         defer { access?.end() }
-        return StemDeleter.delete(channel: channel, inTake: take, ofShow: show, from: copies, device: deviceFolder, drive: access?.folder, openShow: currentShow?.name)
+        return StemDeleter.delete(
+            channel: channel, inTake: take, ofShow: show, from: copies, device: deviceFolder, drive: access?.folder,
+            openShow: currentShow?.name, allowsProExtras: allowsProExtras)
     }
 
     /// `deleteTake` with the file work off the main thread, for Show detail (#1021), as `deleteShowOffMain`.
-    public func deleteTakeOffMain(_ take: Int, ofShow show: String, from copies: Set<DestinationKind>) async -> ShowDeleter.Outcome {
+    public func deleteTakeOffMain(
+        _ take: Int, ofShow show: String, from copies: Set<DestinationKind>, allowsProExtras: Bool
+    ) async -> ShowDeleter.Outcome {
         await deleteOffMain(copies) { device, drive, openShow in
-            TakeDeleter.delete(take: take, ofShow: show, from: copies, device: device, drive: drive, openShow: openShow)
+            TakeDeleter.delete(
+                take: take, ofShow: show, from: copies, device: device, drive: drive, openShow: openShow, allowsProExtras: allowsProExtras)
         }
     }
 
     /// `deleteChannel` with the file work off the main thread, for Show detail (#1021), as `deleteShowOffMain`.
-    public func deleteChannelOffMain(_ channel: Int, inTake take: Int, ofShow show: String, from copies: Set<DestinationKind>) async -> ShowDeleter.Outcome {
+    public func deleteChannelOffMain(
+        _ channel: Int, inTake take: Int, ofShow show: String, from copies: Set<DestinationKind>, allowsProExtras: Bool
+    ) async -> ShowDeleter.Outcome {
         await deleteOffMain(copies) { device, drive, openShow in
-            StemDeleter.delete(channel: channel, inTake: take, ofShow: show, from: copies, device: device, drive: drive, openShow: openShow)
+            StemDeleter.delete(
+                channel: channel, inTake: take, ofShow: show, from: copies, device: device, drive: drive, openShow: openShow,
+                allowsProExtras: allowsProExtras)
         }
     }
 

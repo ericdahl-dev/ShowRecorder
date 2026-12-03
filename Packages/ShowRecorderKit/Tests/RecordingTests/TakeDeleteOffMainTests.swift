@@ -70,7 +70,7 @@ struct TakeDeleteOffMainTests {
         let recorder = recorder()
         let show = try await recordShow(recorder)
 
-        let outcome = await recorder.deleteTakeOffMain(1, ofShow: show, from: [.device, .drive])
+        let outcome = await recorder.deleteTakeOffMain(1, ofShow: show, from: [.device, .drive], allowsProExtras: true)
 
         #expect(outcome.deleted == [.device, .drive])
         #expect(!takeExists(device, show) && !takeExists(drive, show))
@@ -83,7 +83,7 @@ struct TakeDeleteOffMainTests {
         let recorder = recorder()
         let show = try await recordShow(recorder)
 
-        let outcome = await recorder.deleteChannelOffMain(1, inTake: 1, ofShow: show, from: [.device, .drive])
+        let outcome = await recorder.deleteChannelOffMain(1, inTake: 1, ofShow: show, from: [.device, .drive], allowsProExtras: true)
 
         #expect(outcome.deleted == [.device, .drive])
         expectAskedOffMain()
@@ -118,7 +118,7 @@ struct TakeDeleteOffMainTests {
         let recorder = recorder()
         let show = try await recordShow(recorder)
 
-        _ = await recorder.deleteDeviceCopy(of: show, take: 1)
+        _ = await recorder.deleteDeviceCopy(of: show, take: 1, allowsProExtras: true)
 
         expectAskedOffMain()
         #expect(takeExists(drive, show), "the Drive copy is kept")
@@ -131,7 +131,7 @@ struct TakeDeleteOffMainTests {
         let show = try await recordShow(recorder)
         asks.driveThere.withLock { $0 = false }
 
-        let outcome = await recorder.deleteTakeOffMain(1, ofShow: show, from: [.device, .drive])
+        let outcome = await recorder.deleteTakeOffMain(1, ofShow: show, from: [.device, .drive], allowsProExtras: true)
 
         #expect(outcome.deleted == [.device])
         #expect(outcome.failed.map(\.copy) == [.drive])
@@ -148,8 +148,8 @@ struct TakeDeleteOffMainTests {
         try recorder.getReady(audio)
         try recorder.startTake()
 
-        #expect(await recorder.deleteTakeOffMain(1, ofShow: show, from: [.device, .drive]).deleted.isEmpty)
-        #expect(await recorder.deleteChannelOffMain(1, inTake: 1, ofShow: show, from: [.device, .drive]).deleted.isEmpty)
+        #expect(await recorder.deleteTakeOffMain(1, ofShow: show, from: [.device, .drive], allowsProExtras: true).deleted.isEmpty)
+        #expect(await recorder.deleteChannelOffMain(1, inTake: 1, ofShow: show, from: [.device, .drive], allowsProExtras: true).deleted.isEmpty)
         #expect(takeExists(device, show) && takeExists(drive, show))
         try await recorder.stopTake()
         await recorder.waitForRepair()
