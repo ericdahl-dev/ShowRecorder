@@ -1,5 +1,7 @@
-// Written by scripts/page-dates.mjs (run before each build with full git history): each route's last-edit date,
-// for the sitemap's lastmod. Commit it with the page change.
+// Written by scripts/page-dates.mjs from git history: each route's last-edit date, for the sitemap's lastmod and
+// the guides' "Last checked" line. `yarn build` moves the dates of the pages a branch edits: commit the file with
+// the page change. CI's "Page dates" check fails a pull request that leaves an edited page at its old date
+// (website/README.md, "Page dates").
 export const PAGE_DATES: Record<string, string> = {
   "/": "2026-11-12",
   "/changelog": "2026-11-18",

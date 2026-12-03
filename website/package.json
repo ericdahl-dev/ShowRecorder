@@ -8,7 +8,7 @@
   },
   "scripts": {
     "dev": "next dev",
-    "build": "node scripts/page-dates.mjs && next build",
+    "build": "node scripts/page-dates.mjs --changed origin/main && next build",
     "start": "serve out",
     "lint": "eslint",
     "test": "vitest",

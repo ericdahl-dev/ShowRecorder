@@ -278,6 +278,26 @@ jobs:
       - name: nginx redirects
         run: bash tests/nginx-redirects.sh
 
+  # A pull request that edits a page moves that page's date in website/lib/pageDates.ts (the sitemap's lastmod and the
+  # guides' "Last checked"). Pull requests only, at the branch's own head and with full history: the rule compares
+  # the branch with its base, and a squash merge dates the same edit later, so on main there is nothing left to
+  # compare (website/tests/pageDates.test.ts checks there that the file lists every page). Node only, no install.
+  page-dates:
+    name: Page dates
+    needs: changes
+    if: github.event_name == 'pull_request' && needs.changes.outputs.site == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: ${{ github.event.pull_request.head.sha }}
+      - name: Edited pages have their date moved
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: node website/scripts/page-dates.mjs --check "$BASE"
+
   # The Mixer Link test bench (tools/mixer-sim, #417): its Python tests talk to the simulated mixers over localhost
   # UDP, every wait bounded. Standard library only, so nothing to install.
   mixer-sim:
@@ -310,7 +330,7 @@ jobs:
   # only run on a commit and the check stays canceled, so the merge stays blocked.
   gate:
     name: Test and build
-    needs: [changes, app, site, mixer-sim, scripts]
+    needs: [changes, app, site, page-dates, mixer-sim, scripts]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     steps:
@@ -319,11 +339,12 @@ jobs:
           CHANGES: ${{ needs.changes.result }}
           APP: ${{ needs.app.result }}
           SITE: ${{ needs.site.result }}
+          PAGEDATES: ${{ needs.page-dates.result }}
           MIXERSIM: ${{ needs.mixer-sim.result }}
           SCRIPTS: ${{ needs.scripts.result }}
         run: |
-          echo "changes=$CHANGES app=$APP site=$SITE mixer-sim=$MIXERSIM scripts=$SCRIPTS"
+          echo "changes=$CHANGES app=$APP site=$SITE page-dates=$PAGEDATES mixer-sim=$MIXERSIM scripts=$SCRIPTS"
           [ "$CHANGES" = success ] || exit 1
-          for r in "$APP" "$SITE" "$MIXERSIM" "$SCRIPTS"; do
+          for r in "$APP" "$SITE" "$PAGEDATES" "$MIXERSIM" "$SCRIPTS"; do
             case "$r" in success|skipped) ;; *) exit 1 ;; esac
           done
