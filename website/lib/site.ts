@@ -15,6 +15,9 @@ export const REPO_URL = "https://github.com/ericdahl-dev/ShowRecorder";
 export const ISSUES_URL = `${REPO_URL}/issues`;
 // The ShowRecorder Facebook Page. It has no username yet (Facebook won't allow one on this Page so far), so the address is its id.
 export const FACEBOOK_URL = "https://www.facebook.com/profile.php?id=61596288844683";
+// The sister site: SoundcheckPlayer plays a Take back into the mixer. Tagged like every link we write, so PostHog
+// (Owned Sites, $host soundcheckplayer.app) shows the visits this site sent. One campaign per placement.
+export const SOUNDCHECKPLAYER_URL = "https://soundcheckplayer.app/?utm_source=showrecorder&utm_campaign=footer";
 
 // Pro's price. It is set in lib/price.ts (lib/docs.ts needs it, and this file imports lib/docs.ts) and read from here.
 export { PRO_PRICE, PRO_PRICE_TEXT } from "@/lib/price";

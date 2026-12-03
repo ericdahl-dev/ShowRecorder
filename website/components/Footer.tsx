@@ -1,6 +1,6 @@
 import { trackAttrs } from "@/lib/analytics";
 import { AppIcon } from "@/components/AppIcon";
-import { CONTACT_EMAIL, FACEBOOK_URL, ISSUES_URL, REPO_URL, SITE_NAME, TRADEMARK_LINE } from "@/lib/site";
+import { CONTACT_EMAIL, FACEBOOK_URL, ISSUES_URL, REPO_URL, SITE_NAME, SOUNDCHECKPLAYER_URL, TRADEMARK_LINE } from "@/lib/site";
 
 export function Footer() {
   return (
@@ -53,6 +53,9 @@ export function Footer() {
             </li>
             <li>
               <a href={FACEBOOK_URL}>Facebook</a>
+            </li>
+            <li>
+              <a href={SOUNDCHECKPLAYER_URL}>SoundcheckPlayer</a>
             </li>
           </ul>
         </nav>
