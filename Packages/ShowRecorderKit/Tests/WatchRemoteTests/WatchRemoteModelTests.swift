@@ -305,7 +305,7 @@ struct WatchRemoteModelTests {
             state: .recording(startedAt: Date(timeIntervalSince1970: seconds), takeTitle: "Take 01", markerCount: markerCount))
     }
 
-    @Test("Stop without the hold (VoiceOver's double tap) asks first and sends nothing; the answer Stop then stops the Take (#1019)")
+    @Test("Stop without the hold (VoiceOver's double tap) asks first and sends nothing; the answer Stop Take then stops it (#1019)")
     func stopAsksFirst() {
         let link = Link()
         let model = Self.model(link)
@@ -322,8 +322,8 @@ struct WatchRemoteModelTests {
         #expect(model.commands[.stop] == .pending)
     }
 
-    @Test("Keep recording closes the question and sends nothing (#1019)")
-    func keepRecordingSendsNothing() {
+    @Test("Keep Going closes the question and sends nothing (#1019)")
+    func keepGoingSendsNothing() {
         let link = Link()
         let model = Self.model(link)
         model.askToStop()
@@ -354,7 +354,8 @@ struct WatchRemoteModelTests {
     @Test("A dropped link closes the question, and it stays closed when the link returns (#1019)")
     func stopQuestionClosesWithTheLink() {
         let link = Link()
-        let model = Self.model(link, status: Self.take(startedAt: 1_000))
+        let take = Self.take(startedAt: 1_000)
+        let model = Self.model(link, status: take)
         model.askToStop()
         link.isReachable = false
         model.reachabilityChanged()
@@ -362,8 +363,8 @@ struct WatchRemoteModelTests {
 
         link.isReachable = true
         model.reachabilityChanged()
-        link.statusAnswers[0](Self.take(startedAt: 1_000))
-        #expect(model.display == .status(Self.take(startedAt: 1_000)))
+        link.statusAnswers[0](take)
+        #expect(model.display == .status(take))
         #expect(!model.isAskingToStop, "a question from before the dropout never pops up later")
     }
 

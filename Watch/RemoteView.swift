@@ -44,6 +44,15 @@ struct RemoteView: View {
             }
             .opacity(isLive ? 1 : 0.5)
         }
+        // Stop with VoiceOver asks first (#1019). The model closes the question when the Take ends or the link drops.
+        .confirmationDialog(
+            WatchRemoteModel.stopQuestionText,
+            isPresented: Binding(get: { model.isAskingToStop }, set: { if !$0 { model.closeStopQuestion() } }),
+            titleVisibility: .visible
+        ) {
+            Button(WatchRemoteModel.stopTakeText, role: .destructive) { model.confirmStop() }
+            Button(WatchRemoteModel.keepGoingText, role: .cancel) { model.closeStopQuestion() }
+        }
     }
 
     /// "No link · as of 8 s ago", so a Recording that may have moved on never looks live.
@@ -99,7 +108,7 @@ struct RemoteView: View {
                 .tint(.yellow)
                 .foregroundStyle(.black)
                 .handGestureShortcut(.primaryAction)
-                HoldToStopButton { model.send(.stop) }
+                HoldToStopButton(askFirst: { model.askToStop() }) { model.send(.stop) }
                     .padding(.trailing, 6)   // clear of the screen's rounded edge
             }
         case .ready:

@@ -56,7 +56,7 @@ describe("the Apple Watch docs page", () => {
     expect(button).toMatch(/\.accessibilityAction \{ askFirst\(\) \}/);
     expect(button).toContain(".accessibilityHint(WatchRemoteModel.stopHintText)");
     const model = source("Packages/ShowRecorderKit/Sources/WatchRemote/WatchRemoteModel.swift");
-    for (const name of ["stopQuestionText", "keepRecordingText"]) {
+    for (const name of ["stopQuestionText", "stopTakeText", "keepGoingText"]) {
       const text = model.match(new RegExp(`static let ${name} = "([^"]+)"`))![1];
       expect(page(), name).toContain(`**${text}**`);
     }

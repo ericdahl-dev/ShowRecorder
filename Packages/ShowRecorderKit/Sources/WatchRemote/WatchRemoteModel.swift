@@ -53,6 +53,11 @@ public final class WatchRemoteModel {
     public static let openPhoneText = "Open ShowRecorder on your iPhone"
     public static let tooLateText = "Too late: the link dropped"
     public static let unconfirmedText = "Not confirmed: check the iPhone"
+    /// What VoiceOver reads after "Stop": its double tap can't press and hold, so it asks first (#1019).
+    public static let stopHintText = "Asks before it stops the Take"
+    public static let stopQuestionText = "Stop the Take?"
+    public static let stopTakeText = "Stop Take"
+    public static let keepGoingText = "Keep Going"
     /// How long a raised wrist shows Connecting before it says no link.
     static let connectingSeconds: TimeInterval = 3
     /// How long a command shows Sending before it's unconfirmed (WatchConnectivity can take far longer to give up).
@@ -73,6 +78,8 @@ public final class WatchRemoteModel {
     private var connecting = false
     /// Whether `status` came while the link was live, or since it last came back: only then is it shown as live.
     private var statusIsLive = false
+    /// When the Take that Stop is asking about started; nil when nothing is asked.
+    private var stopQuestion: Date?
     @ObservationIgnored private var connectingSince = 0
     /// How many statuses the iPhone has pushed, and how many times the watch has asked.
     @ObservationIgnored private var pushes = 0
@@ -135,6 +142,7 @@ public final class WatchRemoteModel {
         status = new
         statusIsLive = isReachable
         connecting = false
+        closeStopQuestionUnlessAboutThisTake()
     }
 
     /// A link that drops or comes back makes the last status last known: it shows as live again only when the iPhone
@@ -143,6 +151,7 @@ public final class WatchRemoteModel {
         let was = isReachable
         isReachable = link.isReachable
         if isReachable != was { statusIsLive = false }
+        closeStopQuestionUnlessAboutThisTake()
         if isReachable, !was { askForStatus() }
     }
 
@@ -157,6 +166,38 @@ public final class WatchRemoteModel {
             guard let self, let status, ask == asks, seenPushes == pushes else { return }
             apply(status)
         }
+    }
+
+    /// Whether the watch is asking "Stop the Take?" (#1019).
+    public var isAskingToStop: Bool { stopQuestion != nil }
+
+    /// When the Take recording now started, if the watch shows it live.
+    private var liveTakeStart: Date? {
+        guard case .status(let status) = display, case .recording(let startedAt, _, _) = status.state else { return nil }
+        return startedAt
+    }
+
+    /// Stop without the press and hold (VoiceOver's double tap, which can't hold): ask first, never stop at once (#1019).
+    /// A stray activation mid-song must not end a Take any more than a stray tap does.
+    public func askToStop() {
+        stopQuestion = liveTakeStart
+    }
+
+    /// The answer was Stop Take.
+    public func confirmStop() {
+        stopQuestion = nil
+        send(.stop)
+    }
+
+    /// The answer was Keep Going, or the question was dismissed.
+    public func closeStopQuestion() {
+        stopQuestion = nil
+    }
+
+    /// The question is about one Take: it closes when that Take ends, another starts or the link drops, and never comes
+    /// back by itself, so an old question can't stop a Take nobody asked about.
+    private func closeStopQuestionUnlessAboutThisTake() {
+        if stopQuestion != nil, stopQuestion != liveTakeStart { stopQuestion = nil }
     }
 
     public func send(_ kind: WatchCommand.Kind) {
