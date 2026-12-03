@@ -329,8 +329,8 @@ struct RecordScreen: View {
                 .disabled(true)
                 .accessibilityLabel("Finishing \(model.takeTitle)")
         } else if model.recorder.isRecording, TakeStopStyle.current(device: stopDevice) == .hold {
-            // Hold to stop (#753): no dialog. A tap only shows the hint.
-            HoldToStopRecordButton(size: size, label: "Stop \(model.takeTitle)", stop: { Task { await model.stop() } }, hint: { model.showStopHint() })
+            // Hold to stop (#753): no dialog. A tap only shows the hint. VoiceOver's double tap asks the question (#1019).
+            HoldToStopRecordButton(size: size, label: "Stop \(model.takeTitle)", stop: { Task { await model.stop() } }, askFirst: { model.confirmingStop = true }, hint: { model.showStopHint() })
         } else {
             Button {
                 if model.recorder.isRecording {

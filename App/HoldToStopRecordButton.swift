@@ -8,8 +8,10 @@ struct HoldToStopRecordButton: View {
     let size: CGFloat
     /// What VoiceOver reads, as on the tap button it replaces: "Stop <Take>".
     let label: String
-    /// The hold finished, or VoiceOver's direct action.
+    /// The hold finished.
     let stop: () -> Void
+    /// VoiceOver's double tap, which can't press and hold: the caller asks first instead of stopping at once (#1019).
+    let askFirst: () -> Void
     /// A tap or an early release: the caller shows "Hold to stop".
     let hint: () -> Void
     @State private var gesture = HoldToStopGesture()
@@ -37,7 +39,7 @@ struct HoldToStopRecordButton: View {
             }
             .accessibilityLabel(label)
             .accessibilityAddTraits(.isButton)
-            .accessibilityHint("Press and hold to stop the Take")
-            .accessibilityAction { stop() }
+            .accessibilityHint(HoldToStopGesture.voiceOverHint)
+            .accessibilityAction { askFirst() }
     }
 }
