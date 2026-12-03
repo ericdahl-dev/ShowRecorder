@@ -15,6 +15,11 @@ describe("folders that are not pages", () => {
     expect(catchAll).not.toMatch(/try_files[^;]*\$uri\/[ ;]/);
   });
 
+  // "/" is a folder too, so the catch-all alone would answer 404 for the home page.
+  it("leave the home page with a rule of its own, served from index.html", () => {
+    expect(conf).toMatch(/location = \/ \{\s*try_files \/index\.html =404;\s*\}/);
+  });
+
   it("send /guides, with or without a slash, to the guides hub", () => {
     expect(GUIDES_HUB).toBe("/guides/record");
     expect(conf).toContain(`location = /guides { return 301 ${GUIDES_HUB}; }`);

@@ -61,6 +61,7 @@ check '/mixers/wing' 404 ''
 check '/mixers/x32Tell/more' 301 '/mixers/x32'
 # A folder that is not a page is a 404, never a redirect to itself with a slash and back (a loop until 2026-12-03).
 check '/' 200 ''
+check '/?utm_source=facebook&utm_campaign=x32-group' 200 ''
 check '/mixers' 404 ''
 check '/mixers/' 301 '/mixers'
 check '/images' 404 ''
