@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { DOCS } from "@/lib/docs";
 import { featureGroups, inBetaFeatures } from "@/lib/features";
+import { showKit } from "./showKit";
 
 // Choosing which USB Channels record (#991). On for everyone in the app since #1138, but the App Store version is
 // still 1.1, so the site lists it in the beta until 1.2 reaches the App Store. The facts come from the app's own code.
@@ -32,11 +33,7 @@ describe("choosing which channels record", () => {
   });
 
   it("uses the app's own words for the menu and the header", () => {
-    const item = swift("Packages/ShowRecorderKit/Sources/Recording/ChannelArmMenuItem.swift");
-    for (const name of ["Don't arm channel", "Arm channel"]) {
-      expect(item).toContain(`"${name}"`);
-      expect(page()).toContain(`**${name} 5**`);
-    }
+    for (const name of showKit().channelArmMenuNames) expect(page()).toContain(`**${name} 5**`);
     const state = swift("Packages/ShowRecorderKit/Sources/Recording/RecordScreenState.swift");
     expect(state).toContain("of \\(s.usbChannelCount) armed");
     expect(page()).toContain("13 of 18 armed");
