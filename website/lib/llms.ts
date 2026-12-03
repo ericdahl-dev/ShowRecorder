@@ -6,10 +6,10 @@ import { featureGroups, inBetaFeatures } from "@/lib/features";
 import { PAGES } from "@/lib/metadata";
 import { absoluteLinks, guideMarkdown, guideMdx } from "@/lib/guideMarkdown";
 import { X32_FAQS, XR18_FAQS, type Faq } from "@/lib/mixerFaqs";
-import { GLOSSARY, HUB_COPY, HUB_FAQS, MIXER_GUIDES, MIXER_ROWS, TAP_POINT_FAQS, TAP_POINT_GUIDE, headlineOf, pickMixerLink } from "@/lib/mixerGuides";
+import { GLOSSARY, HUB_COPY, HUB_FAQS, MIXER_GUIDES, MIXER_ROWS, TAP_POINT_FAQS, TAP_POINT_GUIDE, VIRTUAL_SOUNDCHECK_COPY, headlineOf, pickMixerLink } from "@/lib/mixerGuides";
 import { PAGE_DATES } from "@/lib/pageDates";
 import { inBeta, planned, worksNow } from "@/lib/mixers";
-import { APP_STORE_URL, PRO_PRICE_TEXT, appStoreLink, REPO_URL, SITE_DESCRIPTION, SITE_NAME, SITE_URL, TESTFLIGHT_URL, TRADEMARK_LINE } from "@/lib/site";
+import { APP_STORE_URL, PRO_PRICE_TEXT, appStoreLink, REPO_URL, SITE_DESCRIPTION, SITE_NAME, SITE_URL, TESTFLIGHT_URL, TRADEMARK_LINE, soundcheckPlayerLink } from "@/lib/site";
 
 // The text of /llms.txt (a short map) and /llms-full.txt (everything on one page), for AI assistants and AI search
 // (#704). Both read the site's own lists, so a new docs page, feature or release shows up without editing this file.
@@ -68,8 +68,8 @@ function guidesSection(): string[] {
   ];
 }
 
-// The recording guides in full, for llms-full.txt: the hub (its words from HUB_COPY, its table, glossary and
-// questions), then the tap-point guide and each mixer guide, each read from the page's own content.mdx.
+// The recording guides in full, for llms-full.txt: the hub (its words from HUB_COPY, its table, its virtual soundcheck
+// section, glossary and questions), then the tap-point guide and each mixer guide, each read from the page's own content.mdx.
 function mixerGuidesFull(): string[] {
   const cell = (s: string) => s.replace(/\|/g, "/");
   const hub = PAGES.guidesHub.path;
@@ -114,6 +114,22 @@ function mixerGuidesFull(): string[] {
     `#### ${HUB_COPY.fitsTitle}`,
     "",
     md(HUB_COPY.fits),
+    "",
+    // The hub's section on recording for a virtual soundcheck, in the page's own words (VIRTUAL_SOUNDCHECK_COPY). The
+    // two links to soundcheckplayer.app carry the llms campaign, each on a line of its own with a blank line after.
+    `#### ${VIRTUAL_SOUNDCHECK_COPY.title}`,
+    "",
+    md(VIRTUAL_SOUNDCHECK_COPY.intro),
+    "",
+    ...VIRTUAL_SOUNDCHECK_COPY.steps.map((s) => `- ${md(s)}`),
+    "",
+    md(VIRTUAL_SOUNDCHECK_COPY.playback),
+    "",
+    VIRTUAL_SOUNDCHECK_COPY.player,
+    "",
+    `[${VIRTUAL_SOUNDCHECK_COPY.playerLink}](${soundcheckPlayerLink("llms")})`,
+    "",
+    `[${VIRTUAL_SOUNDCHECK_COPY.guideLink}](${soundcheckPlayerLink("llms", "/virtual-soundcheck")})`,
     "",
     `#### ${HUB_COPY.glossaryTitle}`,
     "",
