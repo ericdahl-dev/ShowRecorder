@@ -36,6 +36,18 @@ class X32Tests(unittest.TestCase):
             self.assertEqual(self.ask("/config/routing/CARD/" + block), [value])
             self.assertEqual(self.ask("/config/routing/IN/" + block), [value])
 
+    def test_the_record_play_switch_and_the_play_table_answer_and_take_a_set(self):
+        self.assertEqual(self.ask("/config/routing/routswitch"), [0])
+        for block, value in (("1-8", 16), ("9-16", 17), ("17-24", 18), ("25-32", 19)):
+            self.assertEqual(self.ask("/config/routing/PLAY/" + block), [value])
+        self.client.send(self.port, support.osc.encode("/xremote"))
+        self.ask("/xinfo")
+        self.client.send(self.port, support.osc.encode("/config/routing/PLAY/9-16", [1]))
+        self.assertEqual(self.client.messages(0.3), [])   # no echo, and no push to the client that set it
+        self.assertEqual(self.ask("/config/routing/PLAY/9-16"), [1])
+        self.assertEqual(control(self.sim, "set /config/routing/routswitch 1"), "ok")
+        self.assertIn(("/config/routing/routswitch", [1]), self.client.messages(0.3))
+
     def test_each_channel_answers_its_headamp_and_each_headamp_its_gain(self):
         self.assertEqual(self.ask("/-ha/00/index"), [0])
         self.assertEqual(self.ask("/-ha/16/index"), [10])
