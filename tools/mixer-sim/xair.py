@@ -4,6 +4,8 @@ on UDP 10024. Addresses and scales are those the driver uses, read on Eric's XR1
 - `/xinfo`: [ip, network name, model, firmware].
 - `/ch/01..16/config/name`, `/color` (0-15), `/insrc` (0-15 In01-16, 16-17 the aux line in).
 - `/ch/NN/mix/on` (1 on), `/mix/fader` (0..1), `/preamp/rtnsw` (1: the channel takes USB).
+- `/ch/NN/preamp/rtntrim` and `/rtn/aux/preamp/rtntrim`: the USB return trim, 0..1 over -18..+18 dB, at 0 dB (0.5)
+  (SoundcheckPlayer #76; Patrick-Gilles Maillot's XAirSetSceneParse.c).
 - Mix Hold: `/ch/NN/gate/on`, `/gate/thr`, `/gate/keysrc`, `/dyn/on`, `/dyn/thr`, `/dyn/keysrc`, and its ten sends
   `/ch/NN/mix/01..10/level` and `/tap` (0 IN, 1 PREEQ, 2 POSTEQ, 3 PRE, 4 POST, 5 GRP).
 - `/rtn/aux/config/name`, `/color`, `/mix/on`, `/mix/fader`: the aux return.
@@ -45,6 +47,7 @@ class XAir(behringer.OSCMixer):
             p[base + "/mix/on"] = [1]
             p[base + "/mix/fader"] = [0.75]
             p[base + "/preamp/rtnsw"] = [0]
+            p[base + "/preamp/rtntrim"] = [0.5]
             p[base + "/gate/on"] = [0]
             p[base + "/gate/thr"] = [0.0]
             p[base + "/gate/keysrc"] = [0]
@@ -56,6 +59,7 @@ class XAir(behringer.OSCMixer):
                 p["%s/mix/%02d/tap" % (base, send)] = [4]
         for field, value in (("config/name", ""), ("config/color", 0), ("mix/on", 1), ("mix/fader", 0.75)):
             p["/rtn/aux/" + field] = [value]
+        p["/rtn/aux/preamp/rtntrim"] = [0.5]
         for usb in range(1, USB_CHANNELS + 1):
             # USB 1-16 carry channels 1-16, 17-18 the aux return (the XR18's default).
             p["/routing/usb/%02d" % usb] = [usb - 1, 0]
