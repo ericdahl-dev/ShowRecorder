@@ -58,4 +58,11 @@ describe("the auto-gain docs page", () => {
     expect(page()).toMatch(/\*\*Undo all\*\*/);
     expect(page()).toMatch(/\*\*Auto-gain all channels\*\*/);
   });
+
+  it("says Undo still works on Free after a Trial ends, as undoUnavailable never gives the Pro reason (#1247)", () => {
+    // In 1.3.0 and later. The App Store version (1.2) still grays Undo out on Free, and the page says so.
+    expect(swift("Packages/ShowRecorderKit/Sources/Recording/MixerGain.swift")).toMatch(/var undoUnavailable: [^\n]*\{ whyNot\(allowed: true\) \}/);
+    expect(page()).toMatch(/\*\*Undo\*\* and \*\*Undo all\*\* still work on Free after a Trial ends/);
+    expect(page()).not.toMatch(/can't run, such as on Free after a Trial ends/);
+  });
 });
