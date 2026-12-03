@@ -144,11 +144,28 @@ SUPPORT_INBOX = "ShowRecorder"  # Chatwoot inboxes whose names start with this a
 IN, OUT = 0, 1  # Chatwoot message types; 2 is an activity row
 
 
+def new_threads_line(r):
+    """One inbox's new threads in plain words: answered, closed without a reply (sales emails and spam), and the rest
+    still open. Reads a numbers.json from before `closed` was counted, where the rest is just "not answered"."""
+    total, answered, closed = r["threads"], r["answered"], r.get("closed")
+    head = f'{total} new thread{"" if total == 1 else "s"} in {esc(r["inbox"])}'
+    if answered == total:
+        return f"{head}: all answered."
+    parts = [f"{answered} answered"]
+    if closed:
+        parts.append(f"{closed} closed without a reply (sales email or spam)")
+    rest = total - answered - (closed or 0)
+    if rest:
+        parts.append(f"{rest} still open" if closed is not None else f"{rest} not answered")
+    return f"{head}: {', '.join(parts)}."
+
+
 def support_summary(conversations, messages, inboxes, start):
     """The app's support threads from Chatwoot's conversations, each one's messages ({id: [message]}) and the inbox
     names ({id: name}). `waiting`: threads not resolved whose last public message is the customer's, waiting since
     their first message after our last public reply. `new`: threads opened since `start` (aware datetime) per inbox,
-    and how many got a public reply. No names, addresses or message text: only the subject is kept."""
+    how many got a public reply, and how many were closed with none (sales emails and spam are resolved unanswered).
+    No names, addresses or message text: only the subject is kept."""
     def public(cid):
         return [m for m in messages.get(cid, []) if m["message_type"] in (IN, OUT) and not m.get("private")]
 
@@ -167,9 +184,11 @@ def support_summary(conversations, messages, inboxes, start):
                             "subject": (c.get("additional_attributes") or {}).get("mail_subject"),
                             "status": c["status"], "since": iso(first["created_at"])})
         if c["created_at"] >= start.timestamp():
-            counts = new.setdefault(inbox, {"inbox": inbox, "threads": 0, "answered": 0})
+            counts = new.setdefault(inbox, {"inbox": inbox, "threads": 0, "answered": 0, "closed": 0})
+            answered = any(m["message_type"] == OUT for m in said)
             counts["threads"] += 1
-            counts["answered"] += any(m["message_type"] == OUT for m in said)
+            counts["answered"] += answered
+            counts["closed"] += c["status"] == "resolved" and not answered
     return {"waiting": waiting, "new": sorted(new.values(), key=lambda r: r["inbox"])}
 
 
@@ -531,8 +550,7 @@ def render(n, ads=None, glitchtip=None, notes=None, apple_ads=None):
             "Support", f"Chatwoot, ShowRecorder inboxes · {read_at(n['collected_at'])}",
             table(["Thread", "Inbox", "Subject", "Waiting since", "Waited", "Status"], waits, right=(4,)) if waits
             else "<p>Nothing is waiting on a reply.</p>",
-            points([f'{r["threads"]} new threads in {esc(r["inbox"])}, {r["answered"]} answered (sales emails '
-                    "are resolved without one)." for r in support["new"]]))
+            points([new_threads_line(r) for r in support["new"]]))
 
     # Engineering.
     eng = n.get("engineering")
