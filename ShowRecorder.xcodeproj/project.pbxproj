@@ -17,7 +17,6 @@
 		1D0AAB2401EFEADA6CDDEB2C /* ShowRecorderApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7433F0C38BA17BE5139E5326 /* ShowRecorderApp.swift */; };
 		1EB91D2DABB6C18617BA5778 /* TakeLiveActivityWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = BFEAAED834B651D2EB178389 /* TakeLiveActivityWidget.swift */; };
 		1FACE0728FDD70BD78B138B1 /* DemoStemsDevice.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1D92CE73B1DEF77200CB6705 /* DemoStemsDevice.swift */; };
-		201B434DBE445FE432B3A9FB /* MeterGridTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4AE3649927662D4F08EC25D9 /* MeterGridTests.swift */; };
 		22EC75DDB2CB8A4F96A23296 /* WidgetKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = FC19F42425E565E8E9DFE2E1 /* WidgetKit.framework */; };
 		255D20FDD3402F29F4A72FE9 /* ShowListView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 034579A5DCE44DCC61521CA4 /* ShowListView.swift */; };
 		27511B0372DDD64DA03A84AC /* AudioSessionEvents.swift in Sources */ = {isa = PBXBuildFile; fileRef = A28ABB2DC3361762848F2190 /* AudioSessionEvents.swift */; };
@@ -46,7 +45,6 @@
 		722E175492AEBC8B8B8304BE /* RemoteView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9383D6894516F217BC4158B8 /* RemoteView.swift */; };
 		75CA30F76EAD77FB29C41E7C /* StatusStrip.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3F25297D625A2C059541D858 /* StatusStrip.swift */; };
 		76BB34DDF7CEAD4AC34661C9 /* ShowRecorderLiveActivity.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = EF187F967C613A176A6CB202 /* ShowRecorderLiveActivity.appex */; platformFilters = (ios, ); settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
-		7978ADCB74542A7F2803E11F /* MeterGrid.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB46E32691A6C070E799F33D /* MeterGrid.swift */; };
 		7F1555A334A37A41677E5B47 /* TakeActivity in Frameworks */ = {isa = PBXBuildFile; productRef = 4DDAD2337FDDC304B0F1E946 /* TakeActivity */; };
 		86D02F5B48C3A86B008A219F /* TrialNoteTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9258491DEF2285144B77ED93 /* TrialNoteTests.swift */; };
 		876AC19AE21C45AFA7E6C512 /* SupportSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = 74ACE7E232B13FE02C923373 /* SupportSection.swift */; };
@@ -154,7 +152,6 @@
 		461EAA41996A507A52BD1445 /* FirstShowOfferTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FirstShowOfferTests.swift; sourceTree = "<group>"; };
 		4848C84B8C23B1500159B172 /* RecordScreenSnapshotTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecordScreenSnapshotTests.swift; sourceTree = "<group>"; };
 		497820F0F5EF694FC7765883 /* DriveFolderModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DriveFolderModel.swift; sourceTree = "<group>"; };
-		4AE3649927662D4F08EC25D9 /* MeterGridTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MeterGridTests.swift; sourceTree = "<group>"; };
 		4F7D098FDCAC3BD735E16E27 /* TelemetrySection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TelemetrySection.swift; sourceTree = "<group>"; };
 		5E253FF8BEC914DD4D41A160 /* TakePlayer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TakePlayer.swift; sourceTree = "<group>"; };
 		5E878A7AD64F581255B82A6E /* ProSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProSection.swift; sourceTree = "<group>"; };
@@ -185,7 +182,6 @@
 		A66A4A288C0B0A560B802624 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		AC3CAB67C71FB3C5018C1B22 /* RecordScreen+Watch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "RecordScreen+Watch.swift"; sourceTree = "<group>"; };
 		B226D8F0693756FC24B78255 /* WatchLink.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchLink.swift; sourceTree = "<group>"; };
-		BB46E32691A6C070E799F33D /* MeterGrid.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MeterGrid.swift; sourceTree = "<group>"; };
 		BC392AB28BE7D826B3A9216D /* TrialSheetTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrialSheetTests.swift; sourceTree = "<group>"; };
 		BFEAAED834B651D2EB178389 /* TakeLiveActivityWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TakeLiveActivityWidget.swift; sourceTree = "<group>"; };
 		C8309F65F6D2135D9274A367 /* DriveFolderModelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DriveFolderModelTests.swift; sourceTree = "<group>"; };
@@ -274,7 +270,6 @@
 				8518F1A98FCD82D02B991C62 /* AppVersionTests.swift */,
 				C8309F65F6D2135D9274A367 /* DriveFolderModelTests.swift */,
 				461EAA41996A507A52BD1445 /* FirstShowOfferTests.swift */,
-				4AE3649927662D4F08EC25D9 /* MeterGridTests.swift */,
 				4848C84B8C23B1500159B172 /* RecordScreenSnapshotTests.swift */,
 				F3D98E5C83E528C4AEB5B355 /* SupportMailTests.swift */,
 				9258491DEF2285144B77ED93 /* TrialNoteTests.swift */,
@@ -303,7 +298,6 @@
 				3ED85A0ECD05797420331099 /* Info.plist */,
 				625D1286301830679767FD67 /* LaunchFlag.swift */,
 				078720CF89E26EE2F4248B22 /* MarkerListView.swift */,
-				BB46E32691A6C070E799F33D /* MeterGrid.swift */,
 				D942D124B2BCC55DD0044462 /* MonitorExperiment.swift */,
 				391362E4626ED278BF3DF54D /* NewShowSheet.swift */,
 				01380066EBAE4A3580E3B80B /* PaywallSheet.swift */,
@@ -567,7 +561,6 @@
 				A46EF972570A8C8B4881455D /* AppVersionTests.swift in Sources */,
 				01E4851C32FBDE4D3CCC11D7 /* DriveFolderModelTests.swift in Sources */,
 				4A96580CBAF9960CBD63D216 /* FirstShowOfferTests.swift in Sources */,
-				201B434DBE445FE432B3A9FB /* MeterGridTests.swift in Sources */,
 				434110DD4D4D9AFC76415F60 /* RecordScreenSnapshotTests.swift in Sources */,
 				DA46657B1E3BAA150CD1F749 /* SupportMailTests.swift in Sources */,
 				86D02F5B48C3A86B008A219F /* TrialNoteTests.swift in Sources */,
@@ -594,7 +587,6 @@
 				CEBB4F6E4EDB75CF2144D738 /* HoldToStopRecordButton.swift in Sources */,
 				A159D220EC3F72CD05142F7A /* LaunchFlag.swift in Sources */,
 				B5FB0EEE03B673365A8114BA /* MarkerListView.swift in Sources */,
-				7978ADCB74542A7F2803E11F /* MeterGrid.swift in Sources */,
 				9FD36E125AA2BC7EE8AAEAD5 /* MonitorExperiment.swift in Sources */,
 				C8FAB22502DCD4DD3F5DED9D /* NewShowSheet.swift in Sources */,
 				3B133367222FC5F3F5EBDBC3 /* PaywallSheet.swift in Sources */,
@@ -1014,7 +1006,7 @@
 			repositoryURL = "https://github.com/ericdahl-dev/ShowKit";
 			requirement = {
 				kind = exactVersion;
-				version = 0.1.0;
+				version = 0.2.0;
 			};
 		};
 /* End XCRemoteSwiftPackageReference section */

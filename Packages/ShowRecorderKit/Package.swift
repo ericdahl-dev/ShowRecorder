@@ -18,13 +18,13 @@ let package = Package(
     // ShowKit release and then a bump here. Sentry and PostHog: only TelemetrySinks uses these (ADR 0007), pinned exactly:
     // a new SDK version is its own reviewed change.
     dependencies: [
-        .package(url: "https://github.com/ericdahl-dev/ShowKit", exact: "0.1.0"),
+        .package(url: "https://github.com/ericdahl-dev/ShowKit", exact: "0.2.0"),
         .package(url: "https://github.com/getsentry/sentry-cocoa", exact: "9.32.0"),
         .package(url: "https://github.com/PostHog/posthog-ios", exact: "3.93.3"),
     ],
     targets: [
         // The recorder: Ready state, meters, Shows and Takes. No platform audio frameworks.
-        .target(name: "Recording", dependencies: [showKit("AudioIO"), showKit("BroadcastWave"), showKit("MixerLink"), "ShowReport", "ProjectExport", showKit("Destinations"), showKit("TakeFile"), showKit("Shows"), showKit("AutoGain"), "WatchRemote", showKit("Telemetry")]),
+        .target(name: "Recording", dependencies: [showKit("AudioIO"), showKit("BroadcastWave"), showKit("MixerLink"), "ShowReport", "ProjectExport", showKit("Destinations"), showKit("TakeFile"), showKit("Shows"), showKit("AutoGain"), "WatchRemote", showKit("Telemetry"), showKit("Meters"), showKit("Appearance")]),
         // The Show report (Report.html and Channels.csv) built from a Show folder's Take.json files and Stems.
         .target(name: "ShowReport", dependencies: [showKit("TakeFile"), showKit("Destinations"), showKit("BroadcastWave")]),
         // DAW projects (Reaper first) from a Show's Takes. Pure rendering, no file access.

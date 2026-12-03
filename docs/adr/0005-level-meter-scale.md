@@ -14,6 +14,6 @@ Each USB Channel's meter shows a VU-style Average level against a Target band of
 
 ## Consequences
 
-- The numbers live in `VUMeter.swift`, `ChannelMeter.swift` and `TakeLevels.swift` in `Recording`, in `Recorder.clipLevel` and `Recorder.clippedChannels`, and in the view `App/MeterGrid.swift`. Changing one is a change to this ADR.
+- The numbers live in `VUMeter.swift` and `ChannelMeter.swift` in ShowKit's `Meters` module, in `TakeLevels.swift` in `Recording`, in `Recorder.clipLevel` and `Recorder.clippedChannels`, and in the view `MeterGrid.swift` in `Meters`. Changing one is a change to this ADR.
 - A channel can be on target and still show a red peak bar; the two bars answer different questions.
 - Takes made before levels were recorded have no level data, so the report has nothing to show for them.

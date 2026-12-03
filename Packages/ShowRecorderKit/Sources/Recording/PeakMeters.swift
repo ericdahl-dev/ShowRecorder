@@ -1,21 +1,7 @@
 import Accelerate
 import AudioIO
+import Meters
 import Synchronization
-
-/// One channel's levels over the time since the last read.
-public struct ChannelLevel: Equatable, Sendable {
-    /// Largest magnitude, 0...1 of full scale.
-    public var peak: Float
-    /// Average of the magnitudes, 0...1 of full scale; 0 when there were no frames.
-    public var meanRectified: Float
-    public var frames: Int
-
-    public init(peak: Float, meanRectified: Float, frames: Int) {
-        self.peak = peak
-        self.meanRectified = meanRectified
-        self.frames = frames
-    }
-}
 
 /// Per-USB-Channel levels (peak, and the average rectified level for the VU meter), written on the
 /// real-time thread and read by the UI.
