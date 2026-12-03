@@ -305,6 +305,8 @@ export const VIRTUAL_SOUNDCHECK_COPY = {
   player:
     "SoundcheckPlayer, from the maker of ShowRecorder, plays the tracks back from an iPhone, iPad or Mac, each one on its own channel. It opens a ShowRecorder Take with its Markers. On an XR18 or MR18 it switches the channels to USB, and puts them back when you're done. It is in testing now.",
   playerLink: "SoundcheckPlayer, the virtual soundcheck app",
+  // soundcheckplayer.app/virtual-soundcheck, that site's guide for an XR18 or MR18.
+  guideLink: "How to do a virtual soundcheck, step by step",
 } as const;
 
 // The line under a guide in "Pick your mixer" when ShowRecorder has Mixer Link for it, linking to its ShowRecorder page.

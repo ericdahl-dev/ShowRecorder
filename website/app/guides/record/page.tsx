@@ -174,6 +174,11 @@ export default function GuidesHubPage() {
         <p>
           <a href={soundcheckPlayerLink("guides-virtual-soundcheck")}>{VIRTUAL_SOUNDCHECK_COPY.playerLink}</a>
         </p>
+        <p>
+          <a href={soundcheckPlayerLink("guides-virtual-soundcheck", "/virtual-soundcheck")}>
+            {VIRTUAL_SOUNDCHECK_COPY.guideLink}
+          </a>
+        </p>
       </section>
 
       <section aria-labelledby="glossary" className="feature-group doc">

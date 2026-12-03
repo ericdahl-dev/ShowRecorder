@@ -50,6 +50,15 @@ describe("the hub's section on recording for a virtual soundcheck", () => {
     expect(SOUNDCHECKPLAYER_URL).toBe(soundcheckPlayerLink("footer"));
   });
 
+  // soundcheckplayer.app/virtual-soundcheck is that site's step-by-step guide (live since 2026-12-03).
+  it("links to SoundcheckPlayer's virtual soundcheck guide, tagged, in a paragraph of its own", () => {
+    const link = soundcheckPlayerLink("guides-virtual-soundcheck", "/virtual-soundcheck");
+    expect(link).toBe(
+      "https://soundcheckplayer.app/virtual-soundcheck?utm_source=showrecorder&utm_campaign=guides-virtual-soundcheck",
+    );
+    expect(section).toMatch(new RegExp(`<p><a href="${link.replace(/[.?]/g, "\\$&").replace(/&/g, "&amp;")}">[^<]*virtual soundcheck[^<]*</a></p>`));
+  });
+
   it("says of SoundcheckPlayer only what its own page says, and that it is in testing", () => {
     expect(text).toMatch(/each one on its own channel/);
     expect(text).toMatch(/XR18 or MR18/);
