@@ -23,6 +23,12 @@ export const XR18_FAQS: readonly Faq[] = [
     a: "About 9.3 GB per hour for 18 channels at 48 kHz, on the iPhone or iPad and again on the drive if you use one. The record screen shows the time left.",
   },
   {
+    // What soundcheckplayer.app says (read 2026-12-03), and no more: no price, nothing called tested, and
+    // "virtual soundcheck" only as a description, never as that app's name (Yamaha's trademark).
+    q: "Can I play a recording back into an XR18 or MR18 from an iPhone or iPad, for a virtual soundcheck?",
+    a: "That is a job for SoundcheckPlayer, a separate app from the maker of ShowRecorder. It plays the Stems back into the mixer over USB from an iPhone, iPad or Mac, each Stem on its own channel. On an XR18 or MR18 it switches the channels it plays on to USB before it plays, and puts them back when you're done. It has been run on a real XR18 and a real MR18, from an iPhone and from a Mac, and it is in testing now.",
+  },
+  {
     q: "What does it cost?",
     a: `ShowRecorder is free to download, and Free records all 18 USB Channels. Pro is a one-time purchase, at a launch price of ${PRO_PRICE_TEXT}, with a 14-day Trial and no subscription.`,
   },
