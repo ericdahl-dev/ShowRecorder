@@ -26,7 +26,7 @@ export const XR18_FAQS: readonly Faq[] = [
     // What soundcheckplayer.app says (read 2026-12-03), and no more: no price, nothing called tested, and
     // "virtual soundcheck" only as a description, never as that app's name (Yamaha's trademark).
     q: "Can I play a recording back into an XR18 or MR18 from an iPhone or iPad, for a virtual soundcheck?",
-    a: "That is a job for SoundcheckPlayer, a separate app from the maker of ShowRecorder. It plays the Stems back into the mixer over USB from an iPhone, iPad or Mac, each Stem on its own channel. On an XR18 or MR18 it switches the channels it plays on to USB before it plays, and puts them back when you're done. SoundcheckPlayer is in testing now.",
+    a: "That is a job for SoundcheckPlayer, a separate app from the maker of ShowRecorder. It plays the Stems back into the mixer over USB from an iPhone, iPad or Mac, each Stem on its own channel. On an XR18 or MR18 it switches the channels it plays on to USB before it plays, and puts them back when you're done. It has been run on a real XR18 and a real MR18, from an iPhone and from a Mac, and it is in testing now.",
   },
   {
     q: "What does it cost?",

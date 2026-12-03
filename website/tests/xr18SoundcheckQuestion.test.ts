@@ -27,6 +27,12 @@ describe("the XR18 page's virtual soundcheck question", () => {
     expect(faq!.a).not.toMatch(/\$\d|price|free|App Store|tested|available now/i);
   });
 
+  // Eric, 2026-12-03: run on a real XR18 and MR18, from an iPhone and from a Mac. An iPad is not confirmed.
+  it("says which real hardware it has been run on, and not that it was run on an iPad", () => {
+    expect(faq!.a).toMatch(/has been run on a real XR18 and a real MR18, from an iPhone and from a Mac/);
+    expect(faq!.a).not.toMatch(/from an iPad|on an iPad/);
+  });
+
   it("uses virtual soundcheck as a description, never as the app's name", () => {
     expect(`${faq!.q} ${faq!.a}`).not.toMatch(/Virtual Soundcheck/);
   });
