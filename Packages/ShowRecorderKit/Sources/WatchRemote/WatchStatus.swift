@@ -11,7 +11,9 @@ public struct WatchStatus: Codable, Equatable, Sendable {
 
         /// The wire keeps the old names, "armed" and "notArmed", so a paired watch a version behind still reads them.
         private enum CodingKeys: String, CodingKey {
-            case notReady = "notArmed", ready = "armed", recording
+            case notReady = "notArmed"
+            case ready = "armed"
+            case recording
         }
     }
 

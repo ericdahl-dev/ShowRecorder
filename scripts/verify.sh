@@ -1,6 +1,7 @@
 #!/bin/sh
 # Runs the checks CI runs, but only the ones the changed files need:
 #   spelling scripts/spelling-check.sh   every plan: CI's American spelling check, on the whole repo
+#   format   scripts/swift-format-lint.sh  every plan: CI's swift format lint (#1165), about a second, no build
 #   take     grep                        every plan: Take control on the recorder only in TakeSequencer (#551)
 #   vocab    scripts/vocab-check.sh      App/, package Sources/, CONTEXT.md, scripts/vocab-*
 #   package  swift test                  Packages/
@@ -138,6 +139,9 @@ fi
 
 echo "== American spelling (CI's check)"
 ./scripts/spelling-check.sh
+
+echo "== swift format lint (CI's check)"
+./scripts/swift-format-lint.sh
 
 echo "== Take control (#551)"
 if grep -rnE 'recorder\.(startTake|stopTake|addMarker|endShow|startNewShow|prepareNextShow)\(' App Packages/ShowRecorderKit/Sources \

@@ -1,7 +1,9 @@
 /// What to do when a Drive connects while Drive only Takes (#196, #630) wait on the Device (#805): move them now,
 /// ask the operator first, or leave them.
 public enum DriveOnlyMoveOffer: Equatable, Sendable {
-    case move, ask(takeCount: Int), leave
+    case move
+    case ask(takeCount: Int)
+    case leave
 
     /// Never during a Take. Where Record to isn't offered, or with Drive or Both chosen, the Takes move as before;
     /// with the Device chosen the operator is asked, once per Drive connection. Mark the connection asked only on `ask`:

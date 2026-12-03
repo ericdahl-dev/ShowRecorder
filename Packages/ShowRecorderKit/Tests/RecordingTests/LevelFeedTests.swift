@@ -32,7 +32,10 @@ struct LevelFeedTests {
 
     /// The measurement's result, or `.timedOut` after `timeout` (default `hangGuard`), so a measurement that never ends
     /// fails the test instead of hanging the run (and the shared build lock with it).
-    enum Outcome: Equatable { case level(Double?), timedOut }
+    enum Outcome: Equatable {
+        case level(Double?)
+        case timedOut
+    }
     /// Not a task group: that waits for every child, so a measurement that never ends would hang it anyway.
     static func result(_ task: Task<Double?, Never>, within timeout: Duration = hangGuard) async -> Outcome {
         let (outcomes, sink) = AsyncStream<Outcome>.makeStream()

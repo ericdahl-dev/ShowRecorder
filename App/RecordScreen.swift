@@ -906,7 +906,7 @@ final class RecordScreenModel {
                 self.takeTelemetry.handle(event, context: TakeContext(
                     recorder: self.recorder, mixerFamily: self.mixer.family.map { String(describing: $0) }))
                 // The App Store rating prompt counts clean Takes here; it asks later, when the screen is idle.
-                if case let .takeEnded(end) = event { self.countForRating(end) }
+                if case .takeEnded(let end) = event { self.countForRating(end) }
                 let followUp = TakeFollowUp(event)
                 if followUp.contains(.liveActivity) { followLiveActivity() }
                 if followUp.contains(.proOffer) { offerProAfterTake() }
