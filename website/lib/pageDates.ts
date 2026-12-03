@@ -9,7 +9,7 @@ export const PAGE_DATES: Record<string, string> = {
   "/docs": "2026-11-08",
   "/docs/apple-watch": "2026-11-01",
   "/docs/arming-channels": "2026-11-08",
-  "/docs/auto-gain": "2026-11-07",
+  "/docs/auto-gain": "2026-12-03",
   "/docs/daw": "2026-10-16",
   "/docs/getting-started": "2026-11-05",
   "/docs/markers-and-pre-roll": "2026-10-29",
