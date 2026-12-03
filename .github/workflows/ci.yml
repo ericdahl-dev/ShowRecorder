@@ -17,7 +17,8 @@ concurrency:
 jobs:
   # Which parts changed: the app (anything outside website/, docs/, design/, .claude/, .gitignore, Markdown files and the
   # Python scripts, as verify.sh sorts them; CONTEXT.md counts as app, for its vocabulary check), the site (website/,
-  # and docs/release-notes/, which the site's changelog test reads), the Mixer Link test bench (tools/mixer-sim) and
+  # docs/release-notes/, which the site's changelog test reads, and the Kit's Package.swift, whose ShowKit version
+  # website/tests/showKit.ts checks), the Mixer Link test bench (tools/mixer-sim) and
   # the Python scripts (scripts/*.py and scripts/hermes/, which build nothing; shell scripts still count as app).
   # A change to this workflow runs all four.
   changes:
@@ -49,7 +50,7 @@ jobs:
           py='^scripts/[^/]*\.py$|^scripts/hermes/|^scripts/__pycache__/'
           if printf '%s\n' "$files" | grep -vE "$py" | grep -qvE '^website/|^docs/|^design/|^\.claude/|^\.gitignore$|\.md$|^$'; then app=true; fi
           if printf '%s\n' "$files" | grep -qxE 'CONTEXT\.md'; then app=true; fi
-          if printf '%s\n' "$files" | grep -qE '^website/|^docs/release-notes/|^\.github/workflows/ci\.yml$'; then site=true; fi
+          if printf '%s\n' "$files" | grep -qE '^website/|^docs/release-notes/|^Packages/ShowRecorderKit/Package\.swift$|^\.github/workflows/ci\.yml$'; then site=true; fi
           if printf '%s\n' "$files" | grep -qE '^tools/mixer-sim/|^\.github/workflows/ci\.yml$'; then mixersim=true; fi
           if printf '%s\n' "$files" | grep -qE "$py"'|^\.github/workflows/ci\.yml$'; then scripts=true; fi
           # An app change runs verify.sh's everything plan locally; here it runs the script tests too.
