@@ -4,6 +4,8 @@ import Foundation
 /// while a press lasts, a finished hold stops the Take, and an early release asks for the "Hold to stop" hint.
 public struct HoldToStopGesture: Sendable {
     public static let holdSeconds = 1.0
+    /// What VoiceOver reads after the button's name: its double tap can't press and hold, so it asks first (#1019).
+    public static let voiceOverHint = "Asks before it stops the Take"
 
     public enum Outcome: Equatable, Sendable {
         case nothing, showHint

@@ -23,6 +23,19 @@ describe("stopping a Take on the iPhone", () => {
     expect(step).toMatch(new RegExp(`press and hold the square for about ${holdSeconds === 1 ? "a second" : `${holdSeconds} seconds`}`));
   });
 
+  it("VoiceOver's double tap on the hold button asks first, with the record screen's own question (#1019)", () => {
+    const button = read("App/HoldToStopRecordButton.swift");
+    // VoiceOver's double tap can't press and hold, so its action asks; it never stops the Take at once.
+    expect(button).toMatch(/\.accessibilityAction \{ askFirst\(\) \}/);
+    expect(button).toContain(".accessibilityHint(HoldToStopGesture.voiceOverHint)");
+    const screen = read("App/RecordScreen.swift");
+    // The same question the tap button asks: Stop Take or Keep Going.
+    expect(screen).toMatch(/HoldToStopRecordButton\([^\n]*askFirst: \{ model\.confirmingStop = true \}/);
+    expect(screen).toMatch(
+      /isPresented: \$model\.confirmingStop[\s\S]*?Button\("Stop Take", role: \.destructive\)[\s\S]*?Button\("Keep Going", role: \.cancel\)/,
+    );
+  });
+
   it.runIf(level === "debugAndTestFlight")("the beta features list includes hold to stop", () => {
     expect(inBetaFeatures.some((f) => /hold/i.test(f.title) && /stop/i.test(f.title))).toBe(true);
   });
