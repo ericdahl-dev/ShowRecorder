@@ -19,7 +19,8 @@
 
   /* Dark (default): the icon's charcoal */
   --bg: #111318;
-  --bg-hero: linear-gradient(180deg, #2a2e37 0%, #111318 60%);
+  /* A deep red glow from the top right, faded into --bg (#1305; the shape matches soundcheckplayer.app) */
+  --bg-hero: radial-gradient(120% 80% at 80% 0%, #3a1a1a 0%, #111318 55%);
   --bg-raised: #1b1e25;
   --bg-band: #1b1e25;
   --ink: #f7f7fa;
@@ -62,7 +63,8 @@
 
   /* Sunlight (light): the app's Palette */
   --bg: #ffffff;
-  --bg-hero: #ffffff;
+  /* A pale blush glow; #fdeded (a touch lighter than #fdeaea) keeps --edge at 3:1 where the glow is strongest */
+  --bg-hero: radial-gradient(120% 80% at 80% 0%, #fdeded 0%, #ffffff 55%);
   --bg-raised: #f5f5f7;
   --bg-band: #f5f5f7;
   --ink: #000000;
