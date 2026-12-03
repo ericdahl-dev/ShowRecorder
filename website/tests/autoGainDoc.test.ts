@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { DOCS } from "@/lib/docs";
+import { showKit } from "./showKit";
 
 // The auto-gain docs page (/docs/auto-gain). A TestFlight tester couldn't find auto-gain (2026-11-01): it was only a
 // Pro bullet. The page takes its facts from the app's own code, so these checks read the Swift sources.
@@ -34,8 +35,7 @@ describe("the auto-gain docs page", () => {
   });
 
   it("names the same target level as the auto-gain rule", () => {
-    const target = swift("Packages/ShowRecorderKit/Sources/AutoGain/AutoGainRule.swift").match(/targetDbfs: Double = (-?\d+)/)![1];
-    expect(page()).toContain(`${target} dBFS`);
+    expect(page()).toContain(`${showKit().autoGainTargetDbfs} dBFS`);
   });
 
   it("quotes every reason the sheet gives when auto-gain can't run, word for word", () => {
