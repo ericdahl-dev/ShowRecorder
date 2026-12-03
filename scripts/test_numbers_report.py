@@ -158,8 +158,18 @@ class SupportTests(unittest.TestCase):
                 2: [message(0, "2026-11-12T09:00")], 3: [message(0, "2026-11-14T09:00")],
                 4: [message(0, "2026-11-01T09:00")], 5: [message(0, "2026-11-14T09:00")]}
         self.assertEqual(nr.support_summary(convs, msgs, self.INBOXES, self.START)["new"],
-                         [{"inbox": "ShowRecorder", "threads": 2, "answered": 1},
-                          {"inbox": "ShowRecorder Website", "threads": 1, "answered": 0}])
+                         [{"inbox": "ShowRecorder", "threads": 2, "answered": 1, "closed": 1},
+                          {"inbox": "ShowRecorder Website", "threads": 1, "answered": 0, "closed": 0}])
+
+
+    def test_says_plainly_when_every_new_thread_was_answered_and_reads_older_data(self):
+        n = numbers()
+        n["support"] = {"waiting": [], "new": [{"inbox": "ShowRecorder", "threads": 2, "answered": 2, "closed": 0},
+                                              {"inbox": "ShowRecorder Website", "threads": 3, "answered": 1}]}
+        page = nr.render(n)
+        self.assertIn("2 new threads in ShowRecorder: all answered.", page)
+        # A numbers.json from before "closed" was counted still reads.
+        self.assertIn("3 new threads in ShowRecorder Website: 1 answered, 2 not answered", page)
 
 
 class EngineeringTests(unittest.TestCase):
@@ -271,14 +281,15 @@ class RenderTests(unittest.TestCase):
         n = numbers()
         n["support"] = {"waiting": [{"id": 26, "inbox": "ShowRecorder", "subject": "<i>USB</i> error", "status": "open",
                                      "since": "2026-11-16T16:37+00:00"}],
-                        "new": [{"inbox": "ShowRecorder", "threads": 3, "answered": 2}]}
+                        "new": [{"inbox": "ShowRecorder", "threads": 4, "answered": 2, "closed": 1}]}
         page = nr.render(n)
         self.assertIn("<h2>Support</h2>", page)
         self.assertIn("#26", page)
         self.assertIn("&lt;i&gt;USB&lt;/i&gt; error", page)
         self.assertIn("Nov 16, 11:37 ET", page)
         self.assertIn("2 days", page)
-        self.assertIn("3 new threads in ShowRecorder, 2 answered", page)
+        self.assertIn("4 new threads in ShowRecorder: 2 answered, 1 closed without a reply (sales email or spam), "
+                      "1 still open", page)
         self.assertIn("Reply to support thread #26", page)
 
     def test_shows_ci_uploads_prs_and_bugs_and_flags_a_failing_branch(self):
