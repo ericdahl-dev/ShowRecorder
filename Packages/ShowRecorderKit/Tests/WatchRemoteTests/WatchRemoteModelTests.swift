@@ -300,6 +300,87 @@ struct WatchRemoteModelTests {
         model.send(.start)
         #expect(link.sent.first?.sentAt == watchNow)
     }
+    static func take(startedAt seconds: TimeInterval, markerCount: Int = 0) -> WatchStatus {
+        WatchStatus(
+            state: .recording(startedAt: Date(timeIntervalSince1970: seconds), takeTitle: "Take 01", markerCount: markerCount))
+    }
+
+    @Test("Stop without the hold (VoiceOver's double tap) asks first and sends nothing; the answer Stop then stops the Take (#1019)")
+    func stopAsksFirst() {
+        let link = Link()
+        let model = Self.model(link)
+        #expect(!model.isAskingToStop)
+
+        model.askToStop()
+        #expect(model.isAskingToStop)
+        #expect(link.sent.isEmpty, "asking is not stopping: a stray double tap never ends a Take")
+        #expect(model.commands[.stop] == nil)
+
+        model.confirmStop()
+        #expect(!model.isAskingToStop)
+        #expect(link.sent.map(\.kind) == [.stop])
+        #expect(model.commands[.stop] == .pending)
+    }
+
+    @Test("Keep recording closes the question and sends nothing (#1019)")
+    func keepRecordingSendsNothing() {
+        let link = Link()
+        let model = Self.model(link)
+        model.askToStop()
+        model.closeStopQuestion()
+        #expect(!model.isAskingToStop)
+        #expect(link.sent.isEmpty)
+        #expect(model.commands[.stop] == nil)
+    }
+
+    @Test("The question is about the Take recording when it was asked: a Marker leaves it open; the Take ending or another starting closes it (#1019)")
+    func stopQuestionIsAboutOneTake() {
+        let link = Link()
+        let model = Self.model(link, status: Self.take(startedAt: 1_000))
+        model.askToStop()
+        model.received(Self.take(startedAt: 1_000, markerCount: 1))
+        #expect(model.isAskingToStop, "the same Take, one more Marker")
+
+        model.received(Self.take(startedAt: 2_000))
+        #expect(!model.isAskingToStop, "another Take: nobody asked to stop this one")
+
+        model.askToStop()
+        model.received(Self.ready)
+        #expect(!model.isAskingToStop, "the Take ended on the iPhone")
+        model.received(Self.take(startedAt: 3_000))
+        #expect(!model.isAskingToStop, "and the question doesn't come back with the next Take")
+    }
+
+    @Test("A dropped link closes the question, and it stays closed when the link returns (#1019)")
+    func stopQuestionClosesWithTheLink() {
+        let link = Link()
+        let model = Self.model(link, status: Self.take(startedAt: 1_000))
+        model.askToStop()
+        link.isReachable = false
+        model.reachabilityChanged()
+        #expect(!model.isAskingToStop)
+
+        link.isReachable = true
+        model.reachabilityChanged()
+        link.statusAnswers[0](Self.take(startedAt: 1_000))
+        #expect(model.display == .status(Self.take(startedAt: 1_000)))
+        #expect(!model.isAskingToStop, "a question from before the dropout never pops up later")
+    }
+
+    @Test("With no live recording there is nothing to ask about (#1019)")
+    func noStopQuestionUnlessRecordingLive() {
+        let link = Link()
+        let ready = Self.model(link, status: Self.ready)
+        ready.askToStop()
+        #expect(!ready.isAskingToStop)
+
+        let lastKnown = Self.model(link)
+        link.isReachable = false
+        lastKnown.reachabilityChanged()
+        lastKnown.askToStop()
+        #expect(!lastKnown.isAskingToStop)
+    }
+
     /// Runs scheduled work when the test says, not after real time.
     final class Clock {
         var pending: [(TimeInterval, @MainActor () -> Void)] = []
