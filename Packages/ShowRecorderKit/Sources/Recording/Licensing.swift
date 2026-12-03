@@ -86,25 +86,78 @@ public struct Licensing: Equatable, Sendable {
         self.clock = clock
     }
 
-    // Not written yet (#1322): the table test comes first, and these answers are wrong on purpose.
+    /// The date everything is judged at: the device clock, or the newest signed date if that is later (#936).
+    private var now: Date { signedClock.now(clock: clock) }
+    /// The record press: the Ready family's mixer pack counts as Pro (#705).
+    private var recordPress: License { status.license(proOffered: proOffered, readyFamily: readyFamily, now: now) }
+    /// The plan as owned, whatever is Ready: a pack alone is Free, and a running Trial isn't hidden by one.
+    private var asOwned: License { status.license(proOffered: proOffered, now: now) }
 
+    /// What a Take pressed now gets, with the Ready family's pack counting as Pro; nil (nothing limited) while Pro isn't
+    /// offered or the App Store hasn't said what's owned. Frozen into the Take at the record press (Show-Safe Promise).
     public func takeGets(channelCount: Int, notArmed: Set<Int> = []) -> TakeAllowance? {
-        TakeAllowance(recordedChannels: [], showReport: false, reaperExport: false, namingByHand: false)
+        recordPress.allowance(channelCount: channelCount, notArmed: notArmed)
     }
 
+    /// What Settings and the Trial sheets show: the plan as owned, so a pack on the Ready family doesn't hide a Trial (#889).
     public var ownedPlan: OwnedPlan {
-        OwnedPlan(tier: nil, title: "", trialStarted: !status.tierKnown, trialEnds: nil, chip: nil, sheetOffer: .pack(.xAir))
+        let license = asOwned, purchases = status.purchases
+        let packsOffered = PackAvailability.level.isOn(isDebugBuild: build.isDebugBuild, environment: build.distribution)
+        let items = PackOffer.items(
+            ownsPro: purchases.ownsPro, readyFamily: nil, ownedPacks: purchases.ownedPacks, boughtPacks: purchases.boughtPacks,
+            packsOffered: packsOffered)
+        return OwnedPlan(
+            tier: license.tier,
+            title: PackOffer.planTitle(tier: license.tier, ownsPro: purchases.ownsPro, ownedPacks: purchases.ownedPacks),
+            trialStarted: license.trialStarted,
+            trialEnds: purchases.trialStartedAt.map(Entitlement.trialEnd(startedAt:)),
+            chip: license.chip,
+            sheetOffer: items.contains(.upgrade) ? .upgrade : .pro)
     }
 
+    /// Whether a Pro feature may be used now, as a record press would judge it: the Ready family's pack counts as Pro.
+    /// Only the license half of the answer: "never during a Take" stays with whoever knows a Take is running.
     public func canUse(_ feature: Feature) -> Bool {
-        false
+        let license = recordPress
+        switch feature {
+        case .templates: return license.templateAccess(isRecording: false) == .usable
+        case .playback: return license.playbackAccess(takeBusy: false) == .usable
+        case .drive: return license.allowsDrive
+        case .autoGain: return license.allowsAutoGain
+        case .rateAbove48k: return !license.capsAt48k
+        }
     }
 
+    /// The offer that is due on `occasion`, if any. `offers` remembers what was offered, so each comes as often as
+    /// `ProOffers` allows. The Drive and generic-names moments and the Trial on its own are judged as the record press
+    /// is; the Trial's last-days note (#961) and the first-Show offer (#969) from the plan as owned.
     public func offerDue(_ occasion: Occasion, offers: inout ProOffers) -> Offer? {
-        .pro(.genericNames)
+        switch occasion {
+        case .launch(let alreadyOffered, let recording, let proPrice, let anotherSheetOpen):
+            let due = recordPress.offersTrial(
+                alreadyOffered: alreadyOffered, recording: recording, proPrice: proPrice, anotherSheetOpen: anotherSheetOpen)
+            return due ? .trial : nil
+        case .takeStopped(let show, let isRecording, let driveConnected, let mixerNamed):
+            let license = recordPress
+            let onDevice = show.flatMap {
+                offers.afterTakeOnDevice(show: $0, license: license, isRecording: isRecording, driveConnected: driveConnected)
+            }
+            let moment = onDevice
+                ?? show.flatMap { offers.afterTakeStopped(show: $0, license: license, isRecording: isRecording, mixerNamed: mixerNamed) }
+                ?? offers.betweenTakes(show: show, license: asOwned, isRecording: isRecording)
+            return moment.map(Offer.pro)
+        case .showEnded(let show, let takeCount):
+            return offers.afterShowEnded(show: show, takeCount: takeCount, license: asOwned).map(Offer.pro)
+        }
     }
 
+    /// The plan as owned, for usage events and as a tag on crashes and failures (ADR 0007); nil until the App Store has answered.
     public var telemetryTier: TelemetryTier? {
-        proOffered ? .pro : .free
+        switch asOwned.tier {
+        case .free: .free
+        case .trial: .trial
+        case .pro: .pro
+        case nil: nil
+        }
     }
 }
