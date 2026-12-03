@@ -16,6 +16,12 @@ struct HoldToStopGestureTests {
         #expect(!gesture.isFilling)
     }
 
+    @Test("VoiceOver's hint says the double tap asks first; it doesn't promise a press and hold the double tap can't do (#1019)")
+    func voiceOverHint() {
+        #expect(HoldToStopGesture.voiceOverHint == "Asks before it stops the Take")
+        #expect(!HoldToStopGesture.voiceOverHint.localizedCaseInsensitiveContains("hold"))
+    }
+
     @Test("A quick tap or an early release shows the hint and does not stop")
     func earlyRelease() {
         var gesture = HoldToStopGesture()
