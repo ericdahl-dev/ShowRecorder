@@ -11,7 +11,7 @@ Pure Python 3 standard library: no pip, nothing to install. Runs on Linux and ma
 | Family | `--family` | Ports | What it answers |
 |---|---|---|---|
 | Behringer WING, WING Compact, WING Rack | `wing` | UDP 2222 (knock), UDP 2223 (OSC) | `WING?`, `/?`, USB routing, Source and channel names and colors, `/*S` pushes |
-| Behringer X-Air (XR18, MR18) | `xair` | UDP 10024 | `/xinfo`, channel and aux return names and colors, USB routing, mix state, preamp gain, Mix Hold settings, `/xremote` pushes |
+| Behringer X-Air (XR18, MR18) | `xair` | UDP 10024 | `/xinfo`, channel and aux return names and colors, USB routing, mix state, preamp gain, USB return trims, Mix Hold settings, `/xremote` pushes |
 | Behringer X32, Midas M32 (with a USB card) | `x32` | UDP 10023 | `/xinfo`, channel names, colors and sources, card and input routing, headamps and their gain, Mix Hold settings, `/xremote` pushes |
 
 ## Run it

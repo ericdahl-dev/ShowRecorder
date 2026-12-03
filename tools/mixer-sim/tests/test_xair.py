@@ -42,6 +42,15 @@ class XAirTests(unittest.TestCase):
         self.assertAlmostEqual(self.ask("/ch/01/mix/fader")[0], 0.75, places=5)
         self.assertEqual(self.ask("/ch/01/preamp/rtnsw"), [0])
 
+    def test_usb_trims_answer_0_db_and_take_a_set(self):
+        # SoundcheckPlayer #76: `preamp/rtntrim`, 0..1 over -18..+18 dB, so 0 dB is 0.5.
+        self.assertAlmostEqual(self.ask("/ch/01/preamp/rtntrim")[0], 0.5, places=5)
+        self.assertAlmostEqual(self.ask("/ch/16/preamp/rtntrim")[0], 0.5, places=5)
+        self.assertAlmostEqual(self.ask("/rtn/aux/preamp/rtntrim")[0], 0.5, places=5)
+        self.client.send(self.port, support.osc.encode("/ch/03/preamp/rtntrim", [0.25]))
+        self.client.receive()
+        self.assertAlmostEqual(self.ask("/ch/03/preamp/rtntrim")[0], 0.25, places=5)
+
     def test_preamp_gain_is_a_float_over_its_range(self):
         self.assertAlmostEqual(self.ask("/headamp/01/gain")[0], (32 + 12) / 72, places=5)
         self.assertAlmostEqual(self.ask("/headamp/17/gain")[0], 12 / 32, places=5)
