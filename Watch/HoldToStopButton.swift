@@ -1,9 +1,14 @@
 import SwiftUI
+import WatchRemote
 
 /// Stop on the wrist needs a press and hold (#100): a stray tap mid-song is the worst outcome. A ring fills over a
-/// second while held; letting go early does nothing.
+/// second while held; letting go early does nothing. VoiceOver's double tap can't press and hold, so it asks first
+/// instead of stopping at once (#1019).
 struct HoldToStopButton: View {
     static let holdSeconds = 1.0
+    /// VoiceOver's action: ask "Stop the Take?".
+    let askFirst: () -> Void
+    /// The hold finished: stop.
     let action: () -> Void
     @State private var holding = false
 
@@ -27,8 +32,8 @@ struct HoldToStopButton: View {
             holding = pressing
         }
         .accessibilityLabel("Stop")
-        .accessibilityHint("Press and hold to stop the Take")
+        .accessibilityHint(WatchRemoteModel.stopHintText)
         .accessibilityAddTraits(.isButton)
-        .accessibilityAction { action() }
+        .accessibilityAction { askFirst() }
     }
 }

@@ -50,6 +50,19 @@ describe("the Apple Watch docs page", () => {
     expect(page()).toContain(`**${limit} per Take on Free**`);
   });
 
+  it("says what Stop does with VoiceOver, as the code makes it: it asks first (#1019)", () => {
+    const button = source("Watch/HoldToStopButton.swift");
+    // VoiceOver's double tap can't press and hold, so its action asks; it never stops the Take at once.
+    expect(button).toMatch(/\.accessibilityAction \{ askFirst\(\) \}/);
+    expect(button).toContain(".accessibilityHint(WatchRemoteModel.stopHintText)");
+    const model = source("Packages/ShowRecorderKit/Sources/WatchRemote/WatchRemoteModel.swift");
+    for (const name of ["stopQuestionText", "stopTakeText", "keepGoingText"]) {
+      const text = model.match(new RegExp(`static let ${name} = "([^"]+)"`))![1];
+      expect(page(), name).toContain(`**${text}**`);
+    }
+    expect(page()).not.toMatch(/double-tap to stop the Take/);
+  });
+
   it("names the watchOS the watch app needs", () => {
     const watchOS = source("project.yml").match(/watchOS: "([\d.]+)"/)![1].replace(/\.0$/, "");
     expect(page()).toContain(`watchOS ${watchOS}`);
