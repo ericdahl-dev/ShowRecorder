@@ -1,6 +1,7 @@
 // Writes lib/pageDates.ts: each route's last-edit date, from `git log -1` of the files that make up the page (its
 // page.tsx or page.mdx, the MDX next to it, and the lib/ file that holds its copy). The sitemap's lastmod, the guides'
-// "Last checked" line and their dateModified read it.
+// "Last updated" line and their dateModified read it. A mixer guide's date follows its own part of lib/mixerGuides.ts
+// (its entry and its questions), not every edit to that file.
 //
 //   node scripts/page-dates.mjs --changed <base>  the routes edited since <base>; every other route keeps the date it
 //                                                 has. `yarn build` runs this first, with origin/main: commit the
@@ -16,7 +17,20 @@ import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { capDay, datesToWrite, localDay, parseDates, renderDates, routesTouched, sourcesByRoute, staleRoutes } from "./pageDatesLib.mjs";
+import {
+  capDay,
+  datesToWrite,
+  guideSlice,
+  guidesTouched,
+  lastSliceDay,
+  localDay,
+  parseDates,
+  renderDates,
+  routesTouched,
+  sliceFor,
+  sourcesByRoute,
+  staleRoutes,
+} from "./pageDatesLib.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const OUT = path.join(ROOT, "lib", "pageDates.ts");
@@ -47,9 +61,37 @@ function cannot(why) {
   process.exit(0);
 }
 
-function lastEdit(files) {
+const readOr = (file) => {
+  try {
+    return readFileSync(path.join(ROOT, file), "utf8");
+  } catch {
+    return "";
+  }
+};
+
+// The shared guides file at each commit that changed it, newest first. Read once, on first use.
+const histories = {};
+function historyOf(file) {
+  histories[file] ??= git("log", "--format=%H %cs", "--", file)
+    .split("\n")
+    .filter(Boolean)
+    .map((line) => line.split(" "))
+    .map(([hash, day]) => ({ day, text: tryGit("show", `${hash}:./${file}`) ?? "" }));
+  return histories[file];
+}
+
+// A route's last-edit day: its own files, and for a mixer guide its part of the shared file.
+function lastEdit(route) {
+  const files = sources[route];
+  const slice = sliceFor(route);
   if (git("status", "--porcelain", "--", ...files)) return TODAY;
-  return capDay(git("log", "-1", "--format=%cs", "--", ...files), TODAY);
+  let day = git("log", "-1", "--format=%cs", "--", ...files);
+  if (slice) {
+    if (guideSlice(readOr(slice.file), slice) !== guideSlice(tryGit("show", `HEAD:./${slice.file}`) ?? "", slice)) return TODAY;
+    const sliceDay = lastSliceDay(historyOf(slice.file), slice);
+    if (sliceDay && sliceDay > day) day = sliceDay;
+  }
+  return capDay(day, TODAY);
 }
 
 if (tryGit("rev-parse", "--is-shallow-repository") !== "false") cannot("no full git history here");
@@ -64,13 +106,14 @@ if (mode) {
   const base = tryGit("merge-base", baseRef, "HEAD");
   if (!base) cannot(`no common commit with ${baseRef}`);
   const changed = `${git("diff", "--name-only", "--relative", base)}\n${git("ls-files", "--others", "--exclude-standard")}`;
-  touched = routesTouched(sources, changed.split("\n").filter(Boolean));
+  const guides = guidesTouched(tryGit("show", `${base}:./lib/mixerGuides.ts`), readOr("lib/mixerGuides.ts"), Object.keys(sources));
+  touched = [...new Set([...routesTouched(sources, changed.split("\n").filter(Boolean)), ...guides])].sort();
   before = parseDates(tryGit("show", `${base}:./lib/pageDates.ts`) ?? "");
 }
 
 // Dated from git: every route, or with a base the edited ones and any with no date yet.
 const fresh = Object.fromEntries(
-  Object.keys(sources).map((route) => [route, !touched || touched.includes(route) || !current[route] ? lastEdit(sources[route]) : current[route]]),
+  Object.keys(sources).map((route) => [route, !touched || touched.includes(route) || !current[route] ? lastEdit(route) : current[route]]),
 );
 
 if (check) {
@@ -79,7 +122,7 @@ if (check) {
     console.error(`page-dates: this change edits ${stale.length} page(s) and leaves the date in lib/pageDates.ts behind:`);
     for (const route of stale) console.error(`  ${route}  ${current[route] ?? "no date"} (edited ${fresh[route]})`);
     console.error("Run in website/:  node scripts/page-dates.mjs --changed origin/main   (or the branch this one is based on)");
-    console.error('and commit lib/pageDates.ts. That moves these pages\' dates only (the sitemap\'s lastmod and the guides\' "Last checked").');
+    console.error('and commit lib/pageDates.ts. That moves these pages\' dates only (the sitemap\'s lastmod and the guides\' "Last updated").');
     process.exit(1);
   }
   console.log(`page-dates: ${touched.length} edited page(s), none with its date left behind`);

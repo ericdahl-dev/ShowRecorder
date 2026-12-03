@@ -116,6 +116,7 @@ describe("a mixer guide's part of lib/mixerGuides.ts", () => {
       "    faqs: X32_GUIDE_FAQS,",
       "  },",
       "  {",
+      "    // A comment above the slug, as the MG XU's entry has.",
       '    slug: "xr18",',
       `    pick: "${over.xr18Pick ?? "18 channels over USB."}",`,
       "    faqs: XR18_GUIDE_FAQS,",
@@ -132,6 +133,8 @@ describe("a mixer guide's part of lib/mixerGuides.ts", () => {
     expect(part).toContain("An X-USB card.");
     expect(part).not.toContain("18 channels over USB.");
     expect(part).not.toContain("Record your mixer");
+    expect(guideSlice(file(), xr18)).toContain("A comment above the slug");
+    expect(guideSlice(file(), xr18)).not.toContain("Up to 32 channels.");
   });
 
   it("changes with the entry or its questions, and with nothing else in the file", () => {

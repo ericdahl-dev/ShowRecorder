@@ -56,13 +56,16 @@ when a change touches `website/`.
 
 ## Page dates
 
-`lib/pageDates.ts` holds each page's last-edit date. The sitemap's `lastmod`, a guide's "Last checked"
+`lib/pageDates.ts` holds each page's last-edit date. The sitemap's `lastmod`, a guide's "Last updated"
 line and its `dateModified` show it, and the deployed site reads the committed file (its Docker build
 has no git history).
 
 - `scripts/page-dates.mjs` writes the file from git. `yarn build` runs it first as
   `node scripts/page-dates.mjs --changed origin/main`, which moves the dates of the pages your
   branch edits and leaves every other page's date as committed.
+- A mixer guide's date follows its own files and its own part of `lib/mixerGuides.ts` (its entry in
+  `MIXER_GUIDES` and the question lists the entry names). An edit elsewhere in that file moves no
+  guide's date.
 - Commit `lib/pageDates.ts` with the page change. On a branch based on another branch, name that
   branch instead of `origin/main`.
 - CI's "Page dates" job, and `verify.sh`, run `node scripts/page-dates.mjs --check <base>`: it fails
