@@ -43,6 +43,9 @@ const cases = files.map((file) => ({
   info: infoOf(readFileSync(file, "utf8")),
 }));
 
+// Titles picked to stand alone, without the " - ShowRecorder" ending (Eric, 2026-12-03; tests/pageTitles.test.ts).
+const OWN_TITLE = new Set(["/changelog", "/compare", "/guides/best-app-record-digital-mixer-iphone"]);
+
 describe("page metadata", () => {
   it("finds a page file for every route in the sitemap", () => {
     expect(cases.map((c) => c.route).sort()).toEqual([...ROUTES].sort());
@@ -58,7 +61,7 @@ describe("page metadata", () => {
     expect(info.title.trim()).not.toBe("");
     expect(info.description.trim()).not.toBe("");
     expect(info.description.length).toBeLessThanOrEqual(155);
-    if (route !== "/") expect(info.title).toMatch(/ - ShowRecorder$/);
+    if (route !== "/" && !OWN_TITLE.has(route)) expect(info.title).toMatch(/ - ShowRecorder$/);
   });
 
   it("builds canonical, Open Graph and a Twitter card", () => {

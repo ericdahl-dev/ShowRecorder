@@ -1509,8 +1509,9 @@ describe("the XR12, XR16 and MR12 guide's facts", () => {
     expect(llmsTxt()).toContain(`[${headline}](`);
     for (const g of MIXER_GUIDES.filter((x) => !x.noMultitrack)) {
       const page = (PAGES as Record<string, { title: string }>)[g.pageKey];
-      expect(page.title).toBe(guideTitle(g.short));
-      expect(page.title).toMatch(/USB multitrack recording/);
+      // A guide with its own shorter title (the L-12 and L-20) still says "multitrack recording".
+      expect(page.title).toBe(g.title ? `${g.title} - ShowRecorder` : guideTitle(g.short));
+      expect(page.title).toMatch(g.title ? /multitrack recording/ : /USB multitrack recording/);
       expect(body(g.slug)).toMatch(new RegExp(`^# How to multitrack record `, "m"));
     }
   });
