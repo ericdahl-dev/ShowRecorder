@@ -68,11 +68,12 @@ describe("llms-full.txt carries the recording guides in full", () => {
     expect(full).not.toMatch(/\{\/\*|\{[A-Za-z_]/);
   });
 
-  it("gives each guide its title, URL, last-checked date and sources", () => {
+  it("gives each guide its title, URL, last-updated date and sources", () => {
     for (const g of GUIDE_FILES) {
       const title = mdx(g.path).match(/^# (.+)$/m)![1];
       expect(full).toContain(`### ${title}\n\nURL: https://showrecorder.app${g.path}\n`);
-      expect(full).toContain(`Last checked: ${PAGE_DATES[g.path]}`);
+      expect(full).toContain(`Last updated: ${PAGE_DATES[g.path]}`);
+      expect(full).not.toContain("Last checked");
     }
     for (const g of MIXER_GUIDES) for (const url of g.sources) expect(full).toContain(`](${url})`);
   });
@@ -80,7 +81,8 @@ describe("llms-full.txt carries the recording guides in full", () => {
   it("has the hub's whole page: intro, table, the three ways, where ShowRecorder fits, glossary", () => {
     const hub = full.slice(full.indexOf("### How to multitrack record a digital mixer"));
     expect(hub).toContain(`URL: https://showrecorder.app${GUIDES_HUB}`);
-    expect(hub).toContain(`Last checked: ${PAGE_DATES[GUIDES_HUB]}`);
+    expect(hub).toContain(`Last updated: ${PAGE_DATES[GUIDES_HUB]}`);
+    expect(hub).not.toContain("Last checked");
     expect(hub).toContain("Most digital mixers can record every channel to its own track.");
     for (const h of ["What each mixer can record", "Three ways to record every channel", "Where ShowRecorder fits", "Glossary"]) {
       expect(hub).toContain(`#### ${h}`);

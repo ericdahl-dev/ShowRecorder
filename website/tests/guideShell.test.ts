@@ -75,9 +75,12 @@ describe("breadcrumbs", () => {
   });
 });
 
-describe("last checked", () => {
-  it("shows the page's date from PAGE_DATES", () => {
-    expect(html(createElement(LastChecked, { path: GUIDES_HUB }))).toContain(`Last checked <time dateTime="${PAGE_DATES[GUIDES_HUB]}">${PAGE_DATES[GUIDES_HUB]}</time>`);
+describe("last updated", () => {
+  // The date is the page's last edit, not a check of its facts (#1318).
+  it("shows the page's date from PAGE_DATES as last updated, not last checked", () => {
+    const out = html(createElement(LastChecked, { path: GUIDES_HUB }));
+    expect(out).toContain(`Last updated <time dateTime="${PAGE_DATES[GUIDES_HUB]}">${PAGE_DATES[GUIDES_HUB]}</time>`);
+    expect(out).not.toContain("Last checked");
   });
 
   // scripts/page-dates.mjs wrote 2026-11-07 for a page edited on the evening of 2026-11-06 (UTC, not local).
