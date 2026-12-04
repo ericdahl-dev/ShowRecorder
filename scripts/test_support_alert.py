@@ -40,6 +40,13 @@ class MessageTests(unittest.TestCase):
         self.assertIn("2 threads waiting on a reply", text)
         self.assertIn("#31 in ShowRecorder, waiting 45 min: <https://chatwoot.ericdahl.dev/app/accounts/1/conversations/31>", text)
 
+    def test_names_soundcheckplayer_threads_by_their_inbox(self):
+        sp = {"id": 40, "inbox": "SoundcheckPlayer Website", "subject": None, "status": "open",
+              "since": "2026-11-28T20:15+00:00"}
+        text = sa.message([sp], 1, 1, NOW)
+        self.assertTrue(text.startswith("**Support:**"))
+        self.assertIn("#40 in SoundcheckPlayer Website", text)
+
     def test_never_holds_the_subject(self):
         self.assertNotIn("X32", sa.message([A], 1, 1, NOW))
 

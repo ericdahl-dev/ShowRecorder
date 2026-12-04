@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """The ShowRecorder numbers report: two weeks of the site, Facebook ads, App Store sales, TestFlight, app usage,
 errors, support and engineering on one HTML page, and the site and App Store for every week since launch.
+SoundcheckPlayer, the sister app on TestFlight only, has its site (soundcheckplayer.app) and TestFlight beta as their
+own sections, its Chatwoot inboxes in Support, and its repository and ShowKit's in Engineering.
 
   doppler run -p ericdahl-dev -c prd -- python3 scripts/numbers_report.py collect   # writes numbers.json
   python3 scripts/numbers_report.py render                                          # writes showrecorder-numbers.html
@@ -41,26 +43,42 @@ USAGE_NAMES = {
 
 # ---- Collect: turning query rows into the report's numbers. No network above the marker further down.
 
-def site_days(rows, days):
+def site_days(rows, days, site=wn.SITE):
     """[{day, visitors, facebook}] for each day, from (day, visitor, utm_source, utm_campaign, referring domain)
-    rows, one per visitor and day. Facebook means a tagged facebook link or a Facebook referrer (wn.source_of)."""
+    rows, one per visitor and day. Facebook means a tagged facebook link or a Facebook referrer (wn.source_of).
+    `site` is the site's own host, whose referrer counts as Direct."""
     by_day = collections.defaultdict(dict)
     for day, visitor, utm, _campaign, ref in rows:
-        by_day[day].setdefault(visitor, wn.source_of(utm, ref))
+        by_day[day].setdefault(visitor, wn.source_of(utm, ref, site))
     return [{"day": d.isoformat(), "visitors": len(by_day[d]),
              "facebook": sum(1 for s in by_day[d].values() if s == "Facebook")} for d in days]
 
 
-def site_sources(rows, window):
+def site_sources(rows, window, site=wn.SITE):
     """[{source, campaign, visitors}], most first: each visitor counted once, by their first row in the window."""
     first = {}
     for day, visitor, utm, campaign, ref in sorted(rows, key=lambda row: row[0]):
         if wn.in_window(day, window) and visitor not in first:
-            source = wn.source_of(utm, ref)
+            source = wn.source_of(utm, ref, site)
             first[visitor] = (source, (campaign or "").strip() if source == "Facebook" else "")
     counts = collections.Counter(first.values())
     return [{"source": s, "campaign": c, "visitors": n}
             for (s, c), n in sorted(counts.items(), key=lambda item: (-item[1], item[0]))]
+
+
+def campaign_visitors(rows, window, campaign):
+    """Visitors in the window who came by a link tagged utm_campaign=`campaign`, whatever its utm_source."""
+    return len({visitor for day, visitor, _utm, tag, _ref in rows
+                if wn.in_window(day, window) and (tag or "").strip().lower() == campaign})
+
+
+def beta_clicks(events, window):
+    """soundcheckplayer.app's "Get the beta" taps by where they went (join_beta_clicked: "testflight" opens the public
+    TestFlight link, "signup" the email form) and the form's submits (signup_submit), from (day, event, destination)."""
+    seen = [(event, destination) for day, event, destination in events if wn.in_window(day, window)]
+    return {"testflight": seen.count(("join_beta_clicked", "testflight")),
+            "signup": seen.count(("join_beta_clicked", "signup")),
+            "signups": sum(1 for event, _ in seen if event == "signup_submit")}
 
 
 def usage_table(rows):
@@ -140,7 +158,7 @@ def split_feedback(response, mine):
     return own, others
 
 
-SUPPORT_INBOX = "ShowRecorder"  # Chatwoot inboxes whose names start with this are the app's
+SUPPORT_APPS = ("ShowRecorder", "SoundcheckPlayer")  # Chatwoot inboxes whose names start with an app's name are its
 IN, OUT = 0, 1  # Chatwoot message types; 2 is an activity row
 
 
@@ -165,6 +183,7 @@ def support_summary(conversations, messages, inboxes, start):
     names ({id: name}). `waiting`: threads not resolved whose last public message is the customer's, waiting since
     their first message after our last public reply. `new`: threads opened since `start` (aware datetime) per inbox,
     how many got a public reply, and how many were closed with none (sales emails and spam are resolved unanswered).
+    `apps`: the same new-thread counts and the waiting count for each app in SUPPORT_APPS, zero or not.
     No names, addresses or message text: only the subject is kept."""
     def public(cid):
         return [m for m in messages.get(cid, []) if m["message_type"] in (IN, OUT) and not m.get("private")]
@@ -172,7 +191,7 @@ def support_summary(conversations, messages, inboxes, start):
     def iso(t):
         return datetime.datetime.fromtimestamp(t, datetime.timezone.utc).isoformat(timespec="minutes")
 
-    ours = [c for c in conversations if (inboxes.get(c["inbox_id"]) or "").startswith(SUPPORT_INBOX)]
+    ours = [c for c in conversations if (inboxes.get(c["inbox_id"]) or "").startswith(SUPPORT_APPS)]
     waiting, new = [], collections.OrderedDict()
     for c in sorted(ours, key=lambda c: c["id"]):
         said = public(c["id"])
@@ -189,7 +208,46 @@ def support_summary(conversations, messages, inboxes, start):
             counts["threads"] += 1
             counts["answered"] += answered
             counts["closed"] += c["status"] == "resolved" and not answered
-    return {"waiting": waiting, "new": sorted(new.values(), key=lambda r: r["inbox"])}
+    apps = []
+    for app in SUPPORT_APPS:
+        rows = [r for r in new.values() if r["inbox"].startswith(app)]
+        apps.append({"app": app, **{k: sum(r[k] for r in rows) for k in ("threads", "answered", "closed")},
+                     "waiting": sum(1 for w in waiting if w["inbox"].startswith(app))})
+    return {"waiting": waiting, "new": sorted(new.values(), key=lambda r: r["inbox"]), "apps": apps}
+
+
+def app_support_line(r):
+    """An app's support in plain words, even when there was none."""
+    if not r["threads"]:
+        head = f'{r["app"]}: no new threads'
+    else:
+        head = f'{r["app"]}: {r["threads"]} new thread{"" if r["threads"] == 1 else "s"}, {r["answered"]} answered'
+    return f'{head}, {r["waiting"] or "none"} waiting on a reply.'
+
+
+def external_groups(groups, testers):
+    """[{name, testers, public_link, limit}] for each TestFlight group that isn't internal, from App Store Connect's
+    betaGroups and {group id: tester count}. `limit` is the public link's cap when the cap is on."""
+    out = []
+    for g in groups:
+        a = g["attributes"]
+        if not a.get("isInternalGroup"):
+            out.append({"name": a.get("name"), "testers": testers.get(g["id"], 0),
+                        "public_link": bool(a.get("publicLinkEnabled")),
+                        "limit": a.get("publicLinkLimit") if a.get("publicLinkLimitEnabled") else None})
+    return out
+
+
+def usage_totals(response):
+    """A build's installs, sessions, crashes and feedback summed from Apple's betaBuildUsages, or None if unread."""
+    if response is None:
+        return None
+    totals = collections.Counter()
+    for series in response.get("data", []):
+        for point in series.get("dataPoints", []):
+            totals.update(point.get("values", {}))
+    return {"installs": totals["installCount"], "sessions": totals["sessionCount"], "crashes": totals["crashCount"],
+            "feedback": totals["feedbackCount"]}
 
 
 def engineering_summary(runs_by_branch, release_runs, prs, bugs, open_issues):
@@ -197,11 +255,7 @@ def engineering_summary(runs_by_branch, release_runs, prs, bugs, open_issues):
     (TestFlight uploads, one per tag), open PRs, open bugs and the open issue count."""
     ci = []
     for branch, runs in runs_by_branch.items():
-        newest = {}
-        for r in sorted(runs, key=lambda r: r["createdAt"], reverse=True):
-            newest.setdefault(r["workflowName"], r)
-        ci += [{"branch": branch, "workflow": w, "result": r["conclusion"] or r["status"], "at": r["createdAt"],
-                "title": r["displayTitle"], "url": r["url"]} for w, r in sorted(newest.items())]
+        ci += newest_runs(runs, branch)
     return {"ci": ci,
             "uploads": [{"tag": r["headBranch"], "result": r["conclusion"] or r["status"], "at": r["createdAt"]}
                         for r in release_runs],
@@ -210,6 +264,23 @@ def engineering_summary(runs_by_branch, release_runs, prs, bugs, open_issues):
             "bugs": [{"number": b["number"], "title": b["title"], "opened": b["createdAt"],
                       "labels": [l["name"] for l in b.get("labels", []) if l["name"] != "bug"]} for b in bugs],
             "open_issues": open_issues}
+
+
+def newest_runs(runs, branch="main"):
+    """The newest run of each workflow, as engineering_summary's `ci` rows."""
+    newest = {}
+    for r in sorted(runs, key=lambda r: r["createdAt"], reverse=True):
+        newest.setdefault(r["workflowName"], r)
+    return [{"branch": branch, "workflow": w, "result": r["conclusion"] or r["status"], "at": r["createdAt"],
+             "title": r["displayTitle"], "url": r["url"]} for w, r in sorted(newest.items())]
+
+
+def repo_summary(repo, runs, merged, open_prs, open_issues):
+    """One repository in the Engineering table: CI on main (newest run per workflow), PRs merged in the report's
+    days, and its open PR and issue counts."""
+    return {"repo": repo, "merged": len(merged),
+            "merged_prs": [{"number": p["number"], "title": p["title"], "merged": p["mergedAt"]} for p in merged],
+            "open_prs": open_prs, "open_issues": open_issues, "ci": newest_runs(runs)}
 
 
 # ---- Render: the page from numbers.json and the hand-written files. No network.
@@ -264,6 +335,94 @@ def chip(level, text):
 
 REVIEW_CHIPS = {"APPROVED": ("good", "Testing"), "WAITING_FOR_REVIEW": ("warn", "Waiting for review"),
                 "IN_REVIEW": ("warn", "In review"), "REJECTED": ("bad", "Rejected"), "NOT_SUBMITTED": ("info", "Not submitted")}
+
+
+def build_table(reviews):
+    """The newest build per platform with its Beta App Review and processing state, and its installs and sessions
+    when Apple gave them (betaBuildUsages)."""
+    usage = any("installs" in r for r in reviews)
+    rows = []
+    for r in reviews:
+        level, label = REVIEW_CHIPS.get(r["review"], ("info", r["review"].replace("_", " ").capitalize()))
+        row = [f'<span class="num">{esc(r["version"])} ({esc(r["build"])})</span>',
+               "Mac" if r["platform"] == "MAC_OS" else "iOS", chip(level, label),
+               chip("good" if r["processing"] == "VALID" else "warn", r["processing"].capitalize())]
+        if usage:
+            row += ["–" if r.get("installs") is None else r["installs"], "–" if r.get("sessions") is None else r["sessions"]]
+        rows.append(row)
+    head = ["Build", "Platform", "Beta App Review", "Processing"] + (["Installs", "Sessions"] if usage else [])
+    return table(head, rows, right=(4, 5) if usage else ())
+
+
+def plural(count, word):
+    return f'{count} {word}{"" if count == 1 else "s"}'
+
+
+SP_TRACKING_START = "2026-12-03"  # soundcheckplayer.app's first day in PostHog; days before it are left out
+SP_CAMPAIGN = "xr18-group-beta"  # the Facebook post in the XR18 group that opened the beta (2026-12-03)
+LINK_NEARLY_FULL = 0.9  # a public TestFlight link this full goes in Needs you
+
+
+def sp_site_section(sp, collected_at):
+    if sp is None:
+        return section("SoundcheckPlayer website", "soundcheckplayer.app · PostHog · SoundcheckPlayer website not read")
+    daily = [r for r in sp["daily"] if r["day"] >= SP_TRACKING_START] or sp["daily"][-1:]
+    beta = sp["beta"]
+    taps = beta["testflight"] + beta["signup"]
+    site_points = [
+        f'{sum(r["visitors"] for r in daily)} visitors from {long_day(daily[0]["day"])} to {long_day(daily[-1]["day"])}, '
+        f'{daily[-1]["visitors"]} of them on {long_day(daily[-1]["day"])} (a part day). A visitor counts once a day: the '
+        "site keeps no cookies, so someone who comes back another day counts again. Tracking started Dec 3.",
+        f'{sp["campaign_visitors"]} visitors came from links tagged <strong>{esc(sp["campaign"])}</strong>, the '
+        "Facebook post.",
+        f'{plural(taps, "tap")} on Get the beta: {beta["testflight"]} opened the TestFlight link, {beta["signup"]} went '
+        "to the sign-up form.",
+        f'{plural(beta["signups"], "sign-up form")} sent.']
+    return section("SoundcheckPlayer website", f"soundcheckplayer.app · PostHog, {long_day(daily[0]['day'])} – "
+                                               f"{long_day(daily[-1]['day'])} · {read_at(collected_at)}",
+                   points(site_points),
+                   table(["Source", "Campaign tag", "Visitors"],
+                         [[esc(r["source"]), esc(r["campaign"] or "–"), r["visitors"]] for r in sp["sources"][:16]],
+                         right=(2,)),
+                   table(["Day", "Visitors", "From Facebook"],
+                         [[long_day(r["day"]), r["visitors"], r["facebook"]] for r in daily], right=(1, 2)))
+
+
+def sp_testflight_section(tf, collected_at):
+    if tf is None:
+        return section("SoundcheckPlayer TestFlight", "App Store Connect API · SoundcheckPlayer TestFlight not read")
+    tf_points = []
+    for g in tf["external"]:
+        how = " (public link)" if g["public_link"] else ""
+        tf_points.append(f'{g["testers"]} of {g["limit"]} testers in {esc(g["name"])}{how}.' if g["limit"] else
+                         f'{plural(g["testers"], "tester")} in {esc(g["name"])}{how}.')
+    tf_points.append(f'{tf["testers"]} testers in all, {tf["installed"]} installed.')
+    if tf.get("link_views") is not None:
+        tf_points.append(f'Public link, Apple\'s last 30 days: {tf["link_views"]} views and {tf["link_accepted"]} accepts.')
+    tf_points.append(f'Apple\'s last 7 days, all testers: {plural(tf["sessions"], "session")}, '
+                     f'{plural(tf["crashes"], "crash").replace("crashs", "crashes")} and '
+                     f'{plural(tf["feedback"], "feedback report")}.')
+    return section("SoundcheckPlayer TestFlight", f"App Store Connect API, app 6841945879 · {read_at(collected_at)}",
+                   build_table(tf["beta_review"]), points(tf_points))
+
+
+def repos_table(repos):
+    rows = []
+    for r in repos:
+        name = esc(r["repo"].split("/")[-1])
+        if r.get("error"):
+            rows.append([name, "–", "–", "–", chip("info", "Not read")])
+            continue
+        ci = " ".join(f'<a href="{esc(c["url"])}">{esc(c["workflow"])}</a> {result_chip(c["result"])}' for c in r["ci"])
+        rows.append([name, r["merged"], r["open_prs"], r["open_issues"], ci or "–"])
+    return table(["Repository", f"PRs merged ({DAYS} days)", "Open PRs", "Open issues", "CI on main"], rows,
+                 right=(1, 2, 3))
+
+
+def result_chip(result):
+    # GitHub spells a stopped run's conclusion the British way; the page says "Canceled".
+    level = "warn" if result.startswith("cancel") else {"success": "good", "failure": "bad"}.get(result, "info")
+    return chip(level, "Canceled" if result.startswith("cancel") else result.replace("_", " ").capitalize())
 
 
 def window_visitors(daily, start, days):
@@ -451,12 +610,6 @@ def render(n, ads=None, glitchtip=None, notes=None, apple_ads=None):
                         points(versions))
 
     # TestFlight.
-    review_rows = []
-    for r in tf["beta_review"]:
-        level, label = REVIEW_CHIPS.get(r["review"], ("info", r["review"].replace("_", " ").capitalize()))
-        review_rows.append([f'<span class="num">{esc(r["version"])} ({esc(r["build"])})</span>',
-                            "Mac" if r["platform"] == "MAC_OS" else "iOS", chip(level, label),
-                            chip("good" if r["processing"] == "VALID" else "warn", r["processing"].capitalize())])
     testers = tf["testers"]
     tf_points = [f'{sum(testers.values())} TestFlight testers: '
                  + ", ".join(f"{v} {k}" for k, v in sorted(testers.items(), key=lambda kv: -kv[1])) + "."]
@@ -467,7 +620,14 @@ def render(n, ads=None, glitchtip=None, notes=None, apple_ads=None):
         tf_points.append(f'{long_day(f["date"])}, build {esc(f["build"])}: “{esc(f["comment"])}”'
                          + (f" {esc(note)}" if note else ""))
     testflight = section("TestFlight", f"App Store Connect API · {read_at(n['collected_at'])}",
-                         table(["Build", "Platform", "Beta App Review", "Processing"], review_rows), points(tf_points))
+                         build_table(tf["beta_review"]), points(tf_points))
+
+    # SoundcheckPlayer: its site and TestFlight. Left out for a numbers.json from before they were collected.
+    sp_html = ""
+    if "sp_site" in n:
+        sp_html += sp_site_section(n["sp_site"], n["collected_at"])
+    if "sp_testflight" in n:
+        sp_html += sp_testflight_section(n["sp_testflight"], n["collected_at"])
 
     # Usage.
     usage = section("App usage", f'PostHog, {long_day(site["daily"][0]["day"])} – {long_day(site["daily"][-1]["day"])} '
@@ -547,10 +707,11 @@ def render(n, ads=None, glitchtip=None, notes=None, apple_ads=None):
                   f'{round((now - datetime.datetime.fromisoformat(w["since"])).total_seconds() / 86400)} days',
                   esc(w["status"])] for w in support["waiting"]]
         support_html = section(
-            "Support", f"Chatwoot, ShowRecorder inboxes · {read_at(n['collected_at'])}",
+            "Support", f"Chatwoot, ShowRecorder and SoundcheckPlayer inboxes · {read_at(n['collected_at'])}",
             table(["Thread", "Inbox", "Subject", "Waiting since", "Waited", "Status"], waits, right=(4,)) if waits
             else "<p>Nothing is waiting on a reply.</p>",
-            points([new_threads_line(r) for r in support["new"]]))
+            points([app_support_line(r) for r in support.get("apps", [])]
+                   + [new_threads_line(r) for r in support["new"]]))
 
     # Engineering.
     eng = n.get("engineering")
@@ -559,18 +720,16 @@ def render(n, ads=None, glitchtip=None, notes=None, apple_ads=None):
     def age(iso):
         return (collected - datetime.datetime.fromisoformat(iso.replace("Z", "+00:00"))).days
 
-    def result_chip(result):
-        # GitHub spells a stopped run's conclusion the British way; the page says "Canceled".
-        level = "warn" if result.startswith("cancel") else {"success": "good", "failure": "bad"}.get(result, "info")
-        return chip(level, "Canceled" if result.startswith("cancel") else result.replace("_", " ").capitalize())
-
     failing = []
+    repos = n.get("repos") or []
+    repos_html = repos_table(repos) if repos else ""
     if eng is None:
-        eng_html = section("Engineering", "GitHub · Engineering not read")
+        eng_html = section("Engineering", "GitHub · Engineering not read", repos_html)
     else:
         failing = [r for r in eng["ci"] if r["result"] == "failure"]
         eng_html = section(
             "Engineering", f"GitHub Actions, pull requests and issues · {read_at(n['collected_at'])}",
+            repos_html,
             table(["Branch", "Workflow", "Newest run", "When", "Commit"],
                   [[esc(r["branch"]), esc(r["workflow"]), result_chip(r["result"]), esc(read_at(r["at"].replace("Z", "+00:00"))),
                     f'<a href="{esc(r["url"])}">{esc(r["title"])}</a>'] for r in eng["ci"]]),
@@ -594,6 +753,16 @@ def render(n, ads=None, glitchtip=None, notes=None, apple_ads=None):
     todo += [("warn", "Support", f'Reply to support thread #{w["id"]} ({w["subject"] or "no subject"}), waiting since '
                                  f'{read_at(w["since"])}.') for w in (support or {}).get("waiting", [])]
     todo += [("bad", "CI", f'CI is failing on {r["branch"]} ({r["workflow"]}: {r["title"]}).') for r in failing]
+    todo += [("bad", "CI", f'CI is failing on {r["repo"].split("/")[-1]} main ({c["workflow"]}: {c["title"]}).')
+             for r in repos if r["repo"] != REPO and not r.get("error") for c in r["ci"] if c["result"] == "failure"]
+    sp_tf = n.get("sp_testflight") or {}
+    todo += [("warn", "TestFlight", f'SoundcheckPlayer {r["version"]} ({r["build"]}) on '
+                                    f'{"Mac" if r["platform"] == "MAC_OS" else "iOS"} is '
+                                    f'{REVIEW_CHIPS[r["review"]][1].lower()}.')
+             for r in sp_tf.get("beta_review", []) if r["review"] in ("WAITING_FOR_REVIEW", "IN_REVIEW", "REJECTED")]
+    todo += [("warn", "TestFlight", f'SoundcheckPlayer\'s public TestFlight link has {g["testers"]} testers, '
+                                    f'{g["testers"]} of its {g["limit"]} places.')
+             for g in sp_tf.get("external", []) if g["limit"] and g["testers"] >= LINK_NEARLY_FULL * g["limit"]]
     needs = ('<section><div class="head"><h2>Needs you</h2></div><div class="todo">'
              + "".join(f"<div>{chip(level, tag)}<span>{esc(text)}</span></div>" for level, tag, text in todo)
              + "</div></section>") if todo else ""
@@ -606,8 +775,8 @@ def render(n, ads=None, glitchtip=None, notes=None, apple_ads=None):
     updated = read_at(n["collected_at"])
     return (PAGE_HEAD + f'<main><header><div class="eyebrow">ShowRecorder · updated {esc(updated)}</div>'
             "<h1>ShowRecorder numbers</h1><p class=\"lede\">The last two weeks of website traffic, Facebook ads, App "
-            "Store sales, TestFlight, app usage and errors, and every week since launch. Each section says when its numbers were read.</p>"
-            f"</header>{strip}{website}{ads_html}{apple_html}{app_store}{weeks_html}{testflight}{usage}{errors}{support_html}{eng_html}"
+            "Store sales, TestFlight, app usage and errors, SoundcheckPlayer's site and TestFlight beta, and every week since launch. Each section says when its numbers were read.</p>"
+            f"</header>{strip}{website}{ads_html}{apple_html}{app_store}{weeks_html}{testflight}{usage}{sp_html}{errors}{support_html}{eng_html}"
             f"{extra_sections}{needs}<footer>Built by scripts/numbers_report.py from PostHog (Owned Sites), App Store "
             "Connect, Chatwoot, GitHub, "
             "and hand-read Apple Ads, "
@@ -708,18 +877,42 @@ CHART_JS = """(function () {
 
 # ---- Everything below talks to the network; the tests stop above this line.
 
-def fetch_site(start, end):
+def site_query(start, end, host):
     day = f"toDate(toTimeZone(timestamp, '{wn.TIME_ZONE}'))"
+    return day, f"properties.$host = '{host}' AND {day} >= toDate('{start}') AND {day} <= toDate('{end}')"
+
+
+def posthog_rows(sql):
+    return [(datetime.date.fromisoformat(r[0]), *r[1:]) for r in wn.posthog(sql + " LIMIT 50000")]
+
+
+def fetch_visitors(start, end, host):
+    """site_days rows for `host`: one per visitor and New York day."""
+    day, site = site_query(start, end, host)
+    return posthog_rows(f"SELECT toString({day}) d, toString(person_id), argMin(properties.utm_source, timestamp), "
+                        f"argMin(properties.utm_campaign, timestamp), argMin(properties.$referring_domain, timestamp) "
+                        f"FROM events WHERE event = '$pageview' AND {site} GROUP BY d, person_id")
+
+
+def fetch_sp_site(start, end):
+    """soundcheckplayer.app from PostHog (Owned Sites, read only): visitors per day, sources, the Facebook post's
+    visitors and the beta button and form events (beta_clicks)."""
+    days = [start + datetime.timedelta(days=i) for i in range((end - start).days + 1)]
+    window = wn.Window(start, end)
+    visitors = fetch_visitors(start, end, wn.SP_SITE)
+    day, site = site_query(start, end, wn.SP_SITE)
+    events = posthog_rows(f"SELECT toString({day}), event, coalesce(toString(properties.destination), '') FROM events "
+                          f"WHERE event IN ('join_beta_clicked', 'signup_submit') AND {site}")
+    return {"daily": site_days(visitors, days, wn.SP_SITE), "sources": site_sources(visitors, window, wn.SP_SITE),
+            "campaign": SP_CAMPAIGN, "campaign_visitors": campaign_visitors(visitors, window, SP_CAMPAIGN),
+            "beta": beta_clicks(events, window)}
+
+
+def fetch_site(start, end):
+    day, site = site_query(start, end, wn.SITE)
     span = f"{day} >= toDate('{start}') AND {day} <= toDate('{end}')"
-    site = f"properties.$host = '{wn.SITE}' AND {span}"
-
-    def rows(sql):
-        return [(datetime.date.fromisoformat(r[0]), *r[1:]) for r in wn.posthog(sql + " LIMIT 50000")]
-
-    visitors = rows(f"SELECT toString({day}) d, toString(person_id), argMin(properties.utm_source, timestamp), "
-                    f"argMin(properties.utm_campaign, timestamp), argMin(properties.$referring_domain, timestamp) "
-                    f"FROM events WHERE event = '$pageview' AND {site} GROUP BY d, person_id")
-    clicks = rows(f"SELECT toString({day}), toString(uuid) FROM events WHERE {site} AND {wn.APP_STORE_CLICK}")
+    visitors = fetch_visitors(start, end, wn.SITE)
+    clicks = posthog_rows(f"SELECT toString({day}), toString(uuid) FROM events WHERE {site} AND {wn.APP_STORE_CLICK}")
     usage = [tuple(r) for r in wn.posthog(f"SELECT event, distinct_id, {wn.ENVIRONMENT} FROM events "
                                           f"WHERE {wn.APP_EVENTS} AND {span} LIMIT 50000")]
     return visitors, clicks, usage
@@ -783,7 +976,7 @@ def fetch_support(start):
         if not batch or all(c["last_activity_at"] < start.timestamp() for c in batch) or page >= 20:
             break
         page += 1
-    wanted = [c for c in conversations if (inboxes.get(c["inbox_id"]) or "").startswith(SUPPORT_INBOX)
+    wanted = [c for c in conversations if (inboxes.get(c["inbox_id"]) or "").startswith(SUPPORT_APPS)
               and (c["status"] != "resolved" or c["created_at"] >= start.timestamp())]
     messages = {c["id"]: get(f'{base}/conversations/{c["id"]}/messages')["payload"] for c in wanted}
     return support_summary(conversations, messages, inboxes, start)
@@ -810,14 +1003,27 @@ def fetch_glitchtip(since, previous):
 
 
 REPO = "ericdahl-dev/ShowRecorder"
+REPOS = (REPO, "ericdahl-dev/SoundcheckPlayer", "ericdahl-dev/ShowKit")  # the Engineering table's rows
+
+
+def gh(*args):
+    import subprocess
+    return json.loads(subprocess.run(["gh", *args], check=True, capture_output=True, text=True).stdout or "null")
+
+
+def fetch_repo(repo, since):
+    """repo_summary from `gh` (signed in), read only: CI on main, PRs merged since `since` (a date), open counts."""
+    runs = gh("run", "list", "--repo", repo, "--branch", "main", "--limit", "20", "--json",
+              "workflowName,conclusion,status,createdAt,displayTitle,url")
+    merged = gh("pr", "list", "--repo", repo, "--state", "merged", "--search", f"merged:>={since.isoformat()}",
+                "--limit", "200", "--json", "number,title,mergedAt")
+    prs = gh("pr", "list", "--repo", repo, "--state", "open", "--limit", "200", "--json", "number")
+    issues = gh("issue", "list", "--repo", repo, "--state", "open", "--limit", "1000", "--json", "number")
+    return repo_summary(repo, runs, merged, len(prs), len(issues))
 
 
 def fetch_engineering():
     """engineering_summary from the `gh` CLI (signed in), read only: main and the newest release/* branch."""
-    import subprocess
-
-    def gh(*args):
-        return json.loads(subprocess.run(["gh", *args], check=True, capture_output=True, text=True).stdout or "null")
 
     refs = gh("api", f"repos/{REPO}/git/matching-refs/heads/release/") or []
     releases = sorted((r["ref"].removeprefix("refs/heads/") for r in refs),
@@ -832,6 +1038,51 @@ def fetch_engineering():
               "number,title,createdAt,labels")
     issues = gh("issue", "list", "--repo", REPO, "--state", "open", "--limit", "1000", "--json", "number")
     return engineering_summary(runs, uploads, prs, bugs, len(issues))
+
+
+def beta_reviews(get, app_id):
+    """The newest build of the newest version on each platform: Beta App Review and processing state, and its
+    installs and sessions from betaBuildUsages (None when Apple gives none). `get` returns None on an error."""
+    newest = get("/builds", {"filter[app]": app_id, "sort": "-uploadedDate", "limit": 1,
+                             "include": "preReleaseVersion"}) or {"data": []}
+    pre = {i["id"]: i["attributes"]["version"] for i in newest.get("included", [])}
+    version = pre.get(newest["data"][0]["relationships"]["preReleaseVersion"]["data"]["id"]) if newest["data"] else None
+    reviews = []
+    for platform in ("IOS", "MAC_OS"):
+        builds = (get("/builds", {"filter[app]": app_id, "filter[preReleaseVersion.version]": version,
+                                  "filter[preReleaseVersion.platform]": platform, "sort": "-uploadedDate",
+                                  "limit": 1}) or {}).get("data", [])
+        if builds:
+            b = builds[0]
+            sub = (get(f"/builds/{b['id']}/betaAppReviewSubmission") or {}).get("data")
+            usage = usage_totals(get(f"/builds/{b['id']}/metrics/betaBuildUsages")) or {}
+            reviews.append({"version": version, "build": b["attributes"]["version"], "platform": platform,
+                            "review": sub["attributes"].get("betaReviewState") if sub else "NOT_SUBMITTED",
+                            "processing": b["attributes"]["processingState"],
+                            "installs": usage.get("installs"), "sessions": usage.get("sessions")})
+    return reviews
+
+
+SP_APP_ID = "6841945879"  # SoundcheckPlayer in App Store Connect (dev.ericdahl.SoundcheckPlayer)
+
+
+def fetch_sp_testflight(get):
+    """SoundcheckPlayer's TestFlight, read only: its builds (beta_reviews), the external groups with their testers,
+    and wn.testflight_now's totals (testers, installed, public link views and accepts, Apple's last 7 days)."""
+    groups = (get(f"/apps/{SP_APP_ID}/betaGroups", {"limit": 50}) or {}).get("data")
+    if groups is None:
+        return None
+    counts = {g["id"]: len((get(f"/betaGroups/{g['id']}/betaTesters", {"limit": 200}) or {}).get("data", []))
+              for g in groups if not g["attributes"].get("isInternalGroup")}
+    testers = (get("/betaTesters", {"filter[apps]": SP_APP_ID, "limit": 200}) or {}).get("data", [])
+    public = next((g for g in groups if g["attributes"].get("publicLinkEnabled")), None)
+    link = get(f"/betaGroups/{public['id']}/metrics/publicLinkUsages") if public else None
+    usage = get(f"/apps/{SP_APP_ID}/metrics/betaTesterUsages",
+                {"period": "P7D", "groupBy": "betaTesters", "limit": 200}) or {}
+    now = wn.testflight_now(testers, groups, link, usage)
+    return {"beta_review": beta_reviews(get, SP_APP_ID), "external": external_groups(groups, counts),
+            **{k: now[k] for k in ("testers", "installed", "link_views", "link_accepted", "sessions", "crashes",
+                                   "feedback")}}
 
 
 def collect(today):
@@ -863,6 +1114,18 @@ def collect(today):
     except Exception as e:
         print(f"GitHub not read: {type(e).__name__}", file=sys.stderr)
         out["engineering"] = None
+    out["repos"] = []
+    for repo in REPOS:
+        try:
+            out["repos"].append(fetch_repo(repo, site_start))
+        except Exception as e:
+            print(f"GitHub, {repo} not read: {type(e).__name__}", file=sys.stderr)
+            out["repos"].append({"repo": repo, "error": type(e).__name__})
+    try:
+        out["sp_site"] = fetch_sp_site(site_start, today)
+    except (Exception, SystemExit) as e:
+        print(f"SoundcheckPlayer site not read: {type(e).__name__}", file=sys.stderr)
+        out["sp_site"] = None
 
     wn.load_asc_secrets()
     mine = {e.strip().lower() for e in os.environ.get("MINE", "").split(",") if e.strip()}
@@ -885,21 +1148,12 @@ def collect(today):
         versions = get(f"/apps/{app_id}/appStoreVersions", {"limit": 8}) or {"data": []}
         store_versions = [{"platform": v["attributes"]["platform"], "version": v["attributes"]["versionString"],
                            "state": v["attributes"]["appStoreState"]} for v in versions["data"]]
-        newest = get("/builds", {"filter[app]": app_id, "sort": "-uploadedDate", "limit": 1,
-                                 "include": "preReleaseVersion"}) or {"data": []}
-        pre = {i["id"]: i["attributes"]["version"] for i in newest.get("included", [])}
-        version = pre.get(newest["data"][0]["relationships"]["preReleaseVersion"]["data"]["id"]) if newest["data"] else None
-        reviews = []
-        for platform in ("IOS", "MAC_OS"):
-            builds = (get("/builds", {"filter[app]": app_id, "filter[preReleaseVersion.version]": version,
-                                      "filter[preReleaseVersion.platform]": platform, "sort": "-uploadedDate",
-                                      "limit": 1}) or {}).get("data", [])
-            if builds:
-                b = builds[0]
-                sub = (get(f"/builds/{b['id']}/betaAppReviewSubmission") or {}).get("data")
-                reviews.append({"version": version, "build": b["attributes"]["version"], "platform": platform,
-                                "review": sub["attributes"].get("betaReviewState") if sub else "NOT_SUBMITTED",
-                                "processing": b["attributes"]["processingState"]})
+        reviews = beta_reviews(get, app_id)
+        try:
+            out["sp_testflight"] = fetch_sp_testflight(get)
+        except Exception as e:
+            print(f"SoundcheckPlayer TestFlight not read: {type(e).__name__}", file=sys.stderr)
+            out["sp_testflight"] = None
         testers = (get("/betaTesters", {"filter[apps]": app_id, "limit": 200}) or {}).get("data", [])
         written = (get(f"/apps/{app_id}/customerReviews", {"sort": "-createdDate", "limit": 10}) or {}).get("data", [])
         feedback = get(f"/apps/{app_id}/betaFeedbackScreenshotSubmissions",

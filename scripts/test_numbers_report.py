@@ -36,6 +36,36 @@ class SiteTests(unittest.TestCase):
                                    {"source": "Facebook", "campaign": "x32-group-app", "visitors": 1}])
 
 
+class SoundcheckPlayerSiteTests(unittest.TestCase):
+    ROWS = [
+        (D(2026, 12, 3), "a", "facebook", "xr18-group-beta", ""),
+        (D(2026, 12, 3), "b", "", "", "soundcheckplayer.app"),
+        (D(2026, 12, 3), "c", "", "", "www.google.com"),
+        (D(2026, 12, 4), "a", "facebook", "xr18-group-beta", ""),
+        (D(2026, 12, 4), "d", "facebook", "xr18-group-beta", ""),
+        (D(2026, 12, 4), "e", "reddit", "sp-launch", ""),
+    ]
+    WINDOW = wn.Window(D(2026, 12, 3), D(2026, 12, 4))
+
+    def test_its_own_site_as_a_referrer_is_direct(self):
+        sources = nr.site_sources(self.ROWS, self.WINDOW, wn.SP_SITE)
+        self.assertIn({"source": "Direct", "campaign": "", "visitors": 1}, sources)
+        self.assertIn({"source": "Facebook", "campaign": "xr18-group-beta", "visitors": 2}, sources)
+        days = nr.site_days(self.ROWS, [D(2026, 12, 3), D(2026, 12, 4)], wn.SP_SITE)
+        self.assertEqual([d["visitors"] for d in days], [3, 3])
+
+    def test_counts_visitors_tagged_with_a_campaign_once_each(self):
+        self.assertEqual(nr.campaign_visitors(self.ROWS, self.WINDOW, "xr18-group-beta"), 2)
+        self.assertEqual(nr.campaign_visitors(self.ROWS, wn.Window(D(2026, 12, 4), D(2026, 12, 4)), "sp-launch"), 1)
+        self.assertEqual(nr.campaign_visitors(self.ROWS, self.WINDOW, "nothing"), 0)
+
+    def test_counts_get_the_beta_taps_by_destination_and_form_sign_ups(self):
+        events = [(D(2026, 12, 3), "join_beta_clicked", "testflight"), (D(2026, 12, 3), "join_beta_clicked", "testflight"),
+                  (D(2026, 12, 4), "join_beta_clicked", "signup"), (D(2026, 12, 4), "signup_submit", ""),
+                  (D(2026, 11, 1), "join_beta_clicked", "testflight")]
+        self.assertEqual(nr.beta_clicks(events, self.WINDOW), {"testflight": 2, "signup": 1, "signups": 1})
+
+
 class UsageTests(unittest.TestCase):
     def test_counts_people_and_times_without_internal_installs(self):
         eric = next(iter(wn.INTERNAL_INSTALLS))
@@ -116,6 +146,27 @@ class FeedbackTests(unittest.TestCase):
                                    "comment": "Delete is hard"}])
 
 
+class TestFlightPartsTests(unittest.TestCase):
+    GROUPS = [{"id": "g1", "attributes": {"name": "Internal", "isInternalGroup": True}},
+              {"id": "g2", "attributes": {"name": "Public beta", "isInternalGroup": False, "publicLinkEnabled": True,
+                                          "publicLinkLimit": 100, "publicLinkLimitEnabled": True}}]
+
+    def test_lists_external_groups_with_their_tester_count_and_link_limit(self):
+        self.assertEqual(nr.external_groups(self.GROUPS, {"g1": 3, "g2": 41}),
+                         [{"name": "Public beta", "testers": 41, "public_link": True, "limit": 100}])
+
+    def test_a_group_with_no_limit_on_says_none(self):
+        groups = [{"id": "g", "attributes": {"name": "Friends", "isInternalGroup": False, "publicLinkLimit": 100}}]
+        self.assertEqual(nr.external_groups(groups, {})[0], {"name": "Friends", "testers": 0, "public_link": False,
+                                                             "limit": None})
+
+    def test_sums_a_builds_usage_metrics(self):
+        usage = {"data": [{"dataPoints": [{"values": {"installCount": 4, "sessionCount": 10, "crashCount": 1}},
+                                          {"values": {"installCount": 2, "sessionCount": 5}}]}]}
+        self.assertEqual(nr.usage_totals(usage), {"installs": 6, "sessions": 15, "crashes": 1, "feedback": 0})
+        self.assertIsNone(nr.usage_totals(None))
+
+
 def ts(text):
     """Unix time of an ISO UTC time, as Chatwoot sends it."""
     return int(datetime.datetime.fromisoformat(text + "+00:00").timestamp())
@@ -126,7 +177,7 @@ def message(kind, at, private=False):
 
 
 class SupportTests(unittest.TestCase):
-    INBOXES = {1: "ShowRecorder", 2: "ShowRecorder Website", 3: "Other Site Support"}
+    INBOXES = {1: "ShowRecorder", 2: "ShowRecorder Website", 3: "Other Site Support", 6: "SoundcheckPlayer Website"}
     START = datetime.datetime(2026, 11, 8, tzinfo=datetime.timezone.utc)
 
     def conv(self, cid, inbox, status, created, subject=None):
@@ -161,6 +212,27 @@ class SupportTests(unittest.TestCase):
                          [{"inbox": "ShowRecorder", "threads": 2, "answered": 1, "closed": 1},
                           {"inbox": "ShowRecorder Website", "threads": 1, "answered": 0, "closed": 0}])
 
+
+    def test_counts_soundcheckplayer_inboxes_and_totals_each_app(self):
+        convs = [self.conv(1, 1, "resolved", "2026-11-10T09:00"), self.conv(8, 6, "open", "2026-11-14T09:00"),
+                 self.conv(9, 6, "resolved", "2026-11-15T09:00")]
+        msgs = {1: [message(0, "2026-11-10T09:00"), message(1, "2026-11-10T10:00")],
+                8: [message(0, "2026-11-14T09:00")],
+                9: [message(0, "2026-11-15T09:00"), message(1, "2026-11-15T10:00")]}
+        support = nr.support_summary(convs, msgs, self.INBOXES, self.START)
+        self.assertEqual([w["id"] for w in support["waiting"]], [8])
+        self.assertEqual(support["waiting"][0]["inbox"], "SoundcheckPlayer Website")
+        self.assertIn({"inbox": "SoundcheckPlayer Website", "threads": 2, "answered": 1, "closed": 0}, support["new"])
+        self.assertEqual(support["apps"], [
+            {"app": "ShowRecorder", "threads": 1, "answered": 1, "closed": 0, "waiting": 0},
+            {"app": "SoundcheckPlayer", "threads": 2, "answered": 1, "closed": 0, "waiting": 1}])
+
+    def test_an_app_with_no_threads_still_gets_its_line(self):
+        support = nr.support_summary([], {}, self.INBOXES, self.START)
+        self.assertEqual([a["app"] for a in support["apps"]], ["ShowRecorder", "SoundcheckPlayer"])
+        n = numbers()
+        n["support"] = support
+        self.assertIn("SoundcheckPlayer: no new threads, none waiting on a reply.", nr.render(n))
 
     def test_says_plainly_when_every_new_thread_was_answered_and_reads_older_data(self):
         n = numbers()
@@ -199,6 +271,21 @@ class EngineeringTests(unittest.TestCase):
         self.assertEqual(eng["bugs"], [{"number": 5, "title": "Crash", "opened": "2026-11-01T00:00:00Z",
                                         "labels": ["P1"]}])
         self.assertEqual(eng["open_issues"], 74)
+
+
+class RepoTests(unittest.TestCase):
+    def test_sums_up_a_repo_with_its_newest_main_runs(self):
+        runs = [{"workflowName": "CI", "conclusion": "failure", "status": "completed", "createdAt": "2026-12-02T10:00:00Z",
+                 "displayTitle": "Newer", "url": "u2"},
+                {"workflowName": "CI", "conclusion": "success", "status": "completed", "createdAt": "2026-12-01T10:00:00Z",
+                 "displayTitle": "Older", "url": "u1"}]
+        merged = [{"number": 4, "title": "Add a thing", "mergedAt": "2026-12-01T00:00:00Z"}]
+        r = nr.repo_summary("ericdahl-dev/ShowKit", runs, merged, 2, 7)
+        self.assertEqual(r, {"repo": "ericdahl-dev/ShowKit", "merged": 1,
+                             "merged_prs": [{"number": 4, "title": "Add a thing", "merged": "2026-12-01T00:00:00Z"}],
+                             "open_prs": 2, "open_issues": 7,
+                             "ci": [{"branch": "main", "workflow": "CI", "result": "failure",
+                                     "at": "2026-12-02T10:00:00Z", "title": "Newer", "url": "u2"}]})
 
 
 def numbers():
@@ -341,6 +428,80 @@ class RenderTests(unittest.TestCase):
         self.assertNotIn("<h2>Facebook ads</h2>", page)
         self.assertIn("GlitchTip not read", page)
         self.assertIn("Site visitors, the last 7 complete days", page)
+
+
+SP_SITE_NUMBERS = {
+    "daily": [{"day": "2026-12-02", "visitors": 0, "facebook": 0}, {"day": "2026-12-03", "visitors": 12, "facebook": 9},
+              {"day": "2026-12-04", "visitors": 20, "facebook": 15}],
+    "sources": [{"source": "Facebook", "campaign": "xr18-group-beta", "visitors": 21},
+                {"source": "<script>", "campaign": "", "visitors": 3}],
+    "campaign": "xr18-group-beta", "campaign_visitors": 22,
+    "beta": {"testflight": 6, "signup": 2, "signups": 1}}
+SP_TESTFLIGHT = {
+    "beta_review": [{"version": "0.3.0", "build": "12.1", "platform": "IOS", "review": "APPROVED", "processing": "VALID",
+                     "installs": 30, "sessions": 80},
+                    {"version": "0.3.0", "build": "12.1", "platform": "MAC_OS", "review": "WAITING_FOR_REVIEW",
+                     "processing": "VALID", "installs": None, "sessions": None}],
+    "external": [{"name": "Public beta", "testers": 41, "public_link": True, "limit": 100}],
+    "testers": 45, "installed": 33, "link_views": 120, "link_accepted": 44,
+    "sessions": 210, "crashes": 1, "feedback": 1}
+
+
+class SoundcheckPlayerRenderTests(unittest.TestCase):
+    def test_shows_the_site_with_the_campaign_and_beta_taps(self):
+        n = numbers()
+        n["sp_site"] = SP_SITE_NUMBERS
+        page = nr.render(n)
+        self.assertIn("<h2>SoundcheckPlayer website</h2>", page)
+        self.assertIn("soundcheckplayer.app", page)
+        self.assertIn("32 visitors from Dec 3 to Dec 4", page)
+        self.assertNotIn("<td>Dec 2</td>", page)  # before its tracking started
+        self.assertIn("22 visitors came from links tagged <strong>xr18-group-beta</strong>", page)
+        self.assertIn("8 taps on Get the beta: 6 opened the TestFlight link, 2 went to the sign-up form", page)
+        self.assertIn("1 sign-up form sent", page)
+        self.assertIn("&lt;script&gt;", page)
+        self.assertNotIn("<h2>SoundcheckPlayer website</h2>", nr.render(numbers()))  # an old numbers.json
+
+    def test_says_when_the_site_wasnt_read(self):
+        n = numbers()
+        n["sp_site"] = None
+        self.assertIn("SoundcheckPlayer website not read", nr.render(n))
+
+    def test_shows_testflight_builds_the_external_group_and_usage(self):
+        n = numbers()
+        n["sp_testflight"] = SP_TESTFLIGHT
+        page = nr.render(n)
+        self.assertIn("<h2>SoundcheckPlayer TestFlight</h2>", page)
+        self.assertIn("0.3.0 (12.1)", page)
+        self.assertIn("41 of 100 testers in Public beta (public link)", page)
+        self.assertIn("45 testers in all, 33 installed", page)
+        self.assertIn("120 views and 44 accepts", page)
+        self.assertIn("210 sessions, 1 crash and 1 feedback report", page)
+        self.assertIn("SoundcheckPlayer 0.3.0 (12.1) on Mac is waiting for review.", page)
+        n["sp_testflight"] = None
+        self.assertIn("SoundcheckPlayer TestFlight not read", nr.render(n))
+
+    def test_a_nearly_full_public_link_goes_in_needs_you(self):
+        n = numbers()
+        n["sp_testflight"] = {**SP_TESTFLIGHT, "external": [{"name": "Public beta", "testers": 92, "public_link": True,
+                                                              "limit": 100}]}
+        self.assertIn("92 of its 100 places", nr.render(n))
+
+    def test_lists_each_repo_and_flags_failing_ci_on_main(self):
+        n = numbers()
+        n["repos"] = [
+            {"repo": "ericdahl-dev/ShowRecorder", "merged": 12, "merged_prs": [], "open_prs": 3, "open_issues": 70,
+             "ci": [{"branch": "main", "workflow": "CI", "result": "success", "at": "2026-11-18T14:00:00Z",
+                     "title": "Fine", "url": "u"}]},
+            {"repo": "ericdahl-dev/SoundcheckPlayer", "merged": 5, "merged_prs": [], "open_prs": 1, "open_issues": 9,
+             "ci": [{"branch": "main", "workflow": "CI", "result": "failure", "at": "2026-11-18T14:00:00Z",
+                     "title": "<b>Broke</b>", "url": "u"}]}]
+        page = nr.render(n)
+        self.assertIn("SoundcheckPlayer", page)
+        self.assertIn("<td>ShowRecorder</td>", page)
+        self.assertIn("CI is failing on SoundcheckPlayer main (CI: <b>Broke</b>)".replace("<b>", "&lt;b&gt;")
+                      .replace("</b>", "&lt;/b&gt;"), page)
+        self.assertIn("PRs merged", page)
 
 
 class GlitchTipTests(unittest.TestCase):
