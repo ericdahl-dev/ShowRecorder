@@ -30,7 +30,7 @@ struct SoundcheckTests {
         #expect(Soundcheck.judgeMixer(state: .notLinked, sources: []) == .init(kind: .mixer, passed: false, message: "No Mixer linked. Add its address in Settings › Mixer Link."))
         let down = Soundcheck.judgeMixer(state: .down(.noReply(host: "10.0.0.9")), sources: [])
         #expect(!down.passed)
-        #expect(down.message == MixerLinkProblem.noReply(host: "10.0.0.9").message)
+        #expect(down.message == MixerLinkWording.text(for: .noReply(host: "10.0.0.9")))
         let unnamed = Soundcheck.judgeMixer(state: .linked(Self.xr18, path: .wifi), sources: [.fallback(usbChannel: 1)])
         #expect(!unnamed.passed)
         #expect(unnamed.message == "FOH (XR18) is linked, but none of its channels has a name. Name them on the Mixer to have them on the Stems.")

@@ -243,7 +243,7 @@ extension AutoGainSession.Result {
         case .haltedForTake:
             return "Stopped because a Take started. The gain stays where it got to; Undo puts it back."
         case .error(_, _, let problem):
-            return problem.message
+            return MixerLinkWording.text(for: problem)
         }
     }
 }
