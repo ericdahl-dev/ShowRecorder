@@ -14,6 +14,16 @@ export type Release = {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "1.3.2",
+    date: "2026-12-04",
+    channel: "TestFlight beta",
+    summary: "The X32's Play routing names USB Channels correctly.",
+    changes: [
+      "On an X32 or M32 switched to Play, USB Channels are named from the Play routing.",
+      "The play bar, the Appearance setting and the Mixer Link messages now come from the shared ShowKit package. Nothing should look or behave differently.",
+    ],
+  },
+  {
     version: "1.3.1",
     date: "2026-12-03",
     channel: "TestFlight beta",
