@@ -5,7 +5,7 @@ Two hourly systemd user timers on hermes (Eric, 2026-11-28), next to `showrecord
 
 | Timer | When | What |
 |---|---|---|
-| `showrecorder-support-alert.timer` | :05 every hour | `scripts/support_alert.py`: posts to Discord #hermes-home (`DISCORD_HERMES_WEBHOOK`) when a support thread starts waiting on a reply. No names, addresses, subjects or message text. Never replies. |
+| `showrecorder-support-alert.timer` | :05 every hour | `scripts/support_alert.py`: posts to Discord #hermes-home (`DISCORD_HERMES_WEBHOOK`) when a ShowRecorder or SoundcheckPlayer support thread starts waiting on a reply. No names, addresses, subjects or message text. Never replies. |
 | `showrecorder-numbers-page.timer` | :20 every hour | `numbers_report.py collect` and `render`, copied into `~/www`, which `tailscale serve` shows on the tailnet only: the page at `https://hermes.tail1fdac.ts.net:8444/numbers/`, and everything it is drawn from as JSON at `https://hermes.tail1fdac.ts.net:8444/numbers.json` (for Claude to read on demand). |
 
 The page's hand-read parts (Facebook ads, Apple Ads, GlitchTip, notes) are the JSON files in

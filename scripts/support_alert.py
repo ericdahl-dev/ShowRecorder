@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Tells Eric on Discord when a ShowRecorder support thread in Chatwoot is waiting on a reply. Runs hourly on hermes
+"""Tells Eric on Discord when a ShowRecorder or SoundcheckPlayer support thread in Chatwoot is waiting on a reply
+(the inboxes whose names start with an app's name, numbers_report.SUPPORT_APPS). Runs hourly on hermes
 (scripts/hermes/README.md).
 
   doppler run -p ericdahl-dev -c prd -- python3 scripts/support_alert.py            # posts new waiting threads
@@ -37,7 +38,7 @@ def waited(since, now):
 
 
 def message(fresh, waiting_count, account, now):
-    lines = [f"**ShowRecorder support:** {waiting_count} thread{'s' if waiting_count != 1 else ''} waiting on a reply."]
+    lines = [f"**Support:** {waiting_count} thread{'s' if waiting_count != 1 else ''} waiting on a reply."]
     for w in fresh:
         link = f"{nr.CHATWOOT}/app/accounts/{account}/conversations/{w['id']}"
         lines.append(f"- #{w['id']} in {w['inbox']}, waiting {waited(w['since'], now)}: <{link}>")
