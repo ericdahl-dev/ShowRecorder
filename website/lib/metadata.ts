@@ -96,7 +96,7 @@ const STATIC_PAGES = {
     path: "/privacy",
     title: `Privacy policy - ${SITE_NAME}`,
     description:
-      "The App Store version of ShowRecorder collects no data. TestFlight builds send crash reports and usage, which you can turn off. Recordings stay with you.",
+      "ShowRecorder sends crash reports and usage, never your recordings or names, and you can turn that off in Settings. Recordings stay with you.",
   },
   support: {
     path: "/support",
