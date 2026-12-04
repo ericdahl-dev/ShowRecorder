@@ -4,7 +4,8 @@ import Observation
 import Recording
 
 /// Plays one finished Take to the speaker or headphones (#1257): every Stem through its own player node into the mixer,
-/// all started at one shared time, so they stay in step. `TakeTransport` keeps where playback stands. Only between
+/// all started at one shared time, so they stay in step. `TakePlayback` keeps where playback stands, and ShowKit's
+/// `PositionRules` decides every position (ShowKit#30). Only between
 /// Takes: the record screen stands the recorder down before playing and stops this whenever the recorder gets Ready or a
 /// Take starts, so playback never shares the audio session with a live input.
 ///
@@ -13,7 +14,7 @@ import Recording
 @MainActor
 @Observable
 final class TakePlayer {
-    private(set) var transport: TakeTransport?
+    private(set) var transport: TakePlayback?
     /// The Take number of the Take loaded, or nil.
     private(set) var takeNumber: Int?
     private(set) var error: String?
@@ -73,7 +74,7 @@ final class TakePlayer {
         self.engine = engine
         players = opened
         self.driveAccess = driveAccess
-        transport = TakeTransport.open(contents)
+        transport = TakePlayback.open(contents)
         takeNumber = number
     }
 
@@ -91,9 +92,10 @@ final class TakePlayer {
         }
     }
 
-    func skip(_ seconds: Double) { move { $0.skip(seconds: seconds) } }
-    func nextMarker() { move { $0.nextMarker() } }
-    func previousMarker() { move { $0.previousMarker() } }
+    /// The back button: the previous Marker, or 10 s back when the Take has no Markers.
+    func back() { move { $0.back() } }
+    /// The forward button: the next Marker, or 10 s forward when the Take has no Markers.
+    func forward() { move { $0.forward() } }
 
     /// Solos the Stem holding `usbChannel`, or plays every Stem again for nil.
     func solo(_ usbChannel: Int?) {
@@ -126,7 +128,7 @@ final class TakePlayer {
 
     // MARK: - Engine
 
-    private func move(_ change: (inout TakeTransport) -> Void) {
+    private func move(_ change: (inout TakePlayback) -> Void) {
         guard var transport else { return }
         if transport.isPlaying, let played = playedFrame() { transport.reached(frame: played) }
         change(&transport)

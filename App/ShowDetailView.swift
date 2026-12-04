@@ -179,8 +179,8 @@ extension ShowDetailView {
     }
 }
 
-/// One Take's play bar (#1257): previous Marker, back 10 s, play or pause, forward 10 s, next Marker, the time, and a
-/// solo choice once the Take is loaded.
+/// One Take's play bar (#1257): back, play or pause, forward, the time, and a solo choice once the Take is loaded. Back
+/// and forward jump between Markers, or skip 10 s when the Take has none, as in SoundcheckPlayer (ShowKit#30).
 private struct PlayBar: View {
     let model: RecordScreenModel
     let take: Int
@@ -192,16 +192,14 @@ private struct PlayBar: View {
         let access = model.playbackAccess
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 20) {
-                Button { player.previousMarker() } label: { Image(systemName: "backward.end.fill") }
-                    .accessibilityLabel("Previous Marker").disabled(current == nil)
-                Button { player.skip(-TakeTransport.skipSeconds) } label: { Image(systemName: "gobackward.10") }
-                    .accessibilityLabel("Back 10 seconds").disabled(current == nil)
+                // Before the Take is loaded its Markers aren't known: the buttons show skips until then.
+                let skips = current?.skipsInsteadOfMarkers ?? true
+                Button { player.back() } label: { Image(systemName: skips ? "gobackward.10" : "backward.end.fill") }
+                    .accessibilityLabel(skips ? "Back 10 seconds" : "Previous Marker").disabled(current == nil)
                 Button(action: onPlay) { Image(systemName: current?.isPlaying == true ? "pause.fill" : "play.fill").font(.title2) }
                     .accessibilityLabel(current?.isPlaying == true ? "Pause" : "Play").disabled(access != .usable)
-                Button { player.skip(TakeTransport.skipSeconds) } label: { Image(systemName: "goforward.10") }
-                    .accessibilityLabel("Forward 10 seconds").disabled(current == nil)
-                Button { player.nextMarker() } label: { Image(systemName: "forward.end.fill") }
-                    .accessibilityLabel("Next Marker").disabled(current == nil)
+                Button { player.forward() } label: { Image(systemName: skips ? "goforward.10" : "forward.end.fill") }
+                    .accessibilityLabel(skips ? "Forward 10 seconds" : "Next Marker").disabled(current == nil)
                 Spacer()
                 if let current {
                     Text("\(Self.clock(current.seconds)) / \(Self.clock(current.lengthSeconds))").monospacedDigit().secondaryText()
