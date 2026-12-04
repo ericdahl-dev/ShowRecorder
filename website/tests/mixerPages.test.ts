@@ -124,17 +124,22 @@ describe("mixer page structure", () => {
 });
 
 describe("mixer page screenshots", () => {
-  it("the XR18 page shows the recording screen and the Mixer Link settings, each with a caption", () => {
+  // No caption under a picture (the site's design rules): each screenshot's alt text describes it, and anything a
+  // reader must see, like the X32 emulator note, is a sentence before it.
+  it("the XR18 page shows the recording screen and the Mixer Link settings, with no caption", () => {
     expect(xr18Page).toMatch(/<Screenshot shot=\{SHOTS\.heroPhone\}/);
     expect(xr18Page).toMatch(/<Screenshot shot=\{SHOTS\.mixerLink\}/);
-    expect(xr18Page.match(/<figure className="shot">[\s\S]*?<figcaption>[^<]+<\/figcaption>[\s\S]*?<\/figure>/g)).toHaveLength(2);
+    expect(xr18Page.match(/<figure className="shot">/g)).toHaveLength(2);
+    expect(xr18Page).not.toMatch(/figcaption/);
   });
 
-  it("the X32 page shows one screenshot, the files named from the mixer, and its caption says it was made against an emulator", () => {
-    expect(x32Page).toMatch(/<Screenshot shot=\{SHOTS\.x32Files\}/);
-    const figures = x32Page.match(/<figure className="shot">[\s\S]*?<figcaption>([^<]+)<\/figcaption>[\s\S]*?<\/figure>/g);
-    expect(figures).toHaveLength(1);
-    expect(figures?.[0]).toMatch(/emulator/);
+  it("the X32 page shows its one screenshot, the files named from the mixer, in the hero, and says there it was made against an emulator", () => {
+    const page = readFileSync(path.join(ROOT, "app", "mixers", "x32", "page.tsx"), "utf8");
+    const hero = page.slice(page.indexOf("<MixerHero"), page.indexOf("/>", page.indexOf("<MixerHero")));
+    expect(hero).toMatch(/shot=\{SHOTS\.x32Files\}/);
+    expect(hero).toMatch(/note="[^"]*emulator[^"]*"/);
+    expect(x32Page).not.toMatch(/<figure/);
+    expect(x32Page).not.toMatch(/figcaption/);
   });
 });
 

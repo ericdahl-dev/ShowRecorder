@@ -39,7 +39,7 @@ describe("the launch email signup (#719, was the Android signup #404)", () => {
 
   it("sits in its own section below the pricing (tests/signupPlacement.test.ts), with the question above it, and replaces the separate Android section", () => {
     const home = read("app", "page.tsx");
-    expect(home).toMatch(/<Section id="email" title="Get ShowRecorder on the App Store">[\s\S]*?<SignupForm \/>/);
+    expect(home).toMatch(/<section id="email"[\s\S]*?<h2 id="email-title">Get ShowRecorder on the App Store<\/h2>[\s\S]*?<SignupForm \/>/);
     expect(read("components", "SignupForm.tsx")).toMatch(/Not ready to install\? Get release news by email\./);
     expect(home).not.toMatch(/id="android"/);
     expect(home).not.toMatch(/AndroidSignup/);

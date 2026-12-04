@@ -26,14 +26,16 @@ describe("home FAQ for an app on the App Store", () => {
 
   it("says the App Store version is for iPhone and iPad and the Mac is in the TestFlight beta", () => {
     const mac = answer("Is there a Mac version?");
-    expect(mac).toMatch(/App Store version \(1\.1\.21\) is for iPhone and iPad/);
+    expect(mac).toMatch(/App Store version \(\$\{newestRelease\("App Store"\)\?\.version \?\? "[\d.]+"\}\) is for iPhone and iPad/);
     expect(mac).toMatch(/TestFlight beta/);
     expect(mac).not.toMatch(/release of 1\.0/);
   });
 
-  it("does not say nothing is sent anywhere without naming the App Store version", () => {
+  // Since 1.2 every build sends crash reports and usage (TelemetryAvailability is .everyone), so the answer says
+  // what is sent and how to turn it off, not that the App Store version sends nothing.
+  it("does not say nothing is sent anywhere, and says what is sent and how to turn it off", () => {
     expect(home).not.toMatch(/Nothing is sent anywhere\./);
-    expect(answer("Do I need an internet connection?")).toMatch(/App Store version sends nothing/);
+    expect(answer("Do I need an internet connection?")).toMatch(/sends crash reports and usage, never your recordings/);
   });
 });
 

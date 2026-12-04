@@ -28,12 +28,13 @@ describe("titles and headline", () => {
 });
 
 describe("header links", () => {
-  it("Setup, Pricing and FAQ lead to real pages, with the home anchors kept for the home page", () => {
+  it("Pricing leads to a real page, with the home anchor kept for the home page; Setup and FAQ are in the Features panel", () => {
     const byLabel = Object.fromEntries(NAV.map((n) => [n.label, n]));
-    expect(byLabel.Setup).toMatchObject({ href: "/docs/getting-started", home: "/#need" });
     expect(byLabel.Pricing).toMatchObject({ href: "/docs/pricing", home: "/#pricing" });
-    expect(byLabel.FAQ).toMatchObject({ href: "/support", home: "/#faq" });
     for (const n of NAV) expect(n.href.startsWith("/#")).toBe(false);
+    const header = read("components", "Header.tsx");
+    expect(header).toMatch(/href="\/docs\/getting-started"[^>]*data-home-href="\/#need"/);
+    expect(header).toMatch(/href="\/support"[^>]*data-home-href="\/#faq"/);
   });
 
   it("the header carries the home anchor and the inline script uses it on the home page", () => {

@@ -34,3 +34,5 @@ yarn-error.log*
 
 # TypeScript
 *.tsbuildinfo
+/public/site.css
+.taste-skill/

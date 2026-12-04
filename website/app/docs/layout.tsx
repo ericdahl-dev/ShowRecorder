@@ -1,3 +1,4 @@
+import { SitePage } from "@/components/SitePage";
 import { DOCS, docHref } from "@/lib/docs";
 
 // Docs shell: the list of doc pages beside the article at 1024 px and up, and a <details>
@@ -26,24 +27,28 @@ function DocLinks() {
 
 export default function DocsLayout({ children }: { children: React.ReactNode }) {
   return (
-    <div className="wrap docs-shell">
-      <details className="docs-nav-mobile">
-        <summary>Docs pages</summary>
-        <nav aria-label="Docs">
-          <DocLinks />
-        </nav>
-      </details>
-      <nav aria-label="Docs" className="docs-nav-desktop">
-        <p className="docs-nav-title">Docs</p>
-        <DocLinks />
-      </nav>
-      <div className="docs-main">
-        {children}
-        <p className="docs-mixers">
-          Setting up a particular mixer? See the <a href="/mixers/xr18">XR18 and MR18 page</a> or the{" "}
-          <a href="/mixers/x32">X32 and M32 page</a>.
-        </p>
-      </div>
-    </div>
+    <SitePage doc>
+      <section className="docs-section">
+        <div className="wrap docs-shell">
+          <details className="docs-nav-mobile">
+            <summary>Docs pages</summary>
+            <nav aria-label="Docs">
+              <DocLinks />
+            </nav>
+          </details>
+          <nav aria-label="Docs" className="docs-nav-desktop">
+            <p className="docs-nav-title">Docs</p>
+            <DocLinks />
+          </nav>
+          <div className="docs-main">
+            {children}
+            <p className="docs-mixers">
+              Setting up a particular mixer? See the <a href="/mixers/xr18">XR18 and MR18 page</a> or the{" "}
+              <a href="/mixers/x32">X32 and M32 page</a>.
+            </p>
+          </div>
+        </div>
+      </section>
+    </SitePage>
   );
 }

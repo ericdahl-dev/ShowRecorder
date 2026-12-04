@@ -93,6 +93,8 @@ The campaigns (40 characters or fewer; the list is `APP_STORE_CAMPAIGNS`):
 
 | ct | Where |
 | --- | --- |
+| `site-nav` | The header's Get the app button, on every page |
+| `site-footer` | The closing band on pages without their own campaign (features, support, privacy, docs, guides, the 404 page) |
 | `site-home` | Home page hero badge |
 | `site-home-email` | Home page, next to the email signup |
 | `site-home-footer` | Home page closing band |

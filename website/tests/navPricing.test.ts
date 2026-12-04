@@ -7,22 +7,23 @@ import { NAV } from "@/lib/site";
 // everywhere else (the footer has the rest), and "Pricing" named the same in the nav and where it leads.
 
 const read = (...p: string[]) => readFileSync(path.resolve(__dirname, "..", ...p), "utf8");
-const css = read("app", "globals.css");
 
 describe("header nav", () => {
-  it("keeps the five anchors first and adds Compare and Support after them, marked wide", () => {
-    expect(NAV.map((n) => n.label)).toEqual(["Features", "Setup", "Pricing", "Docs", "FAQ", "Compare", "Support"]);
-    expect(NAV.filter((n) => n.wide).map((n) => n.href)).toEqual(["/compare", "/support"]);
-    expect(NAV.slice(0, 5).some((n) => n.wide)).toBe(false);
+  it("is six plain words, two of which open a panel (the kit's nav-mega)", () => {
+    expect(NAV.map((n) => n.label)).toEqual(["Features", "Guides", "Pricing", "Docs", "Compare", "Support"]);
+    expect(NAV.filter((n) => n.menu).map((n) => n.label)).toEqual(["Features", "Guides"]);
+    const header = read("components", "Header.tsx");
+    expect(header).toMatch(/className="nav__menu"/);
+    expect(header).toMatch(/className="nav__toggle"/);
   });
 
-  it("Header marks the wide items, which CSS shows only from 1024px", () => {
-    expect(read("components", "Header.tsx")).toMatch(/item\.wide \? "nav-wide"/);
-    expect(css).toMatch(/\.site-nav \.nav-wide\s*\{\s*display:\s*none/);
-    expect(css).toMatch(/@media \(min-width: 1024px\)\s*\{\s*\.site-nav \.nav-wide\s*\{\s*display:\s*list-item/);
+  it("the header's one button gets the app, tagged site-nav", () => {
+    const header = read("components", "Header.tsx");
+    expect(header).toMatch(/appStoreLink\("site-nav"\)/);
+    expect(header).toMatch(/btn btn--primary/);
   });
 
-  it("phones and tablets still reach Compare and Support from the footer", () => {
+  it("the footer reaches Compare and Support too", () => {
     const footer = read("components", "Footer.tsx");
     expect(footer).toMatch(/\/compare/);
     expect(footer).toMatch(/\/support/);
@@ -38,7 +39,7 @@ describe("Pricing is named Pricing", () => {
   });
 
   it("the home section heading and the links to the docs page say Pricing", () => {
-    expect(read("app", "page.tsx")).toMatch(/id="pricing"\s+title="Pricing"/);
+    expect(read("app", "page.tsx")).toMatch(/<h2 id="pricing-title">Pricing/);
     expect(read("app", "features", "page.tsx")).toMatch(/<a href="\/docs\/pricing">Pricing<\/a>/);
     expect(read("app", "docs", "page.mdx")).toMatch(/\[Pricing\]\(\/docs\/pricing\)/);
     expect(read("app", "docs", "troubleshooting", "page.mdx")).toMatch(/\[Pricing\]\(\/docs\/pricing\)/);

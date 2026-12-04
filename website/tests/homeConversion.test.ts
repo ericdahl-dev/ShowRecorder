@@ -38,10 +38,11 @@ describe("the home hero (#719)", () => {
   const home = read("app", "page.tsx");
   const hero = home.slice(home.indexOf('<section id="top"'), home.indexOf("</section>", home.indexOf('<section id="top"')));
 
-  it("leads with the result and who it is for", () => {
-    expect(hero).toMatch(
-      /<h1 id="hero-title">Multitrack every channel of your mixer on your iPhone\. No laptop at the gig\.<\/h1>/,
-    );
+  it("names the category and who it is for, within the kit's split hero's 45 characters, and keeps no laptop in the lead", () => {
+    const h1 = hero.match(/<h1 id="hero-title">([^<]+)<\/h1>/)?.[1] ?? "";
+    expect(h1).toBe("Multitrack every channel of your mixer");
+    expect(h1.length).toBeLessThanOrEqual(45);
+    expect(hero).toMatch(/No laptop at the gig\./);
   });
 
   it("opens on the headline, with no mark above it (the header's logo already shows it)", () => {
@@ -97,7 +98,7 @@ describe("the home page order and FAQs (#719)", () => {
 
   it("shows fewer feature cards on phones and links the features page", () => {
     expect(home).toMatch(/card--more/);
-    expect(read("app", "globals.css")).toMatch(/max-width: 639px\)[\s\S]{0,80}\.card--more\s*\{\s*display: none/);
+    expect(read("app", "globals.css")).toMatch(/max-width: 639px\)\s*\{\s*\.card--more\s*\{\s*display: none/);
     expect(home).toMatch(/href="\/features"/);
   });
 });
@@ -127,5 +128,23 @@ describe("any class-compliant USB mixer records; only Mixer Link is for named mi
     const faq = home.slice(home.indexOf('q: "Which mixers work?"'), home.indexOf('q: "Can I record an XR18'));
     expect(faq).toMatch(/a: "Any class-compliant USB mixer or audio interface records every channel it sends\./);
     expect(faq).toMatch(/Mixer Link adds channel names and colors for the Behringer X Air XR18 and MR18/);
+  });
+});
+
+describe("FAQ answers checked against the app (1.3)", () => {
+  const home = read("app", "page.tsx");
+
+  it("names the App Store version from the changelog, not a fixed number", () => {
+    const mac = home.slice(home.indexOf('q: "Is there a Mac version?"'), home.indexOf('q: "What if the Drive'));
+    expect(mac).toMatch(/newestRelease\("App Store"\)/);
+    expect(mac).not.toMatch(/1\.1\.21/);
+  });
+
+  it("does not say the App Store version sends nothing: crash reports and usage are on in every build since 1.2", () => {
+    const telemetry = read("..", "Packages", "ShowRecorderKit", "Sources", "Recording", "TelemetryAvailability.swift");
+    expect(telemetry).toMatch(/level: AvailabilityLevel = \.everyone/);
+    expect(home).not.toMatch(/App Store version sends nothing/);
+    const internet = home.slice(home.indexOf('q: "Do I need an internet connection?"'), home.indexOf('q: "Which mixers work?"'));
+    expect(internet).toMatch(/Settings › Share crash reports and usage/);
   });
 });

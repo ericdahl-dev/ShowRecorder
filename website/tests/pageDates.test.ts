@@ -30,7 +30,8 @@ describe("a page's sources", () => {
   it("are its own files and the lib/ file that holds its copy", () => {
     expect(SOURCES["/guides/record"]).toEqual(["app/guides/record/page.tsx", "lib/mixerGuides.ts"]);
     expect(SOURCES["/"]).toEqual(["app/page.tsx", "app/home.css", "lib/features.ts", "lib/mixers.ts"]);
-    expect(SOURCES["/privacy"]).toEqual(["app/privacy/page.mdx"]);
+    // the layout that gives the page its main and footer (components/SitePage.tsx) is a source too
+    expect(SOURCES["/privacy"]).toEqual(["app/privacy/layout.tsx", "app/privacy/page.mdx"]);
   });
 
   it("say which routes a change touches", () => {

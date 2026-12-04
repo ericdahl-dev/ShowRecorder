@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { OG_IMAGE } from "@/lib/metadata";
+import { SitePage } from "@/components/SitePage";
 import { SITE_NAME } from "@/lib/site";
 
 const TITLE = `Page not found - ${SITE_NAME}`;
@@ -31,12 +32,18 @@ export const metadata: Metadata = {
 export default function NotFound() {
   return (
     // data-not-found: the analytics init script sends page_not_found here (lib/analytics.ts).
-    <section className="wrap not-found" data-not-found="">
-      <h1>Page not found</h1>
-      <p>There is no page at this address.</p>
-      <p>
-        <a href="/">Go to the home page</a>
-      </p>
-    </section>
+    <SitePage>
+      <section className="hero not-found" data-not-found="" data-enter aria-labelledby="nf-title">
+        <div className="wrap">
+          <h1 id="nf-title">Page not found</h1>
+          <p className="t-lead">There is no page at this address.</p>
+          <p>
+            <a className="btn btn--primary" href="/">
+              Go to the home page
+            </a>
+          </p>
+        </div>
+      </section>
+    </SitePage>
   );
 }
