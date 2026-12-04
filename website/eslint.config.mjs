@@ -20,7 +20,8 @@ const eslintConfig = defineConfig([
     // The taste kit, copied unchanged from the design-taste-frontend skill (public/assets).
     "public/assets/**",
     // The design checker's scratch folder (gitignored).
-    ".taste-skill/**",
+    ".taste-skill/chrome-*/**",
+    ".taste-skill/gate*/**",
   ]),
 ]);
 

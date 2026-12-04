@@ -35,4 +35,5 @@ yarn-error.log*
 # TypeScript
 *.tsbuildinfo
 /public/site.css
-.taste-skill/
+.taste-skill/*
+!.taste-skill/waivers.json

@@ -1,0 +1,7 @@
+[
+  {"check": "cta", "target": "section#top", "reason": "The hero's button is Apple's official Download on the App Store badge (an <a> around Apple's unmodified SVG, which Apple's rules forbid restyling), so the checker does not read it as a .btn."},
+  {"check": "cta", "target": "section#pricing", "reason": "Free is the download itself and Pro is bought inside the app (Settings › Pro); the App Store badge for both sits in the next section, #email, as the site's own tests require."},
+  {"check": "copy-contrast", "target": "copy x5", "reason": "The remaining frames are in FAQ answers that feed the FAQPage structured data and in the pricing line pinned by tests/pricingBuyLine.test.ts; the brief forbids changing structured data and price wording."},
+  {"check": "copy-headings", "target": "Open the files", "reason": "The headings use the app's own nouns (Take, Stem, WAV file, mixer, Show, Pro) and the FAQ's questions, which feed the FAQPage structured data; the checker's word list does not know these product terms."},
+  {"check": "container-edges", "target": "div.chat-bubble", "reason": "The support chat launcher is fixed site chrome on every page by design (tests/chat.test.ts, Chatwoot's own spot and size); the footer's legal row keeps 96px clear of it."}
+]
