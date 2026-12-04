@@ -18,7 +18,7 @@ let package = Package(
     // ShowKit release and then a bump here. Sentry and PostHog: only TelemetrySinks uses these (ADR 0007), pinned exactly:
     // a new SDK version is its own reviewed change.
     dependencies: [
-        .package(url: "https://github.com/ericdahl-dev/ShowKit", exact: "0.6.0"),
+        .package(url: "https://github.com/ericdahl-dev/ShowKit", exact: "0.6.1"),
         .package(url: "https://github.com/getsentry/sentry-cocoa", exact: "9.32.0"),
         .package(url: "https://github.com/PostHog/posthog-ios", exact: "3.93.3"),
     ],
