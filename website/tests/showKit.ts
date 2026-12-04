@@ -5,7 +5,7 @@ import path from "node:path";
 // #1294 and #1296. The site's tests can't read that source, so these are copied from it, and `showKit()` fails when
 // ShowRecorder pins another ShowKit version: read the sources named below at the new tag, correct what changed (and
 // the pages that quote it), then set CONFIRMED_AT to that version.
-const CONFIRMED_AT = "0.6.0";
+const CONFIRMED_AT = "0.6.1";
 
 const COPIED = {
   // Sources/AutoGain/AutoGainRule.swift: `targetDbfs: Double = -18`
