@@ -12,7 +12,10 @@ the daily email: yesterday beside the day before. Days are New York
 days on the site and Apple's report days in the App Store. Never prints a secret.
 
 Site: PostHog project "Owned Sites", $host = showrecorder.app. App Store: the daily sales reports (asc_stats.py).
-App usage: take_started / take_stopped, from every build with sharing on (App Store since 1.2.14, 2026-11-23)."""
+App usage: take_started / take_stopped, from every build with sharing on (App Store since 1.2.14, 2026-11-23).
+SoundcheckPlayer, the sister app on TestFlight only, follows: its site (same PostHog project, $host =
+soundcheckplayer.app), its TestFlight testers and usage (App Store Connect, the same key) and its beta sign-ups on
+Buttondown (BUTTONDOWN_API_KEY, in Doppler). A source that fails leaves its rows out with a note."""
 import collections, dataclasses, datetime, os, sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -71,8 +74,9 @@ def change_flag(current, prior):
 SEARCH_ENGINES = ("google.", "bing.com", "duckduckgo.com", "search.yahoo.", "ecosia.org", "search.brave.com")
 
 
-def source_of(utm_source, referring_domain):
-    """Where a visitor came from: the utm_source when the link was tagged, else a name for the referrer."""
+def source_of(utm_source, referring_domain, site="showrecorder.app"):
+    """Where a visitor came from: the utm_source when the link was tagged, else a name for the referrer. A
+    referrer on the site itself is Direct."""
     named = (utm_source or "").strip()
     ref = (referring_domain or "").strip().lower()
     if "chatgpt" in named.lower() or "chatgpt.com" in ref:
@@ -85,7 +89,7 @@ def source_of(utm_source, referring_domain):
         return "Facebook"
     if any(engine in ref for engine in SEARCH_ENGINES):
         return "Search"
-    if ref in ("", "$direct", "showrecorder.app"):
+    if ref in ("", "$direct", site):
         return "Direct"
     return ref
 
@@ -94,13 +98,13 @@ def in_window(day, window):
     return window.start <= day <= window.end
 
 
-def visitors_by_source(rows, window):
+def visitors_by_source(rows, window, site="showrecorder.app"):
     """{source: visitors} from (day, visitor, utm_source, referring domain) rows; a visitor counts once, by their
     first row in the window."""
     first = {}
     for day, visitor, utm, ref in sorted(rows, key=lambda row: row[0]):
         if in_window(day, window) and visitor not in first:
-            first[visitor] = source_of(utm, ref)
+            first[visitor] = source_of(utm, ref, site)
     return dict(collections.Counter(first.values()))
 
 
@@ -192,6 +196,64 @@ def usage_numbers(rows, window):
             "by_source": {source: len(devices) for source, devices in by_source.items()}}
 
 
+# SoundcheckPlayer (SP), the sister app: its site soundcheckplayer.app sends pageviews to the same PostHog project,
+# join_beta_clicked (destination "testflight" when the button opens the public TestFlight link) and signup_submit
+# (the Buttondown beta form). The app itself is on TestFlight only.
+SP_SITE = "soundcheckplayer.app"
+
+
+def sp_site_numbers(visitors, events, window):
+    """soundcheckplayer.app in the window: visitors and their sources, as for showrecorder.app, and TestFlight link
+    taps and beta sign-ups from (day, event, destination) rows."""
+    sources = visitors_by_source(visitors, window, SP_SITE)
+    seen = [(event, destination) for day, event, destination in events if in_window(day, window)]
+    return {"visitors": sum(sources.values()), "sources": sources,
+            "testflight_taps": seen.count(("join_beta_clicked", "testflight")),
+            "signups": sum(1 for event, _ in seen if event == "signup_submit")}
+
+
+
+def testflight_now(testers, groups, link_usage, tester_usage):
+    """SP's TestFlight numbers from the App Store Connect API. None of them fit the report's windows: the testers
+    are a count now (betaTesters has no join date), the public link's views and accepts are Apple's last 30 days
+    (betaPublicLinkUsages) and sessions, crashes and feedback are Apple's last 7 days up to today, summed over
+    testers (betaTesterUsages, P7D). `link_usage` is None when no group has a public link."""
+    public = next((g["attributes"] for g in groups if g["attributes"].get("publicLinkEnabled")), None)
+    link = {}
+    for series in (link_usage or {}).get("data", []):
+        for point in series["dataPoints"]:
+            for key, value in point["values"].items():
+                link[key] = link.get(key, 0) + value
+    usage = collections.Counter()
+    for series in tester_usage.get("data", []):
+        for point in series["dataPoints"]:
+            usage.update({key: value for key, value in point["values"].items()})
+    attributes = [t["attributes"] for t in testers]
+    return {"testers": len(attributes),
+            "public_link_testers": sum(1 for a in attributes if a.get("inviteType") == "PUBLIC_LINK"),
+            "installed": sum(1 for a in attributes if a.get("state") == "INSTALLED"),
+            "public_link_limit": public.get("publicLinkLimit") if public else None,
+            "link_views": link.get("viewCount") if link_usage else None,
+            "link_accepted": link.get("acceptedCount") if link_usage else None,
+            "sessions": usage["sessionCount"], "crashes": usage["crashCount"], "feedback": usage["feedbackCount"]}
+
+
+SP_INTEREST = "soundcheckplayer"  # the beta form's Buttondown metadata, on Eric's shared newsletter
+GONE = ("removed", "spammy")  # Buttondown subscriber types that were never a real sign-up
+
+
+def email_signups(subscribers, window):
+    """SP beta sign-ups on the Buttondown list whose New York day is in the window, confirmed or not."""
+    from zoneinfo import ZoneInfo
+    zone, count = ZoneInfo("America/New_York"), 0
+    for subscriber in subscribers:
+        if (subscriber.get("metadata") or {}).get("interest") != SP_INTEREST or subscriber.get("type") in GONE:
+            continue
+        created = datetime.datetime.fromisoformat(subscriber["creation_date"].replace("Z", "+00:00"))
+        count += in_window(created.astimezone(zone).date(), window)
+    return count
+
+
 TOP_PAGES = 5
 
 
@@ -201,9 +263,9 @@ def show(value, kind):
     return {"count": f"{value}", "usd": f"${value:,.2f}", "percent": f"{value:.1%}"}[kind]
 
 
-def rows(sites, stores, usages):
+def rows(sites, stores, usages, sp=None):
     """The table's rows, in order: (label, [last, prior, since launch], kind), with section titles as (title, None,
-    "section")."""
+    "section"). SoundcheckPlayer's sections follow when `sp` is given (sp_rows)."""
     out = []
 
     def section(title):
@@ -242,10 +304,44 @@ def rows(sites, stores, usages):
     for source in [*SOURCES.values(), UNKNOWN_SOURCE]:
         if source in seen:
             row(f"from {source}", [u.get("by_source", {}).get(source, 0) for u in usages])
+    return out + sp_rows(sp)
+
+
+SP_PREFIX = "SoundcheckPlayer"  # its section titles start with this; notes name its flags with it
+
+
+def sp_rows(sp):
+    """SoundcheckPlayer's sections: the site in the three windows, then TestFlight, whose numbers are totals now
+    (testflight_now) and go in the last column."""
+    if not sp:
+        return []
+    out = []
+    sites = sp.get("sites")
+    if sites:
+        out.append((f"{SP_PREFIX} site ({SP_SITE})", None, "section"))
+        out.append(("Visitors", [s["visitors"] for s in sites], "count"))
+        sources = sorted(sites[2]["sources"].items(), key=lambda item: (-item[1], item[0]))
+        for source, _ in sources:
+            out.append((f"from {source}", [s["sources"].get(source, 0) for s in sites], "count"))
+        out.append(("TestFlight link taps", [s["testflight_taps"] for s in sites], "count"))
+        out.append(("Beta sign-ups (form)", [s["signups"] for s in sites], "count"))
+        out.append(("Beta sign-ups (Buttondown)", [s.get("email_signups") for s in sites], "count"))
+    testflight = sp.get("testflight")
+    if testflight:
+        out.append((f"{SP_PREFIX} TestFlight (totals now, see notes)", None, "section"))
+        for label, key in (("Testers", "testers"), ("joined by the public link", "public_link_testers"),
+                           ("installed", "installed"), ("Public link limit", "public_link_limit"),
+                           ("Public link views, Apple's last 30 days", "link_views"),
+                           ("Public link accepts, Apple's last 30 days", "link_accepted"),
+                           ("Sessions, Apple's last 7 days", "sessions"), ("Crashes, Apple's last 7 days", "crashes"),
+                           ("Feedback, Apple's last 7 days", "feedback")):
+            out.append((label, [None, None, testflight[key]], "count"))
+    # SoundcheckPlayer App Store: none while it is on TestFlight only. Once it is on the App Store, add its section
+    # here: app_store_numbers() with asc_stats.summarize() for its Apple ID and SKU, from the same sales reports.
     return out
 
 
-def table(windows, sites, stores, usages):
+def table(windows, sites, stores, usages, sp=None):
     """One Markdown table: a row per number, a column per window (last 7 days, prior 7, since launch), then the
     last week's 2x flag."""
     last, prior, launch = windows
@@ -253,7 +349,7 @@ def table(windows, sites, stores, usages):
     lines = ["| | " + " | ".join([f"{last_name} ({last.label})", f"{prior_name} ({prior.label})",
                                   f"Since launch ({launch.label})"]) + " | Flag |",
              "|---|---:|---:|---:|---|"]
-    for label, values, kind in rows(sites, stores, usages):
+    for label, values, kind in rows(sites, stores, usages, sp):
         if kind == "section":
             lines.append(f"| **{label}** | | | | |")
         else:
@@ -265,13 +361,17 @@ def table(windows, sites, stores, usages):
 PRICE_STEP_FLOOR = 0.055  # at $9.99 (about $8.49 net), the download-to-Pro that matches $0.47 per download at $4.99
 
 
-def notes(windows, sites, stores, usages):
+def notes(windows, sites, stores, usages, sp=None):
     """Short flags under the table: 2x changes, the Nov 20 price-step check, and what the data leaves out."""
     last = windows[0]
     last_name, prior_name = span_names(last)
     out = []
-    flags = [f"{label} {change_flag(values[0], values[1])}" for label, values, kind in rows(sites, stores, usages)
-             if kind != "section" and change_flag(values[0], values[1])]
+    flags, prefix = [], ""
+    for label, values, kind in rows(sites, stores, usages, sp):
+        if kind == "section":
+            prefix = f"{SP_PREFIX} " if label.startswith(SP_PREFIX) else ""
+        elif change_flag(values[0], values[1]):
+            flags.append(f"{prefix}{label} {change_flag(values[0], values[1])}")
     out.append(f"2x or more against the {prior_name.lower()}: " + ("; ".join(flags) if flags else "none") + ".")
 
     def check(name, store):
@@ -304,14 +404,30 @@ def notes(windows, sites, stores, usages):
     if unconverted:
         listed = ", ".join(f"{c} {v:,.2f}" for c, v in sorted(unconverted.items()))
         out.append(f"Proceeds with no exchange rate, left out of USD since launch: {listed}.")
+    return out + sp_notes(sp)
+
+
+def sp_notes(sp):
+    if not sp:
+        return []
+    out = []
+    if sp.get("error"):
+        out.append(f"{SP_PREFIX} numbers failed: {sp['error']}. The rows that came through are shown.")
+    out.append(f"{SP_PREFIX}: {SP_SITE} counts from 2026-12-03, when its PostHog tracking started. TestFlight link taps "
+               "are taps on Get the beta that open the public TestFlight link; Beta sign-ups (form) are the email "
+               "form's submits, (Buttondown) the sign-ups on the list, confirmed or not. Its TestFlight numbers are not "
+               "windowed, since App Store Connect gives none by day: testers are a count now, public link views and "
+               "accepts are Apple's last 30 days, and sessions, crashes and feedback Apple's last 7 days up to today, "
+               "for all testers. The app is on TestFlight only, so there are no App Store rows for it yet.")
     return out
 
 
-def report(today, sites, stores, usages, days=7):
+def report(today, sites, stores, usages, days=7, sp=None):
     windows_ = windows(today, days)
     kind = "daily" if days == 1 else "weekly"
-    body = [f"# ShowRecorder {kind} numbers, {today.isoformat()}", "", table(windows_, sites, stores, usages), "Notes:", ""]
-    body += [f"- {note}" for note in notes(windows_, sites, stores, usages)]
+    body = [f"# ShowRecorder {kind} numbers, {today.isoformat()}", "", table(windows_, sites, stores, usages, sp),
+            "Notes:", ""]
+    body += [f"- {note}" for note in notes(windows_, sites, stores, usages, sp)]
     return "\n".join(body) + "\n"
 
 
@@ -397,6 +513,78 @@ def fetch_posthog(start, end):
     return visitors, pages, clicks, takes
 
 
+def fetch_sp_posthog(start, end):
+    """soundcheckplayer.app's visitors (as fetch_posthog) and its join_beta_clicked and signup_submit events."""
+    day = f"toDate(toTimeZone(timestamp, '{TIME_ZONE}'))"
+    site = f"properties.$host = '{SP_SITE}' AND {day} >= toDate('{start}') AND {day} <= toDate('{end}')"
+
+    def rows(sql):
+        return [(datetime.date.fromisoformat(r[0]), *r[1:]) for r in posthog(sql + " LIMIT 50000")]
+
+    visitors = rows(f"SELECT toString({day}) d, toString(person_id), argMin(properties.utm_source, timestamp), "
+                    f"argMin(properties.$referring_domain, timestamp) FROM events "
+                    f"WHERE event = '$pageview' AND {site} GROUP BY d, person_id")
+    events = rows(f"SELECT toString({day}), event, coalesce(toString(properties.destination), '') FROM events "
+                  f"WHERE event IN ('join_beta_clicked', 'signup_submit') AND {site}")
+    return visitors, events
+
+
+SP_BUNDLE_ID = "dev.ericdahl.SoundcheckPlayer"
+
+
+def fetch_sp_testflight():
+    """SP's testers, beta groups, public link usage and tester usage from App Store Connect (inside asc_key())."""
+    import ci_profile
+    app = ci_profile.call("GET", "/apps", query={"filter[bundleId]": SP_BUNDLE_ID})["data"][0]["id"]
+    testers = ci_profile.call("GET", "/betaTesters", query={"filter[apps]": app, "limit": 200})["data"]
+    groups = ci_profile.call("GET", f"/apps/{app}/betaGroups", query={"limit": 50})["data"]
+    public = next((g for g in groups if g["attributes"].get("publicLinkEnabled")), None)
+    link = ci_profile.call("GET", f"/betaGroups/{public['id']}/metrics/publicLinkUsages") if public else None
+    usage = ci_profile.call("GET", f"/apps/{app}/metrics/betaTesterUsages",
+                            query={"period": "P7D", "groupBy": "betaTesters", "limit": 200})
+    return testflight_now(testers, groups, link, usage)
+
+
+BUTTONDOWN = "https://api.buttondown.com/v1/subscribers?page_size=100"
+
+
+def fetch_buttondown():
+    """Every subscriber on the newsletter (BUTTONDOWN_API_KEY, from Doppler); email_signups picks SP's."""
+    subscribers, url = [], BUTTONDOWN
+    while url:
+        page = http_json(url, headers={"Authorization": "Token " + os.environ["BUTTONDOWN_API_KEY"]})
+        subscribers += page["results"]
+        url = page.get("next")
+    return subscribers
+
+
+def fetch_sp(start, end, windows_):
+    """SoundcheckPlayer's numbers for sp_rows. Each source fails on its own: the ShowRecorder email still goes out,
+    with what came through and a note saying what didn't."""
+    errors, sites, testflight, subscribers = [], None, None, None
+    try:
+        visitors, events = fetch_sp_posthog(start, end)
+        sites = [sp_site_numbers(visitors, events, window) for window in windows_]
+    except (Exception, SystemExit) as error:
+        errors.append(f"PostHog ({type(error).__name__})")
+        print(f"SoundcheckPlayer, PostHog: {error}"[:400], file=sys.stderr)
+    try:
+        subscribers = fetch_buttondown()
+    except (Exception, SystemExit) as error:
+        errors.append(f"Buttondown ({type(error).__name__})")
+        print(f"SoundcheckPlayer, Buttondown: {error}"[:400], file=sys.stderr)
+    if sites:
+        for numbers, window in zip(sites, windows_):
+            numbers["email_signups"] = email_signups(subscribers, window) if subscribers is not None else None
+    try:
+        with asc_stats.asc_key():
+            testflight = fetch_sp_testflight()
+    except (Exception, SystemExit) as error:
+        errors.append(f"App Store Connect ({type(error).__name__})")
+        print(f"SoundcheckPlayer, App Store Connect: {error}"[:400], file=sys.stderr)
+    return {"sites": sites, "testflight": testflight, "error": ", ".join(errors) or None}
+
+
 def fetch_sales_reports(start, end):
     reports, day = {}, start
     while day <= end:
@@ -426,7 +614,8 @@ def main():
                       "app_store_clicks": sum(1 for day, _ in clicks if in_window(day, window))})
         stores.append(app_store_numbers(reports, window, app_id, sku, rates))
         usages.append(usage_numbers(takes, window))
-    text = report(today, sites, stores, usages, days)
+    sp = fetch_sp(start, last.end, (last, prior, launch))
+    text = report(today, sites, stores, usages, days, sp)
     if len(sys.argv) > 1:
         with open(sys.argv[1], "w") as out:
             out.write(text)
