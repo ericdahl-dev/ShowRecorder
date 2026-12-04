@@ -127,6 +127,25 @@ elif [ -d "$app/Contents/Watch" ]; then
   bad "the Mac app embeds a watch app (it's iPhone only)"
 fi
 
+# Every framework in an archive needs its dSYM, matched by UUID, or App Store Connect warns "Upload Symbols
+# Failed" and crashes inside it can't be symbolicated (Sentry.framework, v1.3.2). Only an archive has dSYMs.
+case "$target" in
+  *.xcarchive)
+    if [ "$mac" = 1 ]; then frameworks="$app/Contents/Frameworks"; else frameworks="$app/Frameworks"; fi
+    dsym_uuids=$(find "$target/dSYMs" -name '*.dSYM' -exec dwarfdump --uuid {} \; 2>/dev/null | awk '{print $2}')
+    for fw in "$frameworks"/*.framework; do
+      [ -d "$fw" ] || continue
+      name=$(basename "$fw" .framework)
+      binary="$fw/$name"; [ -f "$binary" ] || binary="$fw/Versions/A/$name"
+      missing=""
+      for uuid in $(dwarfdump --uuid "$binary" 2>/dev/null | awk '{print $2}'); do
+        echo "$dsym_uuids" | grep -qx "$uuid" || missing="$missing $uuid"
+      done
+      [ -z "$missing" ] && ok "$name.framework has its dSYM" || bad "$name.framework has no dSYM in the archive for:$missing"
+    done
+    ;;
+esac
+
 # The 1024 px App Store icons (the app's, and the watch app's) must be square and have no transparency.
 for icon in App/Assets.xcassets/AppIcon.appiconset/icon-ios-1024.png Watch/Assets.xcassets/AppIcon.appiconset/icon-watch-1024.png; do
   name=$(basename "$icon")

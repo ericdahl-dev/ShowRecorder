@@ -38,7 +38,10 @@ let package = Package(
         // The app's Telemetry sinks: crashes and handled failures to GlitchTip (Sentry SDK), usage to PostHog.
         .target(name: "TelemetrySinks", dependencies: [
             showKit("Telemetry"),
-            .product(name: "Sentry", package: "sentry-cocoa"),
+            // Sentry-Dynamic, not Sentry: the static "Sentry" xcframework still lands in the app as Sentry.framework
+            // but ships no dSYMs, so every upload warned "Upload Symbols Failed" (v1.3.2). Sentry-Dynamic carries
+            // its dSYMs, which Xcode copies into the archive. Same module (`import Sentry`), same pinned release.
+            .product(name: "Sentry-Dynamic", package: "sentry-cocoa"),
             .product(name: "PostHog", package: "posthog-ios"),
         ]),
         .testTarget(name: "TakeActivityTests", dependencies: ["TakeActivity"]),
