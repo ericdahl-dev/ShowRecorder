@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { AppStoreBadge } from "@/components/AppStoreBadge";
 import { BetaLink } from "@/components/BetaLink";
 import { GetBand } from "@/components/GetBand";
@@ -240,13 +240,13 @@ const faqs: { q: string; a: string; node?: ReactNode }[] = [
   },
 ];
 
-/* The home page, built with the taste kit (public/assets) to its dealt plan:
+/* The home page, built with the taste kit (public/assets) to soundcheckplayer.app's plan, its sibling:
    type: software (page type software, site-kind software)
-   deal: hero split; nav nav-mega; close close-word; footer footer-dark; rhythm surface-pairs (the Show-Safe Promise on
-         the surface ground); buttons tonal; mark: the app's own icon; palette: the app's own colors (start.mjs brand),
-         the record button's red on the icon's charcoal, with the app's Sunlight appearance as the light theme; type
-         Outfit (the first pairing dealt), served from this site
-   moment: iris-opens, on the Show-Safe Promise (the surface band opens like the record button)
+   deal: hero triptych; nav nav-mega; close close-word; footer footer-dark; rhythm dark-band (What you need on the
+         inverse ground); buttons arrow; mark: the app's own icon; palette: SoundcheckPlayer's, with the record red of
+         the app's icon and record button for its green, and the app's Sunlight look as the light theme; type Outfit,
+         shared with soundcheckplayer.app
+   moment: liquid-type, on the Show-Safe Promise
    Every claim on this page was checked against the app's code on main (1.3.x): App/ and Packages/. */
 export default function Home() {
   return (
@@ -258,15 +258,43 @@ export default function Home() {
         }}
       />
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdScript(faqPageJsonLd(faqs)) }} />
-      <section id="top" className="hero hero--split" data-enter aria-labelledby="hero-title">
+      {/* Hero (triptych, as on soundcheckplayer.app): the headline, a collage of the app's own screens that changes
+          set every 2.8 s, and the App Store badge with the beta link and what works. */}
+      <section id="top" className="hero hero--triptych" data-enter aria-labelledby="hero-title">
         <div className="wrap">
           <div className="hero-text grid hero__grid">
-            <div className="hero__text span-5">
+            <div className="span-3">
               <h1 id="hero-title">Multitrack every channel of your mixer</h1>
               <p className="hero__lead">
                 Plug your mixer into an iPhone or iPad over USB and press record. Every channel becomes its own 24-bit
                 WAV file, named from the mixer. No laptop at the gig.
               </p>
+            </div>
+            <div
+              className="ly-collage span-6 start-4"
+              role="img"
+              aria-label="ShowRecorder's own screens: recording on iPad and iPhone; the Mixer Link, Markers and a Show on iPhone; the Sunlight look on iPhone and iPad."
+            >
+              <div className="ly-collage__set is-on">
+                <Piece shot={SHOTS.heroIpad} style={{ left: "4%", top: "6%", width: "60%", height: "70.2%" }} />
+                <Piece shot={SHOTS.heroPhone} style={{ left: "68%", top: "39%", width: "28%", height: "57%" }} />
+                <div className="ly-piece pc-chip" style={{ left: "4%", top: "82%", width: "58%" }}>
+                  <span className="on">Recording</span>
+                  <span>Take 03 · 0:27</span>
+                  <span>18 Stems</span>
+                </div>
+              </div>
+              <div className="ly-collage__set" aria-hidden="true">
+                <Piece shot={SHOTS.mixerLink} style={{ left: "4%", top: "6%", width: "28%", height: "57%" }} />
+                <Piece shot={SHOTS.markers} style={{ left: "36%", top: "22%", width: "28%", height: "57%" }} />
+                <Piece shot={SHOTS.show} style={{ left: "68%", top: "39%", width: "28%", height: "57%" }} />
+              </div>
+              <div className="ly-collage__set" aria-hidden="true">
+                <Piece shot={SHOTS.sunlight} style={{ left: "4%", top: "6%", width: "28%", height: "57%" }} />
+                <Piece shot={SHOTS.ipadSunlight} style={{ left: "36%", top: "25.8%", width: "60%", height: "70.2%" }} />
+              </div>
+            </div>
+            <div className="span-3 start-10 hero__cta">
               <div className="hero-actions">
                 <AppStoreBadge id="app-store-link" campaign="site-home" />
                 <BetaLink />
@@ -277,16 +305,6 @@ export default function Home() {
                 <a href="/mixers/xr18">XR18 and MR18</a> and the <a href="/mixers/x32">X32 and M32</a>. Needs a USB-C
                 iPhone 15 or later, or an iPad, on iOS 26.
               </p>
-            </div>
-            <div className="hero__media span-6 start-7 hero-shot">
-              <Screenshot shot={SHOTS.heroIpad} sizes={WIDE_SIZES} priority />
-              <div className="ly-float">
-                <div className="ly-float__row">
-                  <span className="ly-live">Recording</span>
-                  <span>Take 03 · 0:27</span>
-                </div>
-                <div className="ly-float__title">18 Stems, from 01 Kick.wav to 18 Click.wav</div>
-              </div>
             </div>
           </div>
         </div>
@@ -335,7 +353,8 @@ export default function Home() {
         </div>
       </section>
 
-      <section id="need" className="section" aria-labelledby="need-title">
+      {/* What you need (the light band, on the inverse ground, like the band on soundcheckplayer.app). */}
+      <section id="need" className="section ground-inverse" aria-labelledby="need-title">
         <div className="wrap">
           <div className="grid grid--top">
             <div className="span-5 stack-6">
@@ -359,22 +378,19 @@ export default function Home() {
         </div>
       </section>
 
-      <section
-        id="promise"
-        className="section ground-surface promise"
-        aria-labelledby="promise-title"
-        data-moment="iris-opens"
-        data-moment-opts='{"from": "base"}'
-      >
+      {/* The statement (the dealt moment, liquid-type, as on soundcheckplayer.app): the Show-Safe Promise. */}
+      <section id="promise" className="section statement promise" aria-labelledby="promise-title">
         <div className="wrap">
           <p className="promise__label">
             <span className="rec-dot" aria-hidden="true" />
             The Show-Safe Promise
           </p>
-          <h2 id="promise-title" className="promise__vow">
-            A Take never stops, and your audio is never held back, because of a Trial, a limit or a license.
-          </h2>
-          <div className="grid promise__after">
+          <div data-moment="liquid-type" className="section-head statement__head">
+            <h2 id="promise-title" className="mo-lt__type promise__vow">
+              A Take never stops, and your audio is never held back, because of a Trial, a limit or a license.
+            </h2>
+          </div>
+          <div className="grid statement__body">
             <p className="t-lead span-6">
               Limits are checked only when you press record. Your past Shows are never locked.
             </p>
@@ -544,6 +560,20 @@ function FaqColumns({ items }: { items: typeof faqs }) {
           ))}
         </div>
       ))}
+    </div>
+  );
+}
+
+// One screen in the hero's collage, set by percent (the kit's .ly-piece): the Dark picture, and the Sunlight one for
+// the light theme.
+type CollageShot = { dark: { src: string }; light: { src: string } };
+function Piece({ shot, style }: { shot: CollageShot; style: CSSProperties }) {
+  return (
+    <div className="ly-piece pc-shot" style={style}>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img className="only-dark" src={shot.dark.src} alt="" loading="eager" />
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img className="only-light" src={shot.light.src} alt="" loading="eager" />
     </div>
   );
 }

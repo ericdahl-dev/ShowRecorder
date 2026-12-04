@@ -434,6 +434,10 @@ main > section.doc-intro > .wrap {
 .doc {
   max-width: 720px;
 }
+/* A text page's column sits in the middle of the page, as on soundcheckplayer.app's guide. */
+main > section.doc-section > .wrap > .doc {
+  margin-inline: auto;
+}
 .doc h1 {
   margin: 0 0 var(--s-3);
 }
@@ -1190,10 +1194,66 @@ main > section.doc-intro > .wrap {
   }
 }
 
+/* ---------- The home hero's collage (triptych, as soundcheckplayer.app's) ---------- */
+/* Each piece is an app screen, cut from its top; one small piece is a row of chips. */
+.ly-collage .pc-shot {
+  border-radius: 9% / 4.5%;
+  box-shadow: 0 0 0 1px var(--device-edge), 0 16px 40px rgb(0 0 0 / 0.5);
+}
+.ly-collage .pc-shot > img {
+  object-position: 50% 0;
+}
+.ly-collage .pc-chip {
+  display: flex;
+  gap: var(--s-2);
+  padding: var(--s-3);
+  font-size: clamp(11px, 1vw, 15px);
+  font-weight: 500;
+}
+.ly-collage .pc-chip span {
+  flex: 1;
+  min-width: 0;
+  padding: var(--s-2) var(--s-1);
+  border-radius: var(--r-sm);
+  background: color-mix(in oklab, var(--p-ink) 8%, transparent);
+  text-align: center;
+  white-space: nowrap;
+}
+.ly-collage .pc-chip .on {
+  color: var(--p-action);
+}
+/* The badge and the beta link stand where soundcheckplayer.app's button does: on the right line, at the button's
+   64px height; what works sits under them. Below 1280 the kit moves the column under the headline. */
+.hero--triptych .hero__cta {
+  flex-direction: column;
+  justify-content: center;
+  align-items: flex-end;
+}
+.hero--triptych .hero-actions {
+  margin-top: 0;
+  align-items: flex-end;
+}
+.hero--triptych .hero__cta .store-badge img {
+  width: auto;
+  height: 64px;
+}
+@media (max-width: 1279px) {
+  .hero--triptych .hero__cta,
+  .hero--triptych .hero-actions {
+    align-items: flex-start;
+  }
+  .hero--triptych .hero__cta .store-badge img {
+    height: 56px;
+  }
+}
+.hero--triptych .hero__cta .compat {
+  margin-top: var(--s-5);
+}
+
 /* ---------- The close and the footer ---------- */
 /* Room under the legal lines for the chat bubble (64 px plus 20 px; a phone's 48 plus 16). */
 .site-footer {
-  padding-block: 56px 96px;
+  padding-block: 120px 112px;
 }
 /* the close and the links grow past one screen rather than overlap */
 footer.closing.site-footer {

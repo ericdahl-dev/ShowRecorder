@@ -44,23 +44,26 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = {
   // The site is Dark by default; the light theme is a choice in the header.
-  themeColor: "#111318",
+  themeColor: "#0e1013",
   colorScheme: "dark light",
 };
 
 // The design system is the taste kit's (public/assets, copied unchanged from the design-taste-frontend skill): its tokens,
 // grid, sections, buttons, nav, cards and motion. Its files load as plain files. The palette is the app's own colors,
-// set through the kit's `start.mjs brand`: the icon's charcoal and the record button's red for Dark, and the app's
-// Sunlight appearance (white, black text, a deep red) for the light theme the header's sun button picks. Outfit is
-// served from this site (public/fonts, OFL), so no font request goes to another company and the CSP needs no change.
+// laid out like soundcheckplayer.app's (the same near-black, surfaces and light band), with one difference: the
+// accent and action are the record red, #ff453a, the red of the app icon and of the record button in Dark (iOS's
+// system red), where SoundcheckPlayer has its play green. On the near-black, red with near-black ink is 5.6:1. The
+// light theme (the header's sun button, the app's Sunlight look) uses #d70015, iOS's higher-contrast system red,
+// with white ink: 5.4:1. Outfit, the face both sites share, is served from this site (public/fonts, OFL), so no font
+// request goes to another company and the CSP needs no change.
 export const KIT_CSS = [
   "/assets/system.css",
   "/assets/ui/base.css",
   "/assets/ui/cards.css",
   "/assets/motion/motion.css",
+  "/assets/backgrounds/backgrounds.css",
   "/assets/layout/layout.css",
   "/assets/icons/icon.css",
-  "/assets/moments/iris-opens/moment.css",
 ];
 
 // The site's own CSS, public/site.css, built from app/globals.css and app/home.css by scripts/site-css.mjs and linked
@@ -74,22 +77,23 @@ const PALETTE = `
 @font-face { font-family: "Outfit"; font-style: normal; font-weight: 400 600; font-display: swap;
   src: url("/fonts/outfit-latin.woff2") format("woff2"); }
 :root {
-  --p-bg: #111318; --p-surface: #1b1e25; --p-ink: #f7f7fa; --p-muted: #bdbfc7;
-  --p-accent: #ff453a; --p-accent-ink: #111318; --p-action: #ff453a; --p-action-ink: #111318;
-  --p-inv-bg: #f7f7fa; --p-inv-surface: #e4e5e8; --p-inv-ink: #111318; --p-inv-muted: #5e5f64;
-  --p-inv-accent: #b30000; --p-inv-accent-ink: #ffffff; --p-inv-action: #b30000; --p-inv-action-ink: #ffffff;
+  --p-bg: #0e1013; --p-surface: #171a20; --p-ink: #f2f4f6; --p-muted: #a9adb6;
+  --p-accent: #ff453a; --p-accent-ink: #0e1013; --p-action: #ff453a; --p-action-ink: #0e1013;
+  --p-inv-bg: #f2f4f6; --p-inv-surface: #e0e2e4; --p-inv-ink: #0e1013; --p-inv-muted: #5a5c5f;
+  --p-inv-accent: #0e1013; --p-inv-accent-ink: #f2f4f6; --p-inv-action: #0e1013; --p-inv-action-ink: #f2f4f6;
   --font-display: "Outfit", system-ui, sans-serif;
   --font-text: "Outfit", system-ui, sans-serif;
   --font-mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
   --display-weight: 400;
   --display-tracking: -0.03em;
   --display-tracking-xl: -0.04em;
+  --ly-scale: 1.04;
 }
 :root[data-theme="light"] {
-  --p-bg: #ffffff; --p-surface: #f2f2f5; --p-ink: #0b0c0f; --p-muted: #4a4a50;
-  --p-accent: #b30000; --p-accent-ink: #ffffff; --p-action: #b30000; --p-action-ink: #ffffff;
-  --p-inv-bg: #111318; --p-inv-surface: #1b1e25; --p-inv-ink: #f7f7fa; --p-inv-muted: #bdbfc7;
-  --p-inv-accent: #ff453a; --p-inv-accent-ink: #111318; --p-inv-action: #ff453a; --p-inv-action-ink: #111318;
+  --p-bg: #ffffff; --p-surface: #f2f4f6; --p-ink: #0e1013; --p-muted: #4a4a50;
+  --p-accent: #d70015; --p-accent-ink: #ffffff; --p-action: #d70015; --p-action-ink: #ffffff;
+  --p-inv-bg: #0e1013; --p-inv-surface: #171a20; --p-inv-ink: #f2f4f6; --p-inv-muted: #a9adb6;
+  --p-inv-accent: #f2f4f6; --p-inv-accent-ink: #0e1013; --p-inv-action: #f2f4f6; --p-inv-action-ink: #0e1013;
 }`;
 
 // The hero's entrance and the moment's guard, before the first paint (the kit's motion.md and moments.md).
@@ -99,7 +103,7 @@ const ENTER =
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     // The inline script sets data-theme and data-js on <html> before React hydrates.
-    <html lang="en" data-type="software" data-radius="soft" data-buttons="tonal" data-motion="" suppressHydrationWarning>
+    <html lang="en" data-type="software" data-radius="soft" data-buttons="arrow" data-motion="" suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
         <link rel="preload" href="/fonts/outfit-latin.woff2" as="font" type="font/woff2" crossOrigin="" />
