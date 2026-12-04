@@ -43,6 +43,13 @@ export const featureGroups: {
         body: 'A Take starts with the last 5, 10 or 20 seconds before you pressed record, so the count-in is not lost.',
         tier: 'free',
       },
+      // source: Packages/ShowRecorderKit/Sources/Recording/ChannelArming.swift (ChannelArmingAvailability: everyone since #1138, in 1.2
+      // on the App Store), App/RecordScreen.swift (offersChannelArming: Pro and the Trial), Recording/Entitlement.swift (Free records all)
+      {
+        title: 'Choose which channels record',
+        body: 'Touch and hold a channel\'s meter to leave that USB Channel out. It gets no file, and the others keep their numbers. Free records every channel.',
+        tier: 'pro',
+      },
       // source: App/RecordScreen.swift (markerButton, "Add Marker"), Packages/ShowRecorderKit/Sources/Recording/TakeSession.swift (addMarker)
       {
         title: 'Markers',
@@ -142,6 +149,13 @@ export const featureGroups: {
         body: 'Sunlight gives a white background, black text and strong colors for a bright stage. Dark is for a dark room.',
         tier: 'free',
       },
+      // source: Packages/ShowRecorderKit/Sources/Recording/HoldToStopAvailability.swift (everyone, in 1.2 on the App Store),
+      // HoldToStopGesture.swift (holdSeconds); the iPad has its own rule (HoldToStopOnIPadAvailability, in the beta list)
+      {
+        title: 'Hold to stop on iPhone',
+        body: 'Stop a Take by pressing and holding the square for about a second, like on the watch, so a stray tap can\'t end the show.',
+        tier: 'free',
+      },
       // source: Watch/ (the watch app, no availability rule; Free, #705)
       {
         title: 'Apple Watch remote',
@@ -201,7 +215,7 @@ export const featureGroups: {
   },
 ];
 
-// In the public TestFlight beta, not in the App Store version (1.1). X32 and M32 recording and Mixer Link are in 1.1.18 for
+// In the public TestFlight beta, not in the App Store version (1.2). X32 and M32 recording and Mixer Link are in 1.1.18 for
 // everyone (no rule on MixerFamily or X32Driver in release/1.1); only their auto-gain is here. Each was checked against its availability
 // rule: shown to TestFlight builds, never only Debug. Move an entry into featureGroups when its rule reaches everyone.
 export const inBetaFeatures: { title: string; body: string; tier?: 'pro' }[] = [
@@ -211,17 +225,17 @@ export const inBetaFeatures: { title: string; body: string; tier?: 'pro' }[] = [
     tier: 'pro',
     body: 'Auto-gain on an X32 or M32 with a USB card. The App Store version records the X32 and M32; auto-gain on them stays in the beta until it has been tested live on one.',
   },
-  // source: Packages/ShowRecorderKit/Sources/Recording/HoldToStopAvailability.swift (Debug and TestFlight, #753)
+  // source: Packages/ShowRecorderKit/Sources/Recording/HoldToStopOnIPadAvailability.swift (Debug and TestFlight; the iPhone's rule is everyone)
   {
-    title: 'Hold to stop on iPhone and iPad',
-    body: 'Stop a Take by pressing and holding the square for about a second, like on the watch, instead of a tap and a question. A stray tap can\'t end the show.',
+    title: 'Hold to stop on iPad',
+    body: 'On an iPad, stop a Take by pressing and holding the square for about a second, as on the iPhone, instead of a tap and a question.',
   },
-  // source: Packages/ShowRecorderKit/Sources/Recording/ChannelArming.swift (ChannelArmingAvailability: everyone since #1138, in 1.2,
-  // not yet on the App Store), App/RecordScreen.swift (offersChannelArming: Pro and the Trial), Recording/Entitlement.swift (Free records all)
+  // source: Packages/ShowRecorderKit/Sources/Recording/TakePlayback.swift (TakePlaybackAvailability: Debug and TestFlight;
+  // PlaybackAccess: Pro, never while recording, #1257), lib/changelog.ts 1.3.0
   {
-    title: 'Choose which channels record',
+    title: 'Listen to a Take',
     tier: 'pro',
-    body: 'Touch and hold a channel\'s meter to leave that USB Channel out. It gets no file, and the others keep their numbers. Free records every channel.',
+    body: 'Each Take in a Show has a play bar: play and pause, skip 10 seconds or to the next Marker, and Solo one Stem. Pressing record stops playback and records as usual.',
   },
   // source: Packages/ShowRecorderKit/Sources/Recording/ClipProtection.swift (ClipProtectionSetting.isOffered: Debug and TestFlight, #699)
   {
