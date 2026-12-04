@@ -4,7 +4,8 @@ import { facts } from "@/lib/llms";
 import { PAGES } from "@/lib/metadata";
 
 // iOS 1.1 is on the App Store; the Mac and the 1.2 builds are TestFlight only. The home FAQ and the privacy wording
-// must say so: the App Store version sends nothing, the TestFlight builds send crash reports and usage.
+// must say so. Privacy: from version 1.2 every build, App Store included, sends crash reports and usage, which Settings
+// turns off (ADR 0007, TelemetryAvailability).
 
 const ROOT = path.resolve(__dirname, "..");
 const home = readFileSync(path.join(ROOT, "app", "page.tsx"), "utf8");
@@ -36,17 +37,19 @@ describe("home FAQ for an app on the App Store", () => {
   });
 });
 
-describe("privacy wording names the App Store version", () => {
+describe("privacy wording matches what the app sends (every build since 1.2, TelemetryAvailability .everyone)", () => {
   it("in llms.txt", () => {
     const line = facts().find((l) => l.startsWith("- Privacy:"))!;
-    expect(line).toMatch(/App Store version collects no data/);
-    expect(line).toMatch(/TestFlight .*crash reports and usage/);
+    expect(line).not.toMatch(/collects no data/);
+    expect(line).not.toMatch(/TestFlight beta builds send/);
+    expect(line).toMatch(/From version 1\.2, every build .*crash reports and usage/);
+    expect(line).toMatch(/never recordings/);
     expect(line).toMatch(/Share crash reports and usage/);
-    expect(line).not.toMatch(/^- Privacy: no data is collected/);
   });
 
   it("in the privacy page description", () => {
-    expect(PAGES.privacy.description).toMatch(/App Store version of ShowRecorder collects no data/);
-    expect(PAGES.privacy.description).toMatch(/TestFlight/);
+    expect(PAGES.privacy.description).not.toMatch(/collects no data/);
+    expect(PAGES.privacy.description).toMatch(/crash reports and usage/);
+    expect(PAGES.privacy.description).toMatch(/turn (that )?off/);
   });
 });
