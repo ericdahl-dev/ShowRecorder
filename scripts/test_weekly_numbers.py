@@ -341,6 +341,158 @@ class DailyTests(unittest.TestCase):
         self.assertTrue(text.startswith("# ShowRecorder weekly numbers, 2026-11-09\n"))
 
 
+class SoundcheckPlayerSiteTests(unittest.TestCase):
+    """soundcheckplayer.app: visitors by source, TestFlight link taps and beta sign-ups, from the same PostHog project."""
+    def test_a_visit_from_its_own_pages_is_direct_on_either_site(self):
+        self.assertEqual(wn.source_of(None, "soundcheckplayer.app", site="soundcheckplayer.app"), "Direct")
+        self.assertEqual(wn.source_of(None, "soundcheckplayer.app"), "soundcheckplayer.app")  # on showrecorder.app
+
+
+    def test_counts_visitors_testflight_taps_and_sign_ups_in_the_window(self):
+        visitors = [  # day, visitor, utm_source, referring domain
+            (D(2026, 11, 2), "a", None, "soundcheckplayer.app"),
+            (D(2026, 11, 3), "b", "reddit", "$direct"),
+            (D(2026, 10, 30), "c", None, "www.google.com"),
+        ]
+        events = [  # day, event, destination
+            (D(2026, 11, 2), "join_beta_clicked", "testflight"),
+            (D(2026, 11, 3), "join_beta_clicked", "testflight"),
+            (D(2026, 11, 3), "join_beta_clicked", "signup"),  # the email form on the page, not TestFlight
+            (D(2026, 11, 4), "signup_submit", ""),
+            (D(2026, 10, 30), "join_beta_clicked", "testflight"),
+        ]
+        last, prior, _ = wn.windows(D(2026, 11, 7))
+        self.assertEqual(wn.sp_site_numbers(visitors, events, last),
+                         {"visitors": 2, "sources": {"Direct": 1, "reddit": 1}, "testflight_taps": 2, "signups": 1})
+        self.assertEqual(wn.sp_site_numbers(visitors, events, prior),
+                         {"visitors": 1, "sources": {"Search": 1}, "testflight_taps": 1, "signups": 0})
+
+
+def tester(invite, state="INSTALLED"):
+    return {"type": "betaTesters", "attributes": {"inviteType": invite, "state": state}}
+
+
+def usage_points(*values):
+    return {"data": [{"dataPoints": [{"start": "2026-11-27", "end": "2026-12-04", "values": v}]} for v in values]}
+
+
+class SoundcheckPlayerTestFlightTests(unittest.TestCase):
+    """What the App Store Connect API gives for a TestFlight-only app, as it sends it (2026-12-03)."""
+    GROUPS = [{"id": "team", "attributes": {"isInternalGroup": True, "publicLinkEnabled": None}},
+              {"id": "ext", "attributes": {"isInternalGroup": False, "publicLinkEnabled": True, "publicLinkLimit": 100}}]
+    LINK = {"data": [{"type": "betaPublicLinkUsages", "dataPoints": [
+        {"start": "2026-11-04", "end": "2026-12-04", "values": {"viewCount": 9, "acceptedCount": 4}}]}]}
+
+    def test_counts_testers_now_by_how_they_joined_and_the_link_and_usage_totals(self):
+        testers = [tester("EMAIL"), tester("PUBLIC_LINK"), tester("PUBLIC_LINK"), tester("PUBLIC_LINK", "ACCEPTED")]
+        usage = usage_points({"sessionCount": 0, "crashCount": 0, "feedbackCount": 0},
+                             {"sessionCount": 5, "crashCount": 1, "feedbackCount": 1},
+                             {"sessionCount": 2, "crashCount": 0, "feedbackCount": 0})
+        self.assertEqual(wn.testflight_now(testers, self.GROUPS, self.LINK, usage), {
+            "testers": 4, "public_link_testers": 3, "installed": 3, "public_link_limit": 100,
+            "link_views": 9, "link_accepted": 4, "sessions": 7, "crashes": 1, "feedback": 1})
+
+    def test_no_public_link_leaves_its_numbers_missing_not_zero(self):
+        numbers = wn.testflight_now([tester("EMAIL")], self.GROUPS[:1], None, {"data": []})
+        self.assertIsNone(numbers["public_link_limit"])
+        self.assertIsNone(numbers["link_views"])
+        self.assertEqual(numbers["sessions"], 0)
+
+
+class ButtondownTests(unittest.TestCase):
+    """The beta email list shares Eric's newsletter; SP's sign-ups carry metadata interest=soundcheckplayer."""
+    def subscriber(self, created, interest="soundcheckplayer", kind="regular"):
+        return {"creation_date": created, "type": kind, "metadata": {"interest": interest}}
+
+    def test_counts_sp_sign_ups_by_their_new_york_day(self):
+        subscribers = [
+            self.subscriber("2026-11-02T15:00:00Z"),
+            self.subscriber("2026-11-07T03:00:00Z"),  # Nov 6, 10 PM in New York: still the last 7 days
+            self.subscriber("2026-11-03T15:00:00.123456+00:00", kind="unactivated"),  # not yet confirmed: counts
+            self.subscriber("2026-11-03T15:00:00Z", interest="android"),  # another list on the same newsletter
+            self.subscriber("2026-11-03T15:00:00Z", kind="removed"),
+            {"creation_date": "2026-11-03T15:00:00Z", "type": "regular", "metadata": {}},
+        ]
+        last, prior, _ = wn.windows(D(2026, 11, 7))
+        self.assertEqual(wn.email_signups(subscribers, last), 3)
+        self.assertEqual(wn.email_signups(subscribers, prior), 0)
+
+
+def sp_site(**numbers):
+    return {"visitors": 0, "sources": {}, "testflight_taps": 0, "signups": 0, "email_signups": 0, **numbers}
+
+
+TESTFLIGHT = {"testers": 8, "public_link_testers": 7, "installed": 8, "public_link_limit": 100, "link_views": 2,
+              "link_accepted": 2, "sessions": 5, "crashes": 0, "feedback": 1}
+
+
+class SoundcheckPlayerTableTests(unittest.TestCase):
+    def setUp(self):
+        self.windows = wn.windows(D(2026, 11, 7))
+        self.sp = {"sites": [sp_site(visitors=6, sources={"reddit": 4, "Direct": 2}, testflight_taps=3, signups=1,
+                                     email_signups=1),
+                             sp_site(visitors=2, sources={"Direct": 2}),
+                             sp_site(visitors=9, sources={"reddit": 4, "Direct": 5}, testflight_taps=3, signups=1,
+                                     email_signups=None)],
+                   "testflight": TESTFLIGHT}
+
+    def text(self, sp):
+        return wn.table(self.windows, [site()] * 3, [store()] * 3, [USAGE] * 3, sp)
+
+    def section(self, text, title):
+        lines = text.splitlines()
+        start = lines.index(f"| **{title}** | | | | |")
+        rest = [i for i, line in enumerate(lines[start + 1:], start + 1) if line.startswith("| **")]
+        return [[c.strip() for c in line.strip("|").split("|")] for line in lines[start + 1:rest[0] if rest else None]]
+
+    def test_the_site_rows_have_the_three_windows_and_flags(self):
+        rows = self.section(self.text(self.sp), "SoundcheckPlayer site (soundcheckplayer.app)")
+        self.assertEqual(rows, [["Visitors", "6", "2", "9", "3x up"],
+                                ["from Direct", "2", "2", "5", ""],
+                                ["from reddit", "4", "0", "4", "new"],
+                                ["TestFlight link taps", "3", "0", "3", "new"],
+                                ["Beta sign-ups (form)", "1", "0", "1", "new"],
+                                ["Beta sign-ups (Buttondown)", "1", "0", "-", "new"]])
+
+    def test_testflight_numbers_are_totals_now_in_the_last_column(self):
+        rows = self.section(self.text(self.sp), "SoundcheckPlayer TestFlight (totals now, see notes)")
+        self.assertEqual(rows, [["Testers", "-", "-", "8", ""],
+                                ["joined by the public link", "-", "-", "7", ""],
+                                ["installed", "-", "-", "8", ""],
+                                ["Public link limit", "-", "-", "100", ""],
+                                ["Public link views, Apple's last 30 days", "-", "-", "2", ""],
+                                ["Public link accepts, Apple's last 30 days", "-", "-", "2", ""],
+                                ["Sessions, Apple's last 7 days", "-", "-", "5", ""],
+                                ["Crashes, Apple's last 7 days", "-", "-", "0", ""],
+                                ["Feedback, Apple's last 7 days", "-", "-", "1", ""]])
+
+    def test_no_testflight_section_when_app_store_connect_failed(self):
+        text = self.text({**self.sp, "testflight": None})
+        self.assertNotIn("SoundcheckPlayer TestFlight", text)
+        self.assertIn("SoundcheckPlayer site", text)
+
+    def test_showrecorder_table_is_unchanged_without_sp(self):
+        without = wn.table(self.windows, [site()] * 3, [store()] * 3, [USAGE] * 3)
+        self.assertNotIn("SoundcheckPlayer", without)
+        self.assertTrue(self.text(self.sp).startswith(without))
+
+    def test_notes_name_sp_flags_and_what_is_not_windowed(self):
+        notes = "\n".join(wn.notes(self.windows, [site()] * 3, [store()] * 3, [USAGE] * 3, self.sp))
+        self.assertIn("SoundcheckPlayer Visitors 3x up", notes)
+        self.assertIn("SoundcheckPlayer TestFlight link taps new", notes)
+        self.assertIn("not windowed", notes)
+        self.assertIn("TestFlight only", notes)
+
+    def test_notes_say_when_sp_numbers_failed(self):
+        notes = "\n".join(wn.notes(self.windows, [site()] * 3, [store()] * 3, [USAGE] * 3,
+                                    {"sites": None, "testflight": None, "error": "PostHog timed out"}))
+        self.assertIn("SoundcheckPlayer numbers failed: PostHog timed out", notes)
+
+    def test_report_carries_the_sp_section(self):
+        text = wn.report(D(2026, 11, 7), [site()] * 3, [store()] * 3, [USAGE] * 3, sp=self.sp)
+        self.assertIn("| **SoundcheckPlayer site (soundcheckplayer.app)** |", text)
+        self.assertEqual(text.count("| | Last 7 days"), 1)  # one table, so the email's HTML table has it all
+
 class AppStoreClickTests(unittest.TestCase):
     def test_counts_the_mixer_page_button_as_the_site_sends_it(self):
         # mixer_page_cta_clicked carries destination 'app_store', not a URL (38 people missed, 2026-11-11)
