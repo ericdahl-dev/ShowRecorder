@@ -111,7 +111,7 @@ struct RecordScreen: View {
             #if os(macOS)
             .frame(minWidth: 440, minHeight: 360)
             #endif
-            .modifier(AppearanceRoot(mode: model.appearance))
+            .showRecorderAppearance(model.appearance)
         }
         // Record to (#805): an alert can't show over a sheet, so it waits for sheets to close; Settings asks itself.
         .modifier(MoveOfferAlert(recorder: model.recorder, waits: anotherSheetOpen))
@@ -128,17 +128,17 @@ struct RecordScreen: View {
         // Each sheet applies the Appearance itself: iOS presents a sheet on its own, and one that only inherits the
         // window's look keeps the old one until it is shown again.
         #if DEBUG && os(iOS)
-        .sheet(isPresented: $showingMonitor) { MonitorExperimentSheet().modifier(AppearanceRoot(mode: model.appearance)) }
+        .sheet(isPresented: $showingMonitor) { MonitorExperimentSheet().showRecorderAppearance(model.appearance) }
         #endif
-        .sheet(isPresented: $showingNewShow) { NewShowSheet(model: model).modifier(AppearanceRoot(mode: model.appearance)) }
-        .sheet(isPresented: $model.showingSoundcheck) { SoundcheckView(model: model).modifier(AppearanceRoot(mode: model.appearance)) }
-        .sheet(isPresented: $model.showingMoves) { MoveReportSheet(recorder: model.recorder).modifier(AppearanceRoot(mode: model.appearance)) }
-        .sheet(isPresented: $showingShowList) { ShowListView(model: model).modifier(AppearanceRoot(mode: model.appearance)) }
-        .sheet(isPresented: $showingChannelNames) { ChannelNamesView(model: model).modifier(AppearanceRoot(mode: model.appearance)) }
-        .sheet(isPresented: $showingAutoGain) { AutoGainSheet(model: model).modifier(AppearanceRoot(mode: model.appearance)) }
-        .sheet(isPresented: $showingTrialOffer) { TrialSheet(store: model.pro).modifier(AppearanceRoot(mode: model.appearance)) }
-        .sheet(isPresented: $showingTrialStatus) { TrialStatusSheet(store: model.pro).modifier(AppearanceRoot(mode: model.appearance)) }
-        .sheet(item: $shownPaywall) { request in PaywallSheet(store: model.pro, moment: request.moment, mixerModel: model.mixer.identity?.model).modifier(AppearanceRoot(mode: model.appearance)) }
+        .sheet(isPresented: $showingNewShow) { NewShowSheet(model: model).showRecorderAppearance(model.appearance) }
+        .sheet(isPresented: $model.showingSoundcheck) { SoundcheckView(model: model).showRecorderAppearance(model.appearance) }
+        .sheet(isPresented: $model.showingMoves) { MoveReportSheet(recorder: model.recorder).showRecorderAppearance(model.appearance) }
+        .sheet(isPresented: $showingShowList) { ShowListView(model: model).showRecorderAppearance(model.appearance) }
+        .sheet(isPresented: $showingChannelNames) { ChannelNamesView(model: model).showRecorderAppearance(model.appearance) }
+        .sheet(isPresented: $showingAutoGain) { AutoGainSheet(model: model).showRecorderAppearance(model.appearance) }
+        .sheet(isPresented: $showingTrialOffer) { TrialSheet(store: model.pro).showRecorderAppearance(model.appearance) }
+        .sheet(isPresented: $showingTrialStatus) { TrialStatusSheet(store: model.pro).showRecorderAppearance(model.appearance) }
+        .sheet(item: $shownPaywall) { request in PaywallSheet(store: model.pro, moment: request.moment, mixerModel: model.mixer.identity?.model).showRecorderAppearance(model.appearance) }
         // The first-launch Trial offer: once, when the Pro price has loaded, never during a Take and never over another
         // sheet. A paywall that came due waits for other sheets too: presenting over Settings closed both (#357).
         .onChange(of: model.pro.proProduct?.displayPrice, initial: true) { _, _ in presentWaitingSheet() }
@@ -195,7 +195,7 @@ struct RecordScreen: View {
                     }
             }
             .presentationDetents([.large])
-            .modifier(AppearanceRoot(mode: model.appearance))
+            .showRecorderAppearance(model.appearance)
         }
         #endif
         .confirmationDialog("Stop \(model.takeTitle)?", isPresented: $model.confirmingStop, titleVisibility: .visible) {
