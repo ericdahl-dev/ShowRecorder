@@ -41,7 +41,7 @@ public enum Soundcheck {
         case .connecting(let host):
             return Step(kind: .mixer, passed: false, message: "Still connecting to \(host). Check the address and the network.")
         case .down(let problem):
-            return Step(kind: .mixer, passed: false, message: problem.message)
+            return Step(kind: .mixer, passed: false, message: MixerLinkWording.text(for: problem))
         case .linked(let identity, _):
             let which = identity.nameAndModel
             let named = sources.filter(\.hasMixerName).count

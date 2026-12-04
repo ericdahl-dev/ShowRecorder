@@ -272,7 +272,7 @@ struct SettingsView: View {
 
     @ViewBuilder private var mixerStatus: some View {
         let status = model.mixer.status ?? .idle
-        let text = status.settingsText()
+        let text = status.settingsText(describing: MixerLinkWording.text(for:))
         switch status {
         case .idle:
             Label(text, systemImage: "link")
