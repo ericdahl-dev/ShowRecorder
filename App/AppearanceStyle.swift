@@ -1,46 +1,13 @@
-// Color(RGB), the appearanceMode environment value and secondaryText() are in ShowKit's Appearance module.
+// Color(RGB), the appearanceMode environment value, secondaryText(), AppearanceRoot and each mode's title, footnote and
+// color scheme are in ShowKit's Appearance module (ShowKit#34).
 import Recording
 import SwiftUI
 
-extension AppearanceMode {
-    var title: String {
-        switch self {
-        case .system: "System"
-        case .dark: "Dark"
-        case .sunlight: "Sunlight"
-        }
-    }
-
-    /// Dark forces the dark scheme and Sunlight the light one; System follows the device.
-    var colorScheme: ColorScheme? {
-        switch self {
-        case .system: nil
-        case .dark: .dark
-        case .sunlight: .light
-        }
-    }
-
-    var footnote: String {
-        switch self {
-        case .system: "Follows the device's light or dark setting."
-        case .dark: "A dark screen for a dark room."
-        case .sunlight: "White background, black text and strong colors, for a bright stage or outdoors."
-        }
-    }
-}
-
-/// Applies the chosen appearance to a whole window: the color scheme, the background and the environment value.
-struct AppearanceRoot: ViewModifier {
-    let mode: AppearanceMode
-
-    func body(content: Content) -> some View {
-        content
-            .environment(\.appearanceMode, mode)
-            // `-lightScheme` (Debug only): the light screenshots on a Mac set to Dark, without changing the Mac.
-            .preferredColorScheme(mode == .system && launchFlag("-lightScheme") ? .light : mode.colorScheme)
-            .background {
-                if mode != .system { Color(Palette.background(mode)).ignoresSafeArea() }
-            }
+extension View {
+    /// ShowKit's `AppearanceRoot` for a window, screen or sheet. `-lightScheme` (Debug only) makes System light: the
+    /// light screenshots on a Mac set to Dark, without changing the Mac.
+    func showRecorderAppearance(_ mode: AppearanceMode) -> some View {
+        modifier(AppearanceRoot(mode: mode, systemScheme: launchFlag("-lightScheme") ? .light : nil))
     }
 }
 

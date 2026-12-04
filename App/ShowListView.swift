@@ -94,7 +94,7 @@ struct ShowListView: View {
         }
         .sheet(item: $deleting) { show in
             DeleteShowSheet(model: model, show: show) { Task { await reload() } }
-                .modifier(AppearanceRoot(mode: model.appearance))
+                .showRecorderAppearance(model.appearance)
         }
         #if os(macOS)
         .frame(minWidth: 460, minHeight: 360)

@@ -41,7 +41,7 @@ struct ShowRecorderApp: App {
         Settings {
             SettingsView(model: model)
                 .frame(width: 520, height: 520)
-                .modifier(AppearanceRoot(mode: model.appearance))
+                .showRecorderAppearance(model.appearance)
         }
         #endif
     }
@@ -71,7 +71,7 @@ struct ShowRecorderApp: App {
         // New Window is removed (see `takeCommands`).
         WindowGroup {
             RecordScreen(model: model)
-                .modifier(AppearanceRoot(mode: model.appearance))
+                .showRecorderAppearance(model.appearance)
                 // Crash reports and usage (ADR 0007): once per run.
                 .task { await AppTelemetry.launch() }
                 .onAppear {
@@ -94,7 +94,7 @@ struct ShowRecorderApp: App {
         #else
         WindowGroup {
             RecordScreen(model: model)
-                .modifier(AppearanceRoot(mode: model.appearance))
+                .showRecorderAppearance(model.appearance)
                 // Crash reports and usage (ADR 0007): once per run.
                 .task { await AppTelemetry.launch() }
         }
