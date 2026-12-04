@@ -39,6 +39,10 @@ export const APP_STORE_PROVIDER_TOKEN = "117729664" as string | null;
 // The campaign (ct) for each place the site links to the App Store, 40 characters or fewer. App Analytics shows
 // downloads by these names. docs/app-store/app-store-connect-steps.md ("Tagged links") lists them.
 export const APP_STORE_CAMPAIGNS = [
+  // The header's Get the app button on every page, and the close on the pages that have no campaign of their own
+  // (features, support, privacy, the 404).
+  "site-nav",
+  "site-footer",
   "site-home",
   "site-home-email",
   "site-home-footer",
@@ -138,16 +142,16 @@ export const ROUTES: readonly string[] = [
   "/privacy",
 ];
 
-// Header navigation. `href` is a real page, so every page links to Setup, Pricing and FAQ content of its own; `home` is
-// the home page's section for the same thing, which the inline script in lib/theme.ts swaps in on the home page.
-export const NAV: readonly { label: string; href: string; home?: string; wide?: boolean }[] = [
-  { label: "Features", href: "/features" },
-  { label: "Setup", href: "/docs/getting-started", home: "/#need" },
+// Header navigation: six words, two of which open a panel (components/Header.tsx). `href` is a real page, so every page
+// links to the same content; `home` is the home page's section for the same thing, which the inline script in
+// lib/theme.ts swaps in on the home page.
+export const NAV: readonly { label: string; href: string; home?: string; menu?: "features" | "mixers" }[] = [
+  { label: "Features", href: "/features", menu: "features" },
+  { label: "Guides", href: "/guides/record", menu: "mixers" },
   { label: "Pricing", href: "/docs/pricing", home: "/#pricing" },
   { label: "Docs", href: "/docs" },
-  { label: "FAQ", href: "/support", home: "/#faq" },
-  { label: "Compare", href: "/compare", wide: true },
-  { label: "Support", href: "/support", wide: true },
+  { label: "Compare", href: "/compare" },
+  { label: "Support", href: "/support" },
 ];
 
 export const TRADEMARK_LINE =

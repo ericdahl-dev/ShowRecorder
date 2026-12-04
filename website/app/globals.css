@@ -1,44 +1,13 @@
-/* Hallmark · checked: 2026-10-27 · genre: atmospheric (inferred) · job: try · surface: absolute
- * floor: 0 FAIL · fixed: 34, 48, 49a, 54, 3, 26b, 24b, F2, F24, F25 · finish: 3 fixed (card gap, compare columns, docs current item) · structural: printed (58, 59, 77, 78, 79, 85)
- * built: the project · redesign: polish · v2.0.0 */
-/* Hallmark · waive 7b · surface: absolute · Sunlight mirrors the app: a white screen with black text for a bright stage or outdoors */
-/* Hallmark · waive 49b · inline links inside a sentence · the FAQ link to leave your email and the X32 and M32 mixer link wrap inside their sentence on a phone */
-/* Hallmark · waive 71 · accordion rows · the project centers each mixer question in its row between hairlines, and its answer opens below it */
-/* Hallmark · reworded "Questions" to "Frequently asked questions" · 54 names it as an eyebrow */
-/* Hallmark · answered F25 · on the home page, phones show the first four feature cards; the rest are on the Features page (#719) */
-
-@import "tailwindcss";
-
-/* ShowRecorder site design tokens (brand brief, #350).
-   Dark is the default appearance. html[data-theme="light"] switches to the light (Sunlight)
-   tokens; the header toggle sets it and lib/theme.ts applies a saved choice before paint.
-   The theme never follows prefers-color-scheme. */
+/* showrecorder.app page CSS, on the taste kit (public/assets: system.css, ui/cards.css, motion, layout, icons,
+   moments). The kit sets the grid, type, buttons, nav, sections and footer; this file holds only what the kit leaves
+   to the page: the app's screenshots in their device frames, the text pages, the tables, the sign-up form, the chat
+   bubble, and the Sunlight (light) theme's picture switch. Colors come from the palette in app/layout.tsx (--p-*),
+   through the kit's ground variables (--bg, --surface, --ink, --muted, --action, --line). */
 
 :root {
-  color-scheme: dark;
-
-  /* Dark (default): the icon's charcoal */
-  --bg: #111318;
-  /* A deep red glow from the top right, faded into --bg (#1305; the shape matches soundcheckplayer.app) */
-  --bg-hero: radial-gradient(120% 80% at 80% 0%, #3a1a1a 0%, #111318 55%);
-  --bg-raised: #1b1e25;
-  --bg-band: #1b1e25;
-  --ink: #f7f7fa;
-  --muted: #bdbfc7;
-  --hairline: #33373f;
-  --edge: #6b707b; /* UI boundaries that must reach 3:1 (badge outline, Pro card) */
-  --accent: #ff453a;
-  --accent-glow: #ff3b30;
-  --accent-text: #ff736b;
-  --button-bg: #ff453a;
-  --button-ink: #111318;
-  --link: #409cff;
-  --focus: #64d2ff;
-  --meter-green: #33d966;
-  --meter-yellow: #ffd933;
-  --meter-red: #ff4d47;
-  --meter-blue: #7394b8;
-  --meter-outline: transparent;
+  --header-h: var(--nav);
+  --focus: var(--p-action);
+  /* the 7-bar mark's colors, the app icon's, in its order */
   --mark-1: #ff453a;
   --mark-2: #ffd60a;
   --mark-3: #30d158;
@@ -46,441 +15,105 @@
   --mark-5: #64d2ff;
   --mark-6: #bf5af2;
   --mark-last: #f2f2f7;
-  --bezel: #1b1e25;
-  --device-edge: #3a3e47;
-  --shadow: 0 8px 24px rgb(0 0 0 / 0.45);
-
-  --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", system-ui, "Segoe UI",
-    Roboto, "Helvetica Neue", Arial, sans-serif;
-  --font-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
-
-  --gutter: 16px;
-  --header-h: 0px; /* the header scrolls away on phones */
+  --bezel: #08090b;
+  --device-edge: color-mix(in oklab, var(--p-ink) 16%, transparent);
 }
-
 :root[data-theme="light"] {
-  color-scheme: light;
-
-  /* Sunlight (light): the app's Palette */
-  --bg: #ffffff;
-  /* A pale blush glow; #fdeded (a touch lighter than #fdeaea) keeps --edge at 3:1 where the glow is strongest */
-  --bg-hero: radial-gradient(120% 80% at 80% 0%, #fdeded 0%, #ffffff 55%);
-  --bg-raised: #f5f5f7;
-  --bg-band: #f5f5f7;
-  --ink: #000000;
-  --muted: #3d3d42;
-  --hairline: #d9d9de;
-  --edge: #8a8a92;
-  --accent: #ff453a;
-  --accent-glow: transparent;
-  --accent-text: #b30000;
-  --button-bg: #b30000;
-  --button-ink: #ffffff;
-  --link: #0058b0;
-  --focus: #0058b0;
-  --meter-green: #00ad3d;
-  --meter-yellow: #ffd900;
-  --meter-red: #ba0000;
-  --meter-blue: #33599a;
-  --meter-outline: #000000;
   --mark-last: #3d3d42;
-  --bezel: #f5f5f7;
-  --device-edge: #d9d9de;
-  --shadow: 0 8px 24px rgb(0 0 0 / 0.12);
+  --bezel: #1b1c1f;
+  --device-edge: color-mix(in oklab, var(--p-ink) 22%, transparent);
 }
 
-@media (min-width: 768px) {
-  :root {
-    --gutter: 24px;
-    --header-h: 64px;
-  }
-}
-
-@media (min-width: 1024px) {
-  :root {
-    --gutter: 32px;
-  }
-}
-
-/* ---------- Base ---------- */
-
+/* An anchor lands under the fixed nav. */
 html {
-  overflow-x: clip;
-  -webkit-text-size-adjust: 100%;
-  text-size-adjust: 100%;
-  /* A focused link scrolled into view stays clear of the sticky header (0 on phones, where it scrolls away). */
   scroll-padding-top: calc(var(--header-h) + 16px);
 }
 
-@media (prefers-reduced-motion: no-preference) {
-  html {
-    scroll-behavior: smooth;
-  }
-}
-
-body {
-  overflow-x: clip;
-  background: var(--bg);
-  color: var(--ink);
-  font-family: var(--font);
-  font-size: 17px;
-  line-height: 1.5;
-  overflow-wrap: break-word;
-}
-
-@media (min-width: 1024px) {
-  body {
-    font-size: 18px;
-  }
-}
-
-h1,
-h2,
-h3 {
-  color: var(--ink);
-  text-wrap: balance;
-}
-
-h1 {
-  font-size: clamp(34px, 3.2vw + 22px, 56px);
-  font-weight: 700;
-  line-height: 1.1;
-  letter-spacing: -0.02em;
-}
-
-h2 {
-  font-size: clamp(26px, 1.6vw + 20px, 36px);
-  font-weight: 600;
-  line-height: 1.2;
-  letter-spacing: -0.01em;
-}
-
-h3 {
-  font-size: clamp(19px, 0.3vw + 18px, 21px);
-  font-weight: 600;
-  line-height: 1.3;
-}
-
-p {
-  text-wrap: pretty;
-}
-
-a {
-  color: var(--link);
-  text-decoration: underline;
-  text-underline-offset: 0.18em;
-  text-decoration-thickness: 1px;
-}
-
-a:hover {
-  text-decoration-thickness: 2px;
-}
-
-button:active,
-summary:active,
-.store-slot.is-live:active {
-  opacity: 0.8;
-}
-
-button:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-
-:focus-visible {
-  outline: 3px solid var(--focus);
-  outline-offset: 2px;
-  border-radius: 4px;
-}
-
-code,
-.file {
-  font-family: var(--font-mono);
-  font-size: 0.9em;
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
   white-space: nowrap;
 }
 
-.tabular {
-  font-variant-numeric: tabular-nums;
+/* ---------- Sunlight: the theme-matched screenshots ----------
+   Both are in the HTML; CSS shows the one for the current theme. Below the fold the light one is loading="lazy",
+   so on the Dark site its hidden copy is never downloaded. */
+.only-light {
+  display: none;
 }
-
-[id] {
-  scroll-margin-top: calc(var(--header-h) + 16px);
+[data-theme="light"] .only-light {
+  display: block;
 }
-
-main:focus {
-  outline: none;
-}
-
-.wrap {
-  width: 100%;
-  max-width: calc(1120px + 2 * var(--gutter));
-  margin-inline: auto;
-  padding-inline: var(--gutter);
-}
-
-.muted {
-  color: var(--muted);
-}
-
-/* ---------- Skip link ---------- */
-
-.skip-link {
-  position: absolute;
-  left: 8px;
-  top: 8px;
-  z-index: 100;
-  padding: 8px 16px;
-  min-height: 44px;
-  display: inline-flex;
-  align-items: center;
-  background: var(--bg);
-  color: var(--ink);
-  border: 2px solid var(--focus);
-  border-radius: 8px;
-  font-weight: 600;
-  transform: translateY(-200%);
-}
-
-.skip-link:focus,
-.skip-link:focus-visible {
-  transform: none;
-}
-
-/* ---------- Header ---------- */
-
-.site-header {
-  background: var(--bg);
-  border-bottom: 1px solid var(--hairline);
-}
-
-@media (min-width: 768px) {
-  .site-header {
-    position: sticky;
-    top: 0;
-    z-index: 50;
-  }
-}
-
-.header-inner {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  grid-template-areas:
-    "brand toggle"
-    "nav nav";
-  align-items: center;
-  column-gap: 12px;
-  padding-top: 8px;
-}
-
-@media (min-width: 768px) {
-  .header-inner {
-    grid-template-columns: auto 1fr auto;
-    grid-template-areas: "brand nav toggle";
-    min-height: var(--header-h);
-    padding-top: 0;
-  }
-}
-
-.brand {
-  grid-area: brand;
-  justify-self: start;
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 44px;
-  color: var(--ink);
-  font-weight: 600;
-  font-size: 19px;
-  letter-spacing: -0.01em;
-  text-decoration: none;
-}
-
-.brand:hover {
-  text-decoration: none;
-}
-
-.app-icon {
-  border-radius: 22.37%;
-  box-shadow: 0 0 0 1px var(--hairline);
-  flex: none;
-}
-
-.site-nav {
-  grid-area: nav;
-  min-width: 0;
-}
-
-.site-nav ul {
-  display: flex;
-  justify-content: space-between;
-  gap: 4px;
-  margin-inline: -8px;
-}
-
-@media (min-width: 768px) {
-  .site-nav ul {
-    justify-content: flex-end;
-    gap: 8px;
-    margin-inline: 0;
-  }
-}
-
-/* Compare and Support: only where the row has room (1024px and up); phones keep the five anchors and find them in the footer. */
-.site-nav .nav-wide {
+[data-theme="light"] .only-dark {
   display: none;
 }
 
-@media (min-width: 1024px) {
-  .site-nav .nav-wide {
-    display: list-item;
-  }
+/* ---------- The nav: the app icon, the menu chevron, the Sunlight toggle ---------- */
+.nav__logo {
+  gap: 10px;
 }
-
-.site-nav a {
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-  padding-inline: 8px;
-  color: var(--ink);
-  font-size: 16px;
-  font-weight: 500;
-  text-decoration: none;
-  border-radius: 8px;
+.nav__icon {
+  display: block;
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+  flex: none;
 }
-
-.site-nav a:hover {
-  text-decoration: underline;
-  text-decoration-thickness: 2px;
+.nav__link .chev {
+  width: 12px;
+  height: 12px;
+  margin-left: 4px;
+  vertical-align: -1px;
 }
-
-/* Below 360 px the five links at 8 px padding and 4 px gaps are wider than the row (333 px at
-   320). Tighter padding, no gap: the row fits down to 320 px and keeps its 44 px tap height. */
-@media (max-width: 359.98px) {
-  .site-nav ul {
-    gap: 0;
-    margin-inline: -4px;
-  }
-
-  .site-nav a {
-    padding-inline: 4px;
-  }
+.menu-col a span {
+  display: block;
+  color: var(--muted);
+  font-size: var(--t-small);
 }
-
+.menu-card__shot {
+  object-position: top center;
+}
 .theme-toggle {
-  grid-area: toggle;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 44px;
-  height: 44px;
-  border-radius: 999px;
-  border: 1px solid var(--hairline);
+  display: inline-grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border: 0;
+  border-radius: 50%;
   background: transparent;
   color: var(--ink);
   cursor: pointer;
 }
-
 .theme-toggle:hover {
-  border-color: var(--edge);
+  background: color-mix(in oklab, var(--ink) 8%, transparent);
 }
-
 .theme-toggle[aria-pressed="true"] {
-  background: var(--bg-raised);
-  border-color: var(--edge);
+  color: var(--action);
 }
-
-/* Without scripts the toggle cannot work, so it is hidden and the site stays Dark. */
-html:not([data-js]) .theme-toggle {
-  display: none;
-}
-
-@media (min-width: 768px) {
-  .theme-toggle {
-    margin-left: 8px;
+@media (max-width: 639px) {
+  .nav__actions .m-arrow {
+    display: none;
   }
 }
-
-/* ---------- Footer ---------- */
-
-.site-footer {
-  border-top: 1px solid var(--hairline);
-  background: var(--bg);
-  font-size: 14px;
-  line-height: 1.45;
-  color: var(--muted);
-  /* The bottom leaves room for the chat bubble (84 px; 64 px on narrow screens), so the last lines are never under it. */
-  padding-block: 40px 112px;
-}
-
-@media (max-width: 480px) {
-  .site-footer {
-    padding-bottom: 88px;
+@media (max-width: 419px) {
+  .nav__actions .theme-toggle {
+    display: none;
   }
 }
-
-.footer-brand {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--ink);
-  font-weight: 600;
-  font-size: 17px;
-}
-
-/* Phones: two columns, so ten links are not one long column. The group label and the email span both. */
-.footer-links {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  column-gap: 16px;
-  margin-top: 12px;
-}
-
-.footer-wide {
-  grid-column: 1 / -1;
-}
-
-@media (min-width: 768px) {
-  .footer-links {
-    display: flex;
-    flex-direction: row;
-    flex-wrap: wrap;
-    column-gap: 24px;
+@media (max-width: 359px) {
+  .nav .nav__logo {
+    font-size: 14px;
   }
-}
-
-.footer-links a {
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-  color: var(--ink);
-  font-size: 15px;
-}
-
-.footer-group {
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-  color: var(--ink);
-  font-size: 15px;
-  font-weight: 600;
-}
-
-.footer-links a[aria-current="page"] {
-  font-weight: 600;
-}
-
-.site-footer .legal {
-  margin-top: 16px;
-  max-width: 66ch;
-}
-
-.site-footer .legal + .legal {
-  margin-top: 8px;
+  .nav__logo .nav__icon {
+    display: none;
+  }
 }
 
 /* ---------- 7-bar mark (decorative) ---------- */
-
 .mark {
   display: inline-flex;
   align-items: center;
@@ -488,12 +121,10 @@ html:not([data-js]) .theme-toggle {
   height: 18px;
   flex: none;
 }
-
 .mark span {
   width: 4px;
   border-radius: 2px;
 }
-
 .mark span:nth-child(1) { height: 42%; background: var(--mark-1); }
 .mark span:nth-child(2) { height: 68%; background: var(--mark-2); }
 .mark span:nth-child(3) { height: 88%; background: var(--mark-3); }
@@ -502,1171 +133,457 @@ html:not([data-js]) .theme-toggle {
 .mark span:nth-child(6) { height: 58%; background: var(--mark-6); }
 .mark span:nth-child(7) { height: 36%; background: var(--mark-last); }
 
-/* ---------- Buttons and the App Store slot ---------- */
-
-.store-slot {
-  display: inline-flex;
+.eyebrow {
+  display: flex;
   align-items: center;
-  gap: 8px;
-  min-height: 52px;
-  padding: 8px 20px 8px 16px;
-  border-radius: 12px;
-  font-size: 17px;
+  gap: var(--s-3);
+  margin: 0 0 var(--s-5);
+  color: var(--muted);
+  font-size: var(--t-small);
   font-weight: 500;
-  line-height: 1.2;
-  text-decoration: none;
-  max-width: 100%;
 }
 
-/* Placeholder: not a link, so it reads as a status, not a button that does nothing. */
-.store-slot.is-placeholder {
-  border: 1.5px solid var(--edge);
-  background: var(--bg-raised);
-  color: var(--ink);
-}
-
-.store-slot .rec-dot {
-  width: 12px;
-  height: 12px;
+/* The record button's dot. */
+.rec-dot {
+  display: inline-block;
+  width: 0.5em;
+  height: 0.5em;
   border-radius: 50%;
-  background: var(--accent);
+  background: var(--p-accent);
   flex: none;
 }
 
-/* The radius rounds the shared focus ring to the badge's corners. */
+/* ---------- The App Store badge and the beta link ---------- */
+/* Apple's badge, unmodified; the radius rounds the focus ring to its corners. */
 .store-badge {
   display: inline-block;
   border-radius: 8px;
 }
-
 .store-badge img {
   display: block;
 }
-
-.store-slot.is-live {
-  background: var(--button-bg);
-  color: var(--button-ink);
-}
-
-.store-slot.is-live:hover {
+.store-slot {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: var(--btn-h);
+  padding: 0 var(--s-5);
+  border-radius: var(--r-btn);
+  font-weight: 500;
   text-decoration: none;
-  filter: brightness(1.08);
+  max-width: 100%;
+}
+.store-slot.is-live {
+  background: var(--action);
+  color: var(--action-ink);
+}
+.store-slot.is-placeholder {
+  border: 1px solid var(--line-strong);
+  color: var(--ink);
+}
+.hero-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--s-3);
+  margin-top: var(--s-6);
+}
+.beta-link {
+  margin: 0;
+  font-size: var(--t-small);
+}
+.beta-link a {
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  text-decoration-color: color-mix(in oklab, var(--ink) 40%, transparent);
+}
+.beta-link a:hover {
+  text-decoration-color: currentColor;
+}
+.beta-link a:focus-visible {
+  outline: 2px solid var(--action);
+  outline-offset: 2px;
+}
+.price {
+  color: var(--muted);
+  font-size: var(--t-small);
 }
 
-/* The beta label stays on one line on a 320px phone. */
-@media (max-width: 359.98px) {
-  .store-slot {
-    padding-inline: 12px;
-  }
-}
-
-/* ---------- Device frames ---------- */
-
+/* ---------- The app's screenshots in their device frames ---------- */
 .device {
   background: var(--bezel);
   border: 1px solid var(--device-edge);
 }
-
 .device img {
   display: block;
   width: 100%;
   height: auto;
 }
-
 .device--phone {
   padding: 3.5%;
   border-radius: 14% / 6.5%;
 }
-
 .device--phone img {
   border-radius: 11% / 5.1%;
 }
-
 .device--ipad {
   padding: 2.4%;
   border-radius: 5% / 3.75%;
 }
-
 .device--ipad img {
   border-radius: 3% / 2.25%;
 }
-
-/* Theme-matched screenshots: both are in the HTML; CSS shows the one for the current theme.
-   Below the fold the light one is loading="lazy", so on the Dark site its display:none copy is
-   never downloaded. The hero's light pair loads eagerly too, so the light hero never pops in late. */
-.only-light {
-  display: none;
-}
-
-[data-theme="light"] .only-light {
-  display: block;
-}
-
-[data-theme="light"] .only-dark {
-  display: none;
-}
-
-/* ---------- Home: sections ---------- */
-
-.section {
-  padding-block: 64px;
-  border-top: 1px solid var(--hairline);
-}
-
-@media (min-width: 1024px) {
-  .section {
-    padding-block: 96px;
-  }
-}
-
-.section-head {
-  max-width: 44rem;
-}
-
-.section-head p {
-  margin-top: 12px;
-  color: var(--muted);
-  font-size: 1.06em;
-}
-
-.eyebrow {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--muted);
-  font-size: 15px;
-  font-weight: 600;
-  letter-spacing: 0.02em;
-}
-
-/* Hero */
-
-.hero {
-  background: var(--bg-hero);
-  padding-block: 40px 64px;
+.device--mac {
+  padding: 0;
+  border-radius: 12px;
   overflow: hidden;
 }
 
-@media (min-width: 1024px) {
-  .hero {
-    padding-block: 72px 96px;
-  }
-}
-
-.hero-grid {
-  display: grid;
-  gap: 48px;
-  align-items: center;
-}
-
-@media (min-width: 1024px) {
-  .hero-grid {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    gap: 56px;
-  }
-}
-
-.hero h1 {
-  margin-top: 16px;
-}
-
-.hero h1:first-child {
-  margin-top: 0;
-}
-
-.hero .lede {
-  margin-top: 20px;
-  max-width: 34em;
-  font-size: 1.1em;
-  color: var(--muted);
-}
-
-.hero-actions {
-  margin-top: 32px;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 12px;
-}
-
-/* A mixer page's hero (#482): the home hero without the screenshots, lined up with the page body (.doc). */
-.mixer-hero .inner {
-  max-width: 680px;
-  margin-inline: auto;
-}
-
-.mixer-hero {
-  padding-block: 32px 40px;
-  border-bottom: 1px solid var(--hairline);
-}
-
-.mixer-hero h1 {
-  font-size: clamp(34px, 2vw + 26px, 48px);
-}
-
-/* The body right under the hero: the hairline marks the break, so less space above it. */
-.mixer-hero + .wrap > .doc {
-  padding-top: 40px;
-}
-
-@media (min-width: 1024px) {
-  .mixer-hero {
-    padding-block: 56px 48px;
-  }
-
-  .mixer-hero + .wrap > .doc {
-    padding-top: 56px;
-  }
-}
-
-/* The public-beta link under the App Store badge (components/BetaLink.tsx): small and secondary, so the badge stays
-   the main button, with the site's focus ring and a 44 px tap height. */
-.beta-link {
-  margin: 0;
-  font-size: 14px;
-}
-
-.beta-link a {
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-  color: var(--muted);
-}
-
-.beta-link a:hover {
-  color: var(--ink);
-}
-
-.beta-link a:focus-visible {
-  outline: 3px solid var(--focus);
-  outline-offset: 2px;
-  border-radius: 4px;
-}
-
-.hero-actions .price {
-  color: var(--ink);
-}
-
-.hero-actions .see-need {
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-  font-weight: 500;
-}
-
-/* Two devices: the iPhone in front, the iPad behind and offset up and to the right. */
-.devices {
-  display: grid;
-  grid-template-columns: repeat(20, minmax(0, 1fr));
-  width: 100%;
-  max-width: 540px;
-  margin-inline: auto;
-}
-
-.devices .device--ipad {
-  grid-column: 7 / 21;
-  grid-row: 1;
-  align-self: start;
-}
-
-.devices .device--phone {
-  grid-column: 1 / 10;
-  grid-row: 1;
-  align-self: end;
-  margin-top: 22%;
-  z-index: 1;
-}
-
-/* Figures (feature screenshots) */
-
-.figures {
-  margin-top: 56px;
-  display: grid;
-  gap: 40px;
-  justify-items: center;
-}
-
-@media (min-width: 768px) {
-  .figures {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 32px;
-    align-items: start;
-  }
-}
-
-/* Two screenshots in a page's text column (the XR18 page): centered, phone width. */
-.figures.pair {
-  margin-top: 32px;
-  margin-bottom: 32px;
-}
-
-@media (min-width: 768px) {
-  .figures.pair {
-    grid-template-columns: repeat(2, minmax(0, 240px));
-    justify-content: center;
-  }
-}
-
-/* One screenshot in a page's text column (the X32 page): centered, phone width. */
-.figures.single {
-  margin-top: 32px;
-  margin-bottom: 32px;
-}
-
-@media (min-width: 768px) {
-  .figures.single {
-    grid-template-columns: minmax(0, 240px);
-    justify-content: center;
-  }
-}
-
-.shot {
-  width: 100%;
-  margin-inline: auto;
-}
-
-.shot .device--phone {
-  max-width: 240px;
-  margin-inline: auto;
-}
-
-.shot .device--ipad {
-  max-width: 360px;
-  margin-inline: auto;
-}
-
-.shot figcaption {
-  margin-top: 16px;
-  text-align: center;
-  font-size: 15px;
-  color: var(--muted);
-  max-width: 30ch;
-  margin-inline: auto;
-}
-
-/* Feature cards */
-
-.cards {
-  margin-top: 40px;
-  display: grid;
-  gap: 16px;
-}
-
-@media (min-width: 768px) {
-  .cards {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-@media (min-width: 1024px) {
-  .cards--4 {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-  }
-}
-
-/* Each card spans a title row and a body row of the grid, so a one-line title and a two-line title leave the bodies
-   starting at the same height. */
-@media (min-width: 1024px) {
-  .cards--4 .card {
-    display: grid;
-    grid-template-rows: subgrid;
-    grid-row: span 2;
-    row-gap: 8px;
-  }
-
-  /* The card's 8px row gap separates the title row from the body row, as the margin does below 1024px. */
-  .cards--4 .card p {
-    margin-top: 0;
-  }
-}
-
-.card {
-  background: var(--bg-raised);
-  border: 1px solid var(--hairline);
-  border-radius: 16px;
-  padding: 24px;
-}
-
-.card p {
-  margin-top: 8px;
-  color: var(--muted);
-  font-size: 16px;
-}
-
-@media (min-width: 1024px) {
-  .cards--3 {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-}
-
-.more-link {
-  margin-top: 32px;
-}
-
-.more-link a {
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-  font-weight: 500;
-}
-
-/* What you need */
-
-.need-grid {
-  display: grid;
-  gap: 48px;
-  margin-top: 40px;
-  align-items: start;
-}
-
-@media (min-width: 1024px) {
-  .need-grid {
-    grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
-  }
-}
-
-.need-list {
-  display: grid;
-  gap: 28px 32px;
-}
-
-@media (min-width: 768px) {
-  .need-list {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-.need-list li {
-  border-top: 2px solid var(--ink);
-  padding-top: 16px;
-}
-
-.need-list p {
-  margin-top: 8px;
-  color: var(--muted);
-}
-
-/* How a show goes */
-
-.steps {
-  counter-reset: step;
-  margin-top: 40px;
-  display: grid;
-  gap: 32px;
-}
-
-@media (min-width: 768px) {
-  .steps {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-@media (min-width: 1024px) {
-  .steps {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-  }
-}
-
-.steps li {
-  counter-increment: step;
-  display: grid;
-  grid-template-columns: 56px minmax(0, 1fr);
-  column-gap: 16px;
-  align-content: start;
-}
-
-@media (min-width: 1024px) {
-  .steps li {
-    grid-template-columns: 1fr;
-    row-gap: 16px;
-    /* The four items stretch to the tallest one. Without this the spare height of a shorter item
-       was shared out among its rows, pushing its title down (14 px at 1280). */
-    align-content: start;
-  }
-
-  .steps li::before {
-    grid-row: auto;
-  }
-}
-
-.steps li::before {
-  content: counter(step);
-  grid-row: span 2;
+/* The hero's picture: the app on an iPad, with the kit's one floating card over its lower left. */
+/* The kit's split-hero frame (layout.css .hero__media: the surface, rounded, 628 x 740 at 1440) holds the device,
+   centered, with the one floating card over its lower left. */
+.hero-shot {
   display: grid;
   place-items: center;
-  width: 56px;
-  height: 56px;
-  border-radius: 50%;
-  border: 2px solid var(--edge);
-  font-size: 24px;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-  color: var(--ink);
 }
-
-.steps li:nth-child(3)::before {
-  /* "Press record": the one step drawn as the record button */
-  border-color: var(--accent);
+.hero-shot .device--ipad {
+  width: 76%;
 }
-
-.steps p {
-  margin-top: 8px;
-  color: var(--muted);
+.hero-shot--phone .device--phone {
+  width: min(300px, 62%);
 }
-
-/* Promise band */
-
-.promise {
-  background: var(--bg-band);
-  border-block: 1px solid var(--hairline);
-  padding-block: 48px;
-  text-align: center;
-}
-
-@media (min-width: 1024px) {
-  .promise {
-    padding-block: 80px;
-  }
-}
-
-.promise .inner {
-  max-width: 40rem;
-  margin-inline: auto;
-}
-
-.promise .rec-dot {
-  display: block;
-  width: 16px;
-  height: 16px;
-  margin: 0 auto 20px;
-  border-radius: 50%;
-  background: var(--accent);
-  box-shadow: 0 0 16px var(--accent-glow, transparent);
-}
-
-.promise .vow {
-  margin-top: 20px;
-  font-size: clamp(20px, 1vw + 16px, 26px);
-  line-height: 1.4;
-  font-weight: 500;
-  color: var(--ink);
-}
-
-.promise .after {
-  margin-top: 16px;
-  color: var(--muted);
-}
-
-.promise + .section {
-  border-top: 0;
-}
-
-/* Pricing */
-
-.pricing-grid {
-  display: grid;
-  gap: 48px;
-  margin-top: 40px;
-  align-items: start;
-}
-
-.plans {
-  display: grid;
-  gap: 16px;
-}
-
-@media (min-width: 768px) {
-  .plans {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .plans > li:nth-child(3) {
-    grid-column: 1 / -1;
-  }
-}
-
-@media (min-width: 1280px) {
-  .plans {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-
-  .plans > li:nth-child(3) {
-    grid-column: auto;
-  }
-}
-
-.plan {
-  background: var(--bg-raised);
-  border: 1px solid var(--hairline);
-  border-radius: 16px;
-  padding: 24px;
-  height: 100%;
-}
-
-.plan--pro {
-  border: 2px solid var(--ink);
-}
-
-.plan .price {
-  margin-top: 8px;
-  font-size: 28px;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-  line-height: 1.2;
-}
-
-.plan ul {
-  margin-top: 16px;
-  display: grid;
-  gap: 8px;
-  color: var(--muted);
-  font-size: 16px;
-}
-
-.plan ul li {
-  position: relative;
-  padding-left: 20px;
-}
-
-.plan ul li::before {
-  content: "";
+/* the card starts on the device's own left edge (12% in, 76% wide), so it never runs off the picture */
+.hero-shot .ly-float {
   position: absolute;
-  left: 2px;
-  top: 0.6em;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--meter-green);
-  box-shadow: 0 0 0 1px var(--meter-outline);
+  left: calc(12% + var(--s-4));
+  bottom: 16%;
+  max-width: min(280px, 60%);
+}
+.hero .compat {
+  margin-top: var(--s-5);
+  max-width: 46ch;
+  color: var(--muted);
+  font-size: var(--t-small);
+}
+.hero .compat a,
+.doc a,
+.feature-group a:not(.btn, .link, .card),
+.home-text a {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  text-decoration-color: color-mix(in oklab, currentColor 45%, transparent);
+}
+.hero .compat a:hover,
+.doc a:hover,
+.feature-group a:not(.btn, .link, .card):hover,
+.home-text a:hover {
+  text-decoration-color: currentColor;
+}
+@media (max-width: 1023px) {
+  .hero-shot {
+    align-items: start;
+    padding-top: var(--s-5);
+  }
+  .hero-shot .device--ipad {
+    width: min(76%, 420px);
+  }
+}
+@media (max-width: 639px) {
+  .hero-shot .ly-float {
+    display: none;
+  }
+  /* a phone's first screen: the words, the button and the picture; the line on mixers and devices is in What you need */
+  .hero .compat {
+    display: none;
+  }
 }
 
-.once {
-  margin-top: 24px;
-  font-weight: 600;
-}
-
-.buy {
-  margin-top: 8px;
-  max-width: 62ch;
-}
-
-/* FAQ */
-
-.faq {
-  margin-top: 40px;
-  max-width: 720px;
-  border-top: 1px solid var(--hairline);
-}
-
-.faq details {
-  border-bottom: 1px solid var(--hairline);
-}
-
-.faq summary {
-  list-style: none;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  min-height: 56px;
-  padding-block: 12px;
-  cursor: pointer;
-}
-
-.faq summary::-webkit-details-marker {
-  display: none;
-}
-
-.faq summary h3 {
-  margin-top: 0;
-  font-size: 18px;
-}
-
-.faq .sign {
+/* A card's panel holding one app screen, risen from the panel's bottom (cut by it). */
+.panel.panel--shot {
+  --p-h: 380px;
   position: relative;
-  width: 16px;
-  height: 16px;
-  flex: none;
+  overflow: hidden;
+  background: color-mix(in oklab, var(--ink) 6%, var(--bg));
+  background-image: none;
 }
-
-.faq .sign::before,
-.faq .sign::after {
-  content: "";
+.panel.panel--shot > .device {
   position: absolute;
-  left: 0;
-  top: 7px;
-  width: 16px;
-  height: 2px;
-  background: var(--ink);
-  border-radius: 1px;
+  left: 50%;
+  top: var(--s-6);
+  width: min(58%, 220px);
+  transform: translateX(-50%);
 }
-
-.faq .sign::after {
-  transform: rotate(90deg);
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .faq .sign::after {
-    transition: transform 150ms ease;
+@media (max-width: 639px) {
+  .panel.panel--shot {
+    --p-h: 240px;
   }
 }
 
-.faq details[open] .sign::after {
-  transform: rotate(0deg);
+/* A split's frame holding a wide screen (the Mac, the iPad): the screen sits in the frame, cut by its edges. */
+.frame.frame--mac,
+.frame.frame--ipad {
+  --ratio: 82%;
+  position: relative;
+  overflow: hidden;
+  background: color-mix(in oklab, var(--ink) 5%, var(--bg));
+}
+.frame.frame--mac > .device,
+.frame.frame--ipad > .device {
+  position: absolute;
+  left: 8%;
+  top: 10%;
+  width: 104%;
+}
+.frame.frame--ipad > .device {
+  width: 92%;
 }
 
-.faq details p {
-  padding-bottom: 20px;
-  color: var(--muted);
-  max-width: 62ch;
-}
-
-/* Closing call */
-
-.closing {
-  text-align: center;
-}
-
-.closing .inner {
-  max-width: 36rem;
-  margin-inline: auto;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-}
-
-.closing h2 {
-  margin-top: 24px;
-}
-
-.closing p {
-  margin-top: 12px;
+/* ---------- Text blocks the home page and others share ---------- */
+.muted {
   color: var(--muted);
 }
-
-.closing .store-slot,
-.closing .store-badge {
-  margin-top: 28px;
+.file {
+  font-family: var(--font-mono);
+  font-size: 0.9em;
+  white-space: nowrap;
 }
-
-.closing .ask {
-  margin-top: 20px;
-  font-size: 15px;
-}
-
-/* ---------- Features page ---------- */
-
-.features-page {
-  padding-block: 48px 80px;
-}
-
-@media (min-width: 1024px) {
-  .features-page {
-    padding-block: 72px 112px;
-  }
-}
-
-.features-head {
-  max-width: 44rem;
-}
-
-.features-head .lede {
-  margin-top: 16px;
-  font-size: 1.1em;
-  color: var(--muted);
-}
-
-.tier-key {
-  margin-top: 24px;
-  display: grid;
-  gap: 8px;
-}
-
-.tier-key div {
-  display: flex;
-  align-items: baseline;
-  gap: 12px;
-}
-
-.tier-key dd {
-  color: var(--muted);
-}
-
-.features-links {
-  margin-top: 20px;
-}
-
-.tier {
-  display: inline-block;
-  flex: none;
-  min-width: 44px;
-  padding: 2px 12px;
-  border-radius: 999px;
-  font-size: 13px;
-  font-weight: 600;
-  line-height: 1.5;
-  text-align: center;
-  letter-spacing: 0.02em;
-  border: 1.5px solid var(--edge);
-  color: var(--ink);
-}
-
-.tier--pro {
-  background: var(--ink);
-  border-color: var(--ink);
-  color: var(--bg);
-}
-
-.tier--beta {
-  border-style: dashed;
-}
-
-.group-jump {
-  margin-top: 28px;
-}
-
-.group-jump ul {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.group-jump a {
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-  padding-inline: 16px;
-  border: 1px solid var(--hairline);
-  border-radius: 999px;
-  background: var(--bg-raised);
-  color: var(--ink);
-  font-size: 15px;
-  text-decoration: none;
-}
-
-.group-jump a:hover {
-  border-color: var(--edge);
-}
-
-.feature-group {
-  margin-top: 64px;
-  padding-top: 48px;
-  border-top: 1px solid var(--hairline);
-}
-
-.mixers-sub {
-  margin: 28px 0 12px;
-  font-size: 17px;
-  color: var(--muted);
-}
-
-.mixers-ask {
-  margin-top: 20px;
-  color: var(--muted);
-}
-
-.feature-group .mixers-sub + .cards {
-  margin-top: 0;
-}
-
-ol.cards {
+.facts {
   list-style: none;
-  padding-left: 0;
+  margin: 0;
+  padding: 0;
+  display: grid;
+}
+.facts li {
+  display: grid;
+  gap: var(--s-1);
+  padding-block: var(--s-3);
+  border-bottom: 1px solid var(--line);
+}
+.facts li:first-child {
+  padding-top: 0;
+}
+.facts h3 {
+  margin: 0;
+  font: 500 var(--t-body) / 1.4 var(--font-text);
+  letter-spacing: 0;
+}
+.facts p {
+  margin: 0;
+  color: var(--muted);
+}
+.facts--two {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: var(--gutter);
+}
+.facts--two li:nth-child(2) {
+  padding-top: 0;
+}
+@media (max-width: 639px) {
+  .facts--two {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .facts--two li:nth-child(2) {
+    padding-top: var(--s-3);
+  }
+  /* phones see the first rows; the rest are on the Features page (#719) */
+  .facts .card--more {
+    display: none;
+  }
 }
 
-.feature-group .cards {
-  margin-top: 28px;
+/* ---------- Text pages: docs, guides, privacy, support, the changelog, and the bodies of the mixer pages ----------
+   Their sections grow with their words (no one-screen box), and the first clears the fixed nav. */
+main.page-doc > section,
+main > section.doc-section,
+main > section.feature-group,
+main > section.doc-intro {
+  height: auto;
+  min-height: 0;
+  padding: var(--s-9) 0;
 }
-
-.feature-top {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
+main.page-doc > section:first-of-type,
+main > section.doc-intro:first-of-type {
+  padding-top: calc(var(--nav) + var(--s-9));
 }
-
-.feature-top .tier {
-  margin-top: 2px;
+main.page-doc > section > .wrap,
+main > section.doc-section > .wrap,
+main > section.feature-group > .wrap,
+main > section.doc-intro > .wrap {
+  height: auto;
 }
-
-/* ---------- Text pages (MDX: privacy, support, docs) ---------- */
+.doc-intro h1 {
+  margin: 0 0 var(--s-5);
+}
+.doc-intro .lede {
+  font-size: var(--t-lead);
+  color: var(--muted);
+  max-width: 56ch;
+}
+.doc-intro__shot .device--phone {
+  width: min(100%, 300px);
+  margin-left: auto;
+}
+@media (max-width: 1023px) {
+  .doc-intro__shot {
+    display: none;
+  }
+}
 
 .doc {
-  max-width: 680px;
+  max-width: 720px;
+}
+/* A text page's column sits in the middle of the page, as on soundcheckplayer.app's guide. */
+main > section.doc-section > .wrap > .doc {
   margin-inline: auto;
-  padding-block: 48px 80px;
 }
-
-@media (min-width: 1024px) {
-  .doc {
-    padding-block: 72px 112px;
-  }
-}
-
 .doc h1 {
-  margin-bottom: 8px;
+  margin: 0 0 var(--s-3);
 }
-
 .doc h2 {
-  margin-top: 48px;
-  font-size: clamp(22px, 1vw + 18px, 28px);
+  font: var(--display-weight) var(--t-h3) / 1.15 var(--font-display);
+  letter-spacing: var(--display-tracking);
+  margin: var(--s-8) 0 var(--s-4);
 }
-
 .doc h3 {
-  margin-top: 32px;
+  font: 500 var(--t-card) / 1.35 var(--font-text);
+  margin: var(--s-6) 0 var(--s-2);
 }
-
 .doc p,
 .doc ul,
 .doc ol {
-  margin-top: 16px;
+  margin: var(--s-4) 0 0;
+  line-height: 1.65;
+  max-width: 66ch;
 }
-
 .doc ol {
   list-style: decimal;
   padding-left: 1.4em;
 }
-
 .doc ul {
   list-style: disc;
   padding-left: 1.4em;
 }
-
 .doc li + li {
-  margin-top: 8px;
+  margin-top: var(--s-2);
 }
-
 .doc li::marker {
   color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
-
 .doc .updated {
   color: var(--muted);
-  font-size: 15px;
+  font-size: var(--t-small);
 }
-
 .doc strong {
   font-weight: 600;
 }
-
 .doc a {
   overflow-wrap: anywhere;
 }
-
 .doc code {
   white-space: normal;
   overflow-wrap: anywhere;
   padding: 1px 4px;
   border-radius: 5px;
-  background: var(--bg-raised);
-  border: 1px solid var(--hairline);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  font-size: 0.9em;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
 }
-
 .doc pre {
-  margin-top: 16px;
-  padding: 16px;
+  margin-top: var(--s-4);
+  padding: var(--s-4);
   overflow-x: auto;
-  border-radius: 10px;
-  background: var(--bg-raised);
-  border: 1px solid var(--hairline);
+  border-radius: var(--r-md);
+  background: var(--surface);
+  border: 1px solid var(--line);
   font-size: 15px;
 }
-
 .doc pre code {
   padding: 0;
   border: 0;
   background: none;
   white-space: pre;
 }
-
-/* A short callout (a Markdown blockquote), such as the X32 page's "tested only against an emulator". */
+/* a short callout (a Markdown blockquote), such as the X32 page's "tested only against an emulator" */
 .doc blockquote {
-  margin: 20px 0 0;
-  padding: 12px 16px;
-  border: 1px solid var(--hairline);
-  background: var(--bg-raised);
-  border-radius: 8px;
+  margin: var(--s-5) 0 0;
+  padding: var(--s-4) var(--s-5);
+  border-left: 3px solid var(--p-accent);
+  background: var(--surface);
+  border-radius: 0 var(--r-md) var(--r-md) 0;
 }
-
 .doc blockquote p {
   margin-top: 0;
 }
-
-/* No docs page has a table yet; keep any that is added narrow enough for 375 px. */
 .doc table {
-  margin-top: 16px;
+  margin-top: var(--s-4);
   border-collapse: collapse;
-  font-size: 16px;
+  font-size: var(--t-small);
 }
-
 .doc th,
 .doc td {
   text-align: left;
   vertical-align: top;
-  padding: 8px 12px 8px 0;
-  border-bottom: 1px solid var(--hairline);
+  padding: var(--s-2) var(--s-3) var(--s-2) 0;
+  border-bottom: 1px solid var(--line);
 }
-
 .doc th {
   font-weight: 600;
 }
 
-/* Docs layout: a list of pages beside the article on desktop, a disclosure on phones. */
-
-.docs-shell {
-  display: grid;
-  gap: 24px;
-  padding-top: 24px;
+/* The screenshots in a mixer page's body: two phones side by side. */
+.doc .figures {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-6);
+  margin: var(--s-6) 0 0;
+}
+.doc .figures figure {
+  margin: 0;
+  width: min(240px, 100%);
 }
 
+/* A mixer page's questions, open (the kit's faq, no accordion). */
+.mixer-faq h2 {
+  margin: 0 0 var(--s-6);
+}
+.mixer-faq .faq {
+  max-width: 720px;
+}
+
+/* ---------- Docs: the list of pages beside the article ---------- */
+.docs-shell {
+  display: grid;
+  gap: var(--s-5);
+}
 @media (min-width: 1024px) {
   .docs-shell {
     grid-template-columns: 240px minmax(0, 1fr);
-    gap: 48px;
-    padding-top: 0;
+    gap: var(--s-8);
   }
 }
-
 .docs-nav-mobile {
-  border: 1px solid var(--hairline);
-  border-radius: 12px;
-  background: var(--bg-raised);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--surface);
 }
-
 .docs-nav-mobile summary {
   min-height: 48px;
   display: flex;
   align-items: center;
-  padding-inline: 16px;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.docs-nav-mobile ul {
-  padding: 0 8px 8px;
-}
-
-.docs-nav-desktop {
-  display: none;
-}
-
-@media (min-width: 1024px) {
-  .docs-nav-mobile {
-    display: none;
-  }
-
-  .docs-nav-desktop {
-    display: block;
-    position: sticky;
-    top: calc(var(--header-h) + 24px);
-    align-self: start;
-    padding-top: 72px;
-  }
-}
-
-.docs-nav-title {
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--muted);
-  letter-spacing: 0.02em;
-  margin-bottom: 8px;
-}
-
-.docs-links a {
-  display: flex;
-  align-items: center;
-  min-height: 44px;
-  padding-inline: 8px;
-  border-radius: 8px;
-  color: var(--ink);
-  text-decoration: none;
-}
-
-/* Hover only underlines; the current page is bold with the accent bar and a raised background
-   (the bar and the weight carry it inside the mobile list, which is already raised). */
-.docs-links a:hover {
-  text-decoration: underline;
-  text-decoration-thickness: 2px;
-  text-underline-offset: 4px;
-}
-
-.docs-links a[aria-current="page"] {
-  font-weight: 700;
-  background: var(--bg-raised);
-  box-shadow: inset 4px 0 0 var(--accent);
-  padding-inline-start: 12px; /* the 4px bar, then the 8px every link has */
-}
-
-.docs-nav-mobile .docs-links a[aria-current="page"] {
-  background: var(--bg);
-}
-
-.docs-main {
-  min-width: 0;
-}
-
-.docs-main .wrap {
-  max-width: none;
-  padding-inline: 0;
-}
-
-.docs-shell .doc {
-  margin-inline: 0;
-  padding-top: 24px;
-}
-
-@media (min-width: 1024px) {
-  .docs-main {
-  min-width: 0;
-}
-
-.docs-main .wrap {
-  max-width: none;
-  padding-inline: 0;
-}
-
-.docs-shell .doc {
-    padding-top: 72px;
-  }
-}
-
-/* 404 */
-
-.not-found {
-  text-align: center;
-  padding-block: 96px;
-}
-
-.not-found p {
-  margin-top: 12px;
-  color: var(--muted);
-}
-
-.site-nav a[aria-current="page"] {
-  text-decoration: underline;
-  text-decoration-thickness: 2px;
-  text-underline-offset: 6px;
-}
-
-.docs-shell .doc h1 {
-  font-size: clamp(30px, 1.8vw + 22px, 44px);
-}
-
-.doc code {
-  -webkit-box-decoration-break: clone;
-  box-decoration-break: clone;
-}
-
-.docs-nav-mobile summary {
-  list-style: none;
   justify-content: space-between;
+  padding-inline: var(--s-4);
+  font-weight: 500;
+  cursor: pointer;
+  list-style: none;
 }
-
 .docs-nav-mobile summary::-webkit-details-marker {
   display: none;
 }
-
 .docs-nav-mobile summary::after {
   content: "";
   width: 9px;
@@ -1675,99 +592,498 @@ ol.cards {
   border-bottom: 2px solid var(--ink);
   transform: translateY(-2px) rotate(45deg);
 }
-
-.docs-nav-mobile[open] summary::after {
-  transform: translateY(2px) rotate(-135deg);
+.docs-nav-mobile ul {
+  padding: 0 var(--s-2) var(--s-2);
+}
+.docs-nav-desktop {
+  display: none;
+}
+@media (min-width: 1024px) {
+  .docs-nav-mobile {
+    display: none;
+  }
+  .docs-nav-desktop {
+    display: block;
+    position: sticky;
+    top: calc(var(--nav) + var(--s-5));
+    align-self: start;
+  }
+}
+.docs-nav-title {
+  margin: 0 0 var(--s-2);
+  font-size: var(--t-label);
+  font-weight: 500;
+  color: var(--muted);
+  letter-spacing: 0.02em;
+}
+.docs-links {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.docs-links a {
+  display: flex;
+  align-items: center;
+  min-height: 40px;
+  padding-inline: var(--s-3);
+  border-radius: var(--r-sm);
+  color: var(--muted);
+  text-decoration: none;
+}
+.docs-links a:hover {
+  color: var(--ink);
+}
+.docs-links a[aria-current="page"] {
+  color: var(--ink);
+  font-weight: 500;
+  background: var(--surface);
+  box-shadow: inset 3px 0 0 var(--p-accent);
+}
+.docs-nav-mobile .docs-links a[aria-current="page"] {
+  background: var(--bg);
+}
+.docs-main {
+  min-width: 0;
+}
+.docs-main .wrap {
+  width: auto;
+  margin: 0;
+}
+.docs-main section.doc-section {
+  padding: 0;
+}
+.docs-mixers {
+  margin-top: var(--s-8);
+  padding-top: var(--s-5);
+  border-top: 1px solid var(--line);
+  color: var(--muted);
 }
 
-/* Android signup (#404): one email field and a button, stacked on phones. */
+/* ---------- Features page ---------- */
+.features-head .lede {
+  margin-top: var(--s-4);
+}
+.tier-key {
+  margin: var(--s-6) 0 0;
+  display: grid;
+  gap: var(--s-2);
+}
+.tier-key div {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s-3);
+}
+.tier-key dd {
+  margin: 0;
+  color: var(--muted);
+}
+.features-links {
+  margin-top: var(--s-5);
+  color: var(--muted);
+}
+.tier {
+  display: inline-block;
+  flex: none;
+  min-width: 44px;
+  padding: 2px 10px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.5;
+  text-align: center;
+  border: 1px solid var(--line-strong);
+  color: var(--ink);
+}
+.tier--pro {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--bg);
+}
+.tier--beta {
+  border-style: dashed;
+}
+.group-jump {
+  margin-top: var(--s-6);
+}
+.group-jump ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+}
+.group-jump a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  padding-inline: var(--s-4);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--ink);
+  font-size: var(--t-small);
+  text-decoration: none;
+}
+.group-jump a:hover {
+  border-color: var(--line-strong);
+}
+
+/* A list of cards: two columns from 768px, three with cards--3 from 1024px. */
+.cards {
+  list-style: none;
+  margin: var(--s-6) 0 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--card-gap);
+}
+@media (min-width: 768px) {
+  .cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (min-width: 1024px) {
+  .cards--3 {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+.cards > .card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+}
+.cards > .card h3 {
+  margin: 0;
+  font: 500 var(--t-card) / 1.3 var(--font-text);
+}
+.cards > .card p {
+  margin: 0;
+  color: var(--muted);
+}
+.feature-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--s-3);
+}
+.feature-top .tier {
+  margin-top: 2px;
+}
+.mixers-sub {
+  margin: var(--s-7) 0 0;
+  font: 500 var(--t-body) / 1.4 var(--font-text);
+  color: var(--muted);
+}
+.mixers-sub + .cards {
+  margin-top: var(--s-3);
+}
+.mixers-note {
+  margin-top: var(--s-2);
+  color: var(--muted);
+}
+.mixers-considering {
+  columns: 3 220px;
+  column-gap: var(--s-7);
+  margin: var(--s-3) 0 0;
+  padding-left: 1.2em;
+}
+.mixers-considering li {
+  break-inside: avoid;
+  margin-bottom: var(--s-2);
+}
+.mixers-ask {
+  margin-top: var(--s-5);
+  color: var(--muted);
+}
+
+/* ---------- Compare page and the guides hub's table ---------- */
+.compare-scroll {
+  margin-top: var(--s-6);
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+}
+.compare-table {
+  width: 100%;
+  min-width: 960px;
+  border-collapse: collapse;
+  table-layout: fixed; /* five equal product columns, not sized by how much each one says */
+  font-size: var(--t-small);
+}
+/* with a fixed layout the first row sets the widths: the label column's corner cell */
+.compare-table thead td {
+  width: 11rem;
+}
+.compare-table th,
+.compare-table td {
+  padding: var(--s-3) var(--s-4);
+  text-align: left;
+  vertical-align: top;
+  border-bottom: 1px solid var(--line);
+}
+.compare-table thead th {
+  background: var(--surface);
+  color: var(--ink);
+  font-weight: 500;
+}
+.compare-table tbody th {
+  position: sticky;
+  left: 0;
+  width: 11rem;
+  background: var(--surface);
+  color: var(--ink);
+  font-weight: 500;
+}
+.compare-table td {
+  color: var(--muted);
+}
+.compare-table tbody tr:last-child th,
+.compare-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+/* Phones stack each row: its label, then one line per product named from data-product, so no column sits
+   off-screen. The roles in app/compare/page.tsx keep it a table for screen readers. */
+@media (max-width: 639px) {
+  .compare-table,
+  .compare-table tbody,
+  .compare-table tr,
+  .compare-table th,
+  .compare-table td {
+    display: block;
+  }
+  .compare-table {
+    min-width: 0;
+  }
+  .compare-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .compare-table tbody tr {
+    padding-bottom: var(--s-3);
+    border-bottom: 1px solid var(--line);
+  }
+  .compare-table tbody tr:last-child {
+    border-bottom: 0;
+  }
+  .compare-table tbody th {
+    position: static;
+    width: auto;
+    border-bottom: 0;
+  }
+  .compare-table td {
+    padding-block: var(--s-1);
+    border-bottom: 0;
+  }
+  .compare-table td::before {
+    content: attr(data-product);
+    content: attr(data-product) / ""; /* the column header already names it for screen readers */
+    display: block;
+    color: var(--ink);
+    font-weight: 500;
+  }
+  /* the stacked table must not keep the desktop width, or the page scrolls sideways */
+  .guides-table {
+    min-width: 0;
+  }
+}
+.guides-table {
+  min-width: 1040px;
+}
+.guides-table thead th:first-child {
+  width: 14rem;
+}
+.guides-table .row-note {
+  display: block;
+  margin-top: var(--s-1);
+  color: var(--muted);
+  font-size: 0.85rem;
+  font-weight: 400;
+}
+
+/* Shared by the hub and the guides (components/GuideParts.tsx): breadcrumb, last-checked day, the app, "ask us". */
+.breadcrumbs ol {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-1) var(--s-2);
+  margin: 0 0 var(--s-3);
+  padding: 0;
+  list-style: none;
+  color: var(--muted);
+  font-size: var(--t-small);
+}
+.breadcrumbs li + li::before {
+  content: "/";
+  margin-right: var(--s-2);
+  opacity: 0.6;
+}
+.last-checked {
+  margin: 0 0 var(--s-4);
+  color: var(--muted);
+  font-size: var(--t-small);
+}
+.guide-get-app {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-3) var(--s-5);
+  margin: var(--s-5) 0;
+  padding: var(--s-5);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+}
+.guide-get-app-note {
+  margin: 0;
+  max-width: 40em;
+  color: var(--muted);
+  font-size: var(--t-small);
+}
+.ask-us {
+  margin: var(--s-5) 0 0;
+  font-weight: 500;
+}
+/* "Pick your mixer" (Eric, 2026-11-07): one mixer per row, its name as the link, its short facts under it. */
+.guides-pick ul {
+  max-width: 46rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--line);
+}
+.guides-pick li {
+  padding: var(--s-2) 0 var(--s-3);
+  border-bottom: 1px solid var(--line);
+}
+/* a full-width tap target at least 44px tall */
+.guides-pick-name {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  font-size: 1.1rem;
+  font-weight: 500;
+}
+.guides-pick li p {
+  margin: 0 0 var(--s-1);
+  color: var(--muted);
+  line-height: 1.5;
+}
+.glossary dt {
+  margin-top: var(--s-3);
+  font-weight: 600;
+}
+.glossary dd {
+  margin: 2px 0 0;
+}
+
+/* ---------- The launch email form (#404, #719) ---------- */
 .signup {
+  margin-top: var(--s-2);
   max-width: 560px;
-  margin-top: 16px;
 }
-
 .signup label {
   display: block;
-  font-weight: 600;
-  margin-bottom: 8px;
+  font-weight: 500;
+  margin-bottom: var(--s-2);
 }
-
 .signup-row {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: var(--s-3);
 }
-
 .signup input[type="email"] {
-  flex: 1 1 240px;
-  min-height: 44px;
-  padding: 0 12px;
-  border: 1px solid var(--edge);
-  border-radius: 10px;
-  background: var(--bg-raised);
+  flex: 1 1 220px;
+  min-width: 0;
+  height: 48px;
+  padding: 0 var(--s-4);
+  border-radius: var(--r-btn);
+  border: 1px solid var(--line-strong);
+  background: var(--surface);
   color: var(--ink);
   font: inherit;
+  font-size: 16px;
 }
-
 .signup button {
-  min-height: 44px;
-  padding: 0 20px;
+  height: 48px;
+  padding: 0 var(--s-5);
   border: 0;
-  border-radius: 10px;
-  background: var(--button-bg);
-  color: var(--button-ink);
+  border-radius: var(--r-btn);
+  background: var(--action);
+  color: var(--action-ink);
   font: inherit;
-  font-weight: 600;
+  font-weight: 500;
   cursor: pointer;
 }
-
 .signup input:focus-visible,
 .signup button:focus-visible {
-  outline: 3px solid var(--focus);
+  outline: 2px solid var(--action);
   outline-offset: 2px;
 }
-
 .signup-note {
-  margin-top: 12px;
+  margin-top: var(--s-3);
   color: var(--muted);
-  font-size: 0.9375rem;
+  font-size: var(--t-small);
+}
+.signup-interests {
+  margin: var(--s-3) 0 0;
+  padding: 0;
+  border: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-1) var(--s-5);
+  color: var(--muted);
+  font-size: var(--t-small);
+}
+.signup-interests legend {
+  padding: 0;
+  margin-bottom: var(--s-1);
+}
+.signup-interests input {
+  margin: 0;
+}
+.signup-interests label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2);
+  min-height: 32px;
+  margin: 0;
+  font-weight: 400;
 }
 
-/* Support chat (components/ChatButton.tsx): a button that loads Chatwoot only when pressed. */
+/* ---------- Support chat (components/ChatButton.tsx): a button that loads Chatwoot only when pressed ---------- */
 .chat {
   margin-top: 20px;
 }
-
 .chat-button {
   min-height: 44px;
   padding: 0 20px;
   border: 0;
-  border-radius: 10px;
-  background: var(--button-bg);
-  color: var(--button-ink);
+  border-radius: var(--r-btn);
+  background: var(--action);
+  color: var(--action-ink);
   font: inherit;
-  font-weight: 600;
+  font-weight: 500;
   cursor: pointer;
 }
-
 .chat-button[aria-busy="true"] {
   cursor: progress;
   opacity: 0.8;
 }
-
 .chat-button:focus-visible {
   outline: 3px solid var(--focus);
   outline-offset: 2px;
 }
-
 .doc .chat-note {
   margin-top: 8px;
   color: var(--muted);
-  font-size: 0.9375rem;
+  font-size: var(--t-small);
 }
 
-/* Chat bubble (components/ChatBubble.tsx): our own launcher on every page, in the spot and at the size of Chatwoot's
-   (64 px, 20 px from the right and bottom; 48 px and 16 px on narrow screens). It loads the chat only when pressed, then hides for Chatwoot's own. */
+/* Chat bubble (components/ChatBubble.tsx): our own launcher on every page, in the spot and at the size of
+   Chatwoot's (64 px, 20 px from the right and bottom; 48 px and 16 px on narrow screens). It loads the chat only
+   when pressed, then hides for Chatwoot's own. */
 .chat-bubble {
   position: fixed;
   right: 20px;
@@ -1778,7 +1094,6 @@ ol.cards {
   align-items: flex-end;
   gap: 12px;
 }
-
 .chat-bubble-button {
   display: grid;
   place-items: center;
@@ -1786,13 +1101,12 @@ ol.cards {
   height: 64px;
   border: 0;
   border-radius: 50%;
-  background: var(--button-bg);
-  color: var(--button-ink);
-  box-shadow: var(--shadow);
+  background: var(--p-action);
+  color: var(--p-action-ink);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.28);
   cursor: pointer;
 }
-
-/* Narrow screens: a smaller bubble (still well over the 44 px tap target) that covers less text. */
+/* narrow screens: a smaller bubble (still well over the 44 px tap target) that covers less text */
 @media (max-width: 480px) {
   .chat-bubble {
     right: 16px;
@@ -1813,18 +1127,15 @@ ol.cards {
     max-width: calc(100vw - 32px);
   }
 }
-
 .chat-bubble-button[aria-busy="true"] {
   cursor: progress;
-  /* A cue that needs no motion: the spinner only turns when motion is allowed. Same dimming as .chat-button. */
+  /* a cue that needs no motion: the spinner only turns when motion is allowed; the same dimming as .chat-button */
   opacity: 0.8;
 }
-
 .chat-bubble-button:focus-visible {
   outline: 3px solid var(--focus);
   outline-offset: 3px;
 }
-
 @media (prefers-reduced-motion: no-preference) {
   .chat-bubble-button {
     transition: transform 150ms ease;
@@ -1838,33 +1149,29 @@ ol.cards {
     animation: chat-bubble-spin 0.9s linear infinite;
   }
 }
-
 @keyframes chat-bubble-spin {
   to {
     transform: rotate(360deg);
   }
 }
-
 .chat-bubble-note {
   display: flex;
   align-items: flex-start;
   gap: 8px;
   max-width: min(320px, calc(100vw - 40px));
   padding: 12px 12px 12px 16px;
-  border: 1px solid var(--edge);
+  border: 1px solid color-mix(in oklab, var(--p-ink) 20%, transparent);
   border-radius: 12px;
-  background: var(--bg-raised);
-  color: var(--ink);
-  font-size: 0.9375rem;
+  background: var(--p-surface);
+  color: var(--p-ink);
+  font-size: var(--t-small);
   line-height: 1.4;
 }
-
 .chat-bubble-note a {
-  color: var(--link);
+  color: inherit;
   text-decoration: underline;
   overflow-wrap: anywhere;
 }
-
 .chat-bubble-dismiss {
   flex: none;
   display: grid;
@@ -1874,298 +1181,215 @@ ol.cards {
   border: 0;
   border-radius: 6px;
   background: transparent;
-  color: var(--muted);
+  color: var(--p-muted);
   cursor: pointer;
 }
-
 .chat-bubble-dismiss:focus-visible {
   outline: 3px solid var(--focus);
   outline-offset: 1px;
 }
-
 @media print {
   .chat-bubble {
     display: none;
   }
 }
 
-/* "Being looked at" mixers: a plain two-column list, lighter than the cards above it. */
-.mixers-note {
-  color: var(--muted);
-  margin-bottom: 12px;
+/* ---------- The home hero's collage (triptych, as soundcheckplayer.app's) ---------- */
+/* Each piece is an app screen, cut from its top; one small piece is a row of chips. */
+.ly-collage .pc-shot {
+  border-radius: 9% / 4.5%;
+  box-shadow: 0 0 0 1px var(--device-edge), 0 16px 40px rgb(0 0 0 / 0.5);
 }
-
-.mixers-considering {
-  columns: 2 240px;
-  column-gap: 32px;
-  padding-left: 1.2em;
-  list-style: disc;
+.ly-collage .pc-shot > img {
+  object-position: 50% 0;
 }
-
-.mixers-considering li {
-  break-inside: avoid;
-  margin-bottom: 8px;
+.ly-collage .pc-chip {
+  display: flex;
+  gap: var(--s-2);
+  padding: var(--s-3);
+  font-size: clamp(11px, 1vw, 15px);
+  font-weight: 500;
 }
-
-/* ---------- Compare page ---------- */
-
-.compare-scroll {
-  margin-top: 24px;
-  overflow-x: auto;
-  border: 1px solid var(--hairline);
-  border-radius: 12px;
+.ly-collage .pc-chip span {
+  flex: 1;
+  min-width: 0;
+  padding: var(--s-2) var(--s-1);
+  border-radius: var(--r-sm);
+  background: color-mix(in oklab, var(--p-ink) 8%, transparent);
+  text-align: center;
+  white-space: nowrap;
 }
-
-.compare-table {
-  width: 100%;
-  min-width: 960px;
-  border-collapse: collapse;
-  table-layout: fixed; /* five equal product columns, not sized by how much each one says */
-  font-size: 0.95rem;
+.ly-collage .pc-chip .on {
+  color: var(--p-action);
 }
-
-/* With a fixed layout the first row sets the widths: the label column's corner cell. */
-.compare-table thead td {
-  width: 11rem;
-}
-
-.compare-table th,
-.compare-table td {
-  padding: 12px 16px;
-  text-align: left;
-  vertical-align: top;
-  border-bottom: 1px solid var(--hairline);
-}
-
-.compare-table thead th {
-  background: var(--bg-raised);
-  color: var(--ink);
-}
-
-.compare-table tbody th {
-  position: sticky;
-  left: 0;
-  width: 11rem;
-  background: var(--bg-raised);
-  color: var(--ink);
-  font-weight: 600;
-}
-
-.compare-table td {
-  color: var(--muted);
-}
-
-/* Phones stack each row: its label, then one line per product named from data-product, so no
-   column sits off-screen. The roles in app/compare/page.tsx keep it a table for screen readers. */
+/* On a phone the row is too narrow for three chips: the Take's time goes. */
 @media (max-width: 639px) {
-  .compare-table,
-  .compare-table tbody,
-  .compare-table tr,
-  .compare-table th,
-  .compare-table td {
-    display: block;
-  }
-
-  .compare-table {
-    min-width: 0;
-  }
-
-  .compare-table thead {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
-
-  .compare-table tbody tr {
-    padding-bottom: 12px;
-    border-bottom: 1px solid var(--hairline);
-  }
-
-  .compare-table tbody tr:last-child {
-    border-bottom: 0;
-  }
-
-  .compare-table tbody th {
-    position: static;
-    width: auto;
-    border-bottom: 0;
-  }
-
-  .compare-table td {
-    padding-block: 4px;
-    border-bottom: 0;
-  }
-
-  .compare-table td::before {
-    content: attr(data-product);
-    content: attr(data-product) / ""; /* the column header already names it for screen readers */
-    display: block;
-    color: var(--ink);
-    font-weight: 600;
+  .ly-collage .pc-chip .pc-chip__wide {
+    display: none;
   }
 }
-
-.compare-table tbody tr:last-child th,
-.compare-table tbody tr:last-child td {
-  border-bottom: 0;
+/* The badge and the beta link stand where soundcheckplayer.app's button does: on the right line, at the button's
+   64px height; what works sits under them. Below 1280 the kit moves the column under the headline. */
+.hero--triptych .hero__cta {
+  flex-direction: column;
+  justify-content: center;
+  align-items: flex-end;
+}
+.hero--triptych .hero-actions {
+  margin-top: 0;
+  align-items: flex-end;
+}
+.hero--triptych .hero__cta .store-badge img {
+  width: auto;
+  height: 64px;
+}
+@media (max-width: 1279px) {
+  .hero--triptych .hero__cta,
+  .hero--triptych .hero-actions {
+    align-items: flex-start;
+  }
+  .hero--triptych .hero__cta .store-badge img {
+    height: 56px;
+  }
+}
+.hero--triptych .hero__cta .compat {
+  margin-top: var(--s-5);
 }
 
-/* ---------- Mixer recording guides hub (#1061): the compare table's look, four columns ---------- */
-
-.guides-table {
-  min-width: 1040px;
+/* ---------- The close and the footer ---------- */
+/* Room under the legal lines for the chat bubble (64 px plus 20 px; a phone's 48 plus 16). */
+.site-footer {
+  padding-block: 120px 112px;
 }
-
-.guides-table thead th:first-child {
-  width: 14rem;
+/* the close and the links grow past one screen rather than overlap */
+footer.closing.site-footer {
+  height: auto;
+  min-height: 100vh;
+  min-height: 100svh;
 }
-
-.guides-table .row-note {
-  display: block;
-  margin-top: 4px;
+footer.closing.site-footer > .wrap {
+  height: auto;
+}
+.closing__links {
+  margin-top: var(--s-6);
+}
+/* a phone: each link column across the page, its links in two columns */
+@media (max-width: 767px) {
+  .closing__links .footer__col {
+    grid-column: 1 / -1;
+  }
+}
+/* the legal row keeps clear of the chat bubble in the lower right */
+.footer__legal {
+  padding-right: 96px;
+}
+@media (max-width: 480px) {
+  .site-footer {
+    padding-bottom: 88px;
+  }
+}
+.closing .close__word {
+  font-size: clamp(32px, 8.4vw, 112px);
+  line-height: 1;
+  white-space: nowrap;
+}
+.close__note {
   color: var(--muted);
-  font-size: 0.85rem;
-  font-weight: 400;
+  font-size: var(--t-small);
 }
-
-/* Shared by the hub and the guides (components/GuideParts.tsx): breadcrumb, last-checked day, the app, "ask us". */
-.breadcrumbs ol {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 8px;
-  margin: 0 0 12px;
-  padding: 0;
-  list-style: none;
-  color: var(--muted);
-  font-size: 0.9rem;
+.close__note a,
+.footer__lede a {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  text-decoration-color: color-mix(in oklab, currentColor 40%, transparent);
 }
-
-.breadcrumbs li + li::before {
-  content: "/";
-  margin-right: 8px;
-  opacity: 0.6;
-}
-
-.last-checked {
-  margin: 0 0 16px;
-  color: var(--muted);
-  font-size: 0.9rem;
-}
-
-.guide-get-app {
-  display: flex;
-  flex-wrap: wrap;
+.footer__logo {
+  display: inline-flex;
   align-items: center;
-  gap: 12px 20px;
-  margin: 16px 0;
+  gap: 10px;
+  font-weight: 500;
 }
-
-.guide-get-app-note {
-  margin: 0;
-  max-width: 34em;
+.footer__col h3 {
+  margin: 0 0 var(--s-2);
+  font-size: var(--t-label);
+  font-weight: 500;
   color: var(--muted);
-  font-size: 0.9rem;
 }
-
-.ask-us {
-  margin: 16px 0 0;
-  font-weight: 600;
-}
-
-/* "Pick your mixer" (Eric, 2026-11-07): one mixer per row, its name as the link, its short facts under it. */
-.guides-pick ul {
-  max-width: 46rem;
+/* two columns on a phone, keeping 44px rows */
+.footer-links {
+  list-style: none;
   margin: 0;
   padding: 0;
-  list-style: none;
-  border-top: 1px solid var(--hairline);
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: var(--s-4);
 }
-
-.guides-pick li {
-  padding: 10px 0 14px;
-  border-bottom: 1px solid var(--hairline);
+@media (min-width: 768px) {
+  .footer-links {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
-
-/* A full-width tap target at least 44px tall. */
-.guides-pick-name {
+.footer-links a {
   display: flex;
   align-items: center;
   min-height: 44px;
-  font-size: 1.1rem;
-  font-weight: 600;
+  color: var(--ink);
+  text-decoration: none;
 }
-
-.guides-pick li p {
-  margin: 0 0 4px;
+@media (min-width: 768px) {
+  .footer-links a {
+    min-height: 36px;
+  }
+}
+.footer-links a:hover {
+  color: var(--action);
+}
+.footer__legal p {
+  margin: 0;
+  max-width: 72ch;
+  font-size: var(--t-small);
   color: var(--muted);
-  line-height: 1.5;
 }
 
+/* ---------- 404 ---------- */
+.not-found p {
+  margin-top: var(--s-3);
+  color: var(--muted);
+}
+
+/* The guides hub's parts inside its one text section. */
+.doc-section .feature-group {
+  margin-top: var(--s-9);
+}
+.doc-section .features-head {
+  max-width: 720px;
+}
+
+/* Phones see the first feature rows on the home page; the rest are on the Features page (#719). */
 @media (max-width: 639px) {
-  /* The stacked table (.compare-table above) must not keep the desktop width, or the page scrolls sideways. */
-  .guides-table {
-    min-width: 0;
+  .card--more {
+    display: none;
   }
 }
 
-.glossary dt {
-  margin-top: 12px;
-  font-weight: 600;
-}
-
-.glossary dd {
-  margin: 2px 0 0;
-}
-
-/* The home hero (#719): a compatibility line under the lede, the Show-Safe line and two plain links under the button. */
-.hero .compat {
-  margin-top: 12px;
-  max-width: 34em;
-  color: var(--muted);
-}
-
-.hero-actions .safe {
-  color: var(--muted);
-}
-
-.hero-links {
-  display: flex;
-  flex-wrap: wrap;
-  column-gap: 24px;
-}
-
-/* Launch email choices (#719): three radios under the email field, inline where they fit. */
-.signup-interests {
-  margin-top: 12px;
-  padding: 0;
-  border: 0;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 20px;
-  color: var(--muted);
-  font-size: 0.9375rem;
-}
-
-.signup-interests legend {
-  padding: 0;
-  margin-bottom: 4px;
-}
-
-.signup-interests label {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 32px;
-  margin: 0;
-  font-weight: 400;
-}
-
-/* Phones see the first four feature cards; the rest are on the Features page (#719). */
-@media (max-width: 639px) {
-  .cards .card--more {
-    display: none;
+/* A phone held sideways (844x390, 667x375) is wider than the kit's phone width (639), so the kit keeps the hero at
+   exactly one screen and its picture and button would run on under the next section. Below 600px of height the hero
+   grows with its content instead (the same fix as SoundcheckPlayer #158). :root keeps it ahead of the kit's rules. */
+@media (min-width: 640px) and (max-height: 599px) {
+  :root main > :is(.hero, .section--hero) {
+    height: auto;
+    min-height: 100vh;
+    min-height: 100svh;
+  }
+  :root main > :is(.hero, .section--hero) > :is(.wrap, .container) {
+    height: auto;
+  }
+  :root :is(.hero, .section--hero) > .wrap > .hero-text {
+    height: auto;
+  }
+  :root .hero--split .hero__media {
+    height: auto;
+    min-height: 320px;
   }
 }

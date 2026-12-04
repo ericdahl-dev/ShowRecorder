@@ -8,7 +8,7 @@
 //   shots are not used. recording-dark.jpg and armed-dark.jpg in particular: they show "Demo signal", "Drive not set",
 //   an unlinked mixer and a yellow "No Drive" warning, which read as a problem state.
 
-export type Device = "phone" | "ipad";
+export type Device = "phone" | "ipad" | "mac";
 
 export type Shot = {
   src: string;
@@ -39,6 +39,13 @@ function phoneDark(name: string, alt: string): Shot {
 
 function ipad(name: string, alt: string): Shot {
   return { ...IPAD, src: `/images/ipad-${name}.jpg`, alt };
+}
+
+// mac-0N-*.jpg (1280 x 800) are the Mac App Store captures in docs/images/app-store-mac, resized to 1280 wide (JPEG
+// quality 80). They show the Demo signal's ten Stems, which the Mac beta offers.
+const MAC = { width: 1280, height: 800, device: "mac" as const };
+function mac(name: string, alt: string): Shot {
+  return { ...MAC, src: `/images/mac-${name}.jpg`, alt };
 }
 
 // Alt text describes what each screen shows (ia.md section 6). The Dark captures show slightly
@@ -99,6 +106,26 @@ export const SHOTS = {
   pro: {
     dark: phoneDark("06-pro", PRO_ALT),
     light: phone("06-pro", PRO_ALT),
+  },
+  mac: {
+    dark: mac(
+      "02-recording-dark",
+      "ShowRecorder on a Mac during a Take: ten level meters named Drums, Bass, Gtr, Vox and Other, left and right, with recording time left on the Device and the Drive.",
+    ),
+    light: mac(
+      "01-recording-light",
+      "ShowRecorder on a Mac during a Take, in the light appearance: ten level meters named Drums, Bass, Gtr, Vox and Other, left and right, with recording time left on the Device and the Drive.",
+    ),
+  },
+  ipadSunlight: {
+    dark: ipad(
+      "05-sunlight",
+      'ShowRecorder on iPad during a Take in the Sunlight appearance: 18 level meters named from the mixer on a white background, with recording time left on the Device and the Drive and the mixer "Skeyelab XR18" linked.',
+    ),
+    light: ipad(
+      "05-sunlight",
+      'ShowRecorder on iPad during a Take in the Sunlight appearance: 18 level meters named from the mixer on a white background, with recording time left on the Device and the Drive and the mixer "Skeyelab XR18" linked.',
+    ),
   },
   // The X32 page (#417): made in the iPhone Simulator against tools/mixer-sim's x32-band scene, as no X32 shot exists yet.
   x32Files: {

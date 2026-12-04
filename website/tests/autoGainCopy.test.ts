@@ -40,7 +40,8 @@ describe("auto-gain copy for 1.1", () => {
   it("says the beta section is what isn't in the App Store version yet", () => {
     const page = readFileSync(path.resolve(__dirname, "..", "app", "features", "page.tsx"), "utf8");
     expect(page).not.toMatch(/Coming in 1\.1/);
-    expect(page).toMatch(/in ShowRecorder 1\.1 on the App Store/);
+    expect(page).toMatch(/in ShowRecorder \{APP_STORE_VERSION\} on the App Store/);
+    expect(page).toMatch(/newestRelease\("App Store"\)/);
   });
 
   it("names every 1.1 feature offered to everyone in the 1.1.18 entry, and the X32 only as beta", () => {

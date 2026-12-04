@@ -4,8 +4,8 @@ import { DOCS } from "@/lib/docs";
 import { featureGroups, inBetaFeatures } from "@/lib/features";
 import { showKit } from "./showKit";
 
-// Choosing which USB Channels record (#991). On for everyone in the app since #1138, but the App Store version is
-// still 1.1, so the site lists it in the beta until 1.2 reaches the App Store. The facts come from the app's own code.
+// Choosing which USB Channels record (#991). On for everyone in the app since #1138, in 1.2, which is on the App Store,
+// so the site lists it with the App Store features. The facts come from the app's own code.
 const SITE = path.resolve(__dirname, "..");
 const REPO = path.resolve(SITE, "..");
 const read = (...p: string[]) => readFileSync(path.join(SITE, ...p), "utf8");
@@ -16,9 +16,10 @@ const page = () => readFileSync(pagePath, "utf8");
 const TITLE = "Choose which channels record";
 
 describe("choosing which channels record", () => {
-  it("is a Pro feature in the beta list, not yet with the App Store features", () => {
-    expect(inBetaFeatures.find((f) => f.title === TITLE)).toMatchObject({ tier: "pro" });
-    expect(featureGroups.flatMap((g) => g.features).map((f) => f.title)).not.toContain(TITLE);
+  it("is a Pro feature with the App Store features, out of the beta list, as its rule is on for everyone", () => {
+    expect(swift("Packages/ShowRecorderKit/Sources/Recording/ChannelArming.swift")).toMatch(/level: AvailabilityLevel = \.everyone/);
+    expect(featureGroups.flatMap((g) => g.features).find((f) => f.title === TITLE)).toMatchObject({ tier: "pro" });
+    expect(inBetaFeatures.map((f) => f.title)).not.toContain(TITLE);
   });
 
   it("has a docs page in the docs list and on the docs index", () => {
@@ -27,9 +28,9 @@ describe("choosing which channels record", () => {
     expect(read("app", "docs", "page.mdx")).toContain("(/docs/arming-channels)");
   });
 
-  it("says on the page that it is in the beta for now", () => {
-    expect(page()).toMatch(/public beta/);
-    expect(page()).toContain("(/features#beta)");
+  it("does not say on the page that it is only in the beta", () => {
+    expect(page()).not.toMatch(/not yet in the App Store version/);
+    expect(page()).not.toContain("(/features#beta)");
   });
 
   it("uses the app's own words for the menu and the header", () => {

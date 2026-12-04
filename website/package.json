@@ -7,8 +7,8 @@
     "node": ">=20.9"
   },
   "scripts": {
-    "dev": "next dev",
-    "build": "node scripts/page-dates.mjs --changed origin/main && next build",
+    "dev": "node scripts/site-css.mjs && next dev",
+    "build": "node scripts/page-dates.mjs --changed origin/main && node scripts/site-css.mjs && next build",
     "start": "serve out",
     "lint": "eslint",
     "test": "vitest",

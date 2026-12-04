@@ -139,10 +139,14 @@ describe("support chat (Chatwoot, click to load)", () => {
     expect(chat.chatState().status).toBe("loaded");
   });
 
-  it("puts the bubble in the root layout, so it is on every page", () => {
-    const layout = read("app", "layout.tsx");
-    expect(layout).toMatch(/import \{ ChatBubble \} from "@\/components\/ChatBubble"/);
-    expect(layout.match(/<ChatBubble \/>/g)).toHaveLength(1);
+  // In the footer every page renders (components/SitePage.tsx), so the fixed bubble belongs to the page's last
+  // section rather than floating outside it.
+  it("puts the bubble in the footer, so it is on every page", () => {
+    const footer = read("components", "Footer.tsx");
+    expect(footer).toMatch(/import \{ ChatBubble \} from "@\/components\/ChatBubble"/);
+    expect(footer.match(/<ChatBubble \/>/g)).toHaveLength(1);
+    expect(read("app", "layout.tsx")).not.toMatch(/<ChatBubble/);
+    expect(read("components", "SitePage.tsx")).toMatch(/<Footer /);
     const bubble = read("components", "ChatBubble.tsx");
     expect(bubble).toMatch(/"use client"/);
     expect(bubble).toMatch(/useChat\("bubble"\)/);

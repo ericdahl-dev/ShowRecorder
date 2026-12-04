@@ -1,11 +1,10 @@
 import { trackAttrs } from "@/lib/analytics";
 import type { ReactNode } from "react";
-import { AppIcon } from "@/components/AppIcon";
 import { AppStoreBadge } from "@/components/AppStoreBadge";
-import { CONTACT_EMAIL, ctaNote, type AppStoreCampaign } from "@/lib/site";
+import { CONTACT_EMAIL, SITE_NAME, ctaNote, type AppStoreCampaign } from "@/lib/site";
 
-// The closing call shared by the home page and the mixer pages (#482): the icon, a heading, a line on where to get
-// the app, and the same App Store slot as the hero.
+// The close, row 1 of the footer on every page (the kit's close-word, dealt; #482): a heading, a line on where to get
+// the app, the same App Store slot as the hero with this page's campaign, then the name set across the page.
 export function GetBand({
   title = "Record your next Show",
   campaign,
@@ -18,22 +17,24 @@ export function GetBand({
   children?: ReactNode;
 }) {
   return (
-    <section id="get" aria-labelledby="get-title" className="section closing">
-      <div className="wrap">
-        <div className="inner">
-          <AppIcon size={96} />
+    <div className="closing__cta close--word" id="get">
+      <div className="section-head--split">
+        <div className="stack-4">
           <h2 id="get-title">{title}</h2>
-          <p>
-            {children ??
-              "ShowRecorder is on the App Store for iPhone and iPad."}
-          </p>
-          <AppStoreBadge id="app-store-link-footer" campaign={campaign} beta={beta} />
-          <p className="price">{ctaNote(beta)}</p>
-          <p className="ask">
-            Questions? Email <a href={`mailto:${CONTACT_EMAIL}`} {...trackAttrs("contact_email_clicked")}>{CONTACT_EMAIL}</a>.
+          <p className="t-lead">{children ?? `${SITE_NAME} is on the App Store for iPhone and iPad.`}</p>
+          <p className="close__note">
+            {ctaNote(beta)} Questions? Email{" "}
+            <a href={`mailto:${CONTACT_EMAIL}`} {...trackAttrs("contact_email_clicked")}>
+              {CONTACT_EMAIL}
+            </a>
+            .
           </p>
         </div>
+        <AppStoreBadge id="app-store-link-footer" campaign={campaign} beta={beta} />
       </div>
-    </section>
+      <p className="close__word" aria-hidden="true">
+        {SITE_NAME}
+      </p>
+    </div>
   );
 }

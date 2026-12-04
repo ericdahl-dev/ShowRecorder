@@ -40,3 +40,20 @@ describe("stopping a Take on the iPhone", () => {
     expect(inBetaFeatures.some((f) => /hold/i.test(f.title) && /stop/i.test(f.title))).toBe(true);
   });
 });
+
+// Since 1.2 (on the App Store) the iPhone stops with a hold for everyone; the iPad keeps tap and confirm outside the
+// beta (HoldToStopOnIPadAvailability).
+describe("hold to stop once it is on for everyone", () => {
+  const ipad = read("Packages/ShowRecorderKit/Sources/Recording/HoldToStopOnIPadAvailability.swift").match(/level: AvailabilityLevel = \.(\w+)/)?.[1];
+
+  it.runIf(level === "everyone")("getting started tells everyone on an iPhone to hold the square", () => {
+    const step = gettingStarted.split("\n").find((l) => /to stop/.test(l) && /square/.test(l)) ?? "";
+    expect(step).toMatch(/On an iPhone, press and hold the square for about a second/);
+    expect(step).toMatch(/Stop Take/);
+  });
+
+  it.runIf(level === "everyone" && ipad === "debugAndTestFlight")("the beta list keeps hold to stop on the iPad only", () => {
+    const hold = inBetaFeatures.filter((f) => /hold/i.test(f.title) && /stop/i.test(f.title));
+    expect(hold.map((f) => f.title)).toEqual(["Hold to stop on iPad"]);
+  });
+});

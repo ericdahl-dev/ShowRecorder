@@ -8,9 +8,11 @@ import { headingId, textOf } from "@/lib/headingId";
 export function useMDXComponents(components: MDXComponents): MDXComponents {
   return {
     wrapper: ({ children }) => (
-      <div className="wrap">
-        <article className="doc">{children}</article>
-      </div>
+      <section className="doc-section">
+        <div className="wrap">
+          <article className="doc">{children}</article>
+        </div>
+      </section>
     ),
     h2: ({ id, children, ...props }: ComponentProps<"h2">) => (
       <h2 id={id ?? headingId(textOf(children))} {...props}>

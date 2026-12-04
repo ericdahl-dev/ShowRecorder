@@ -1,0 +1,4 @@
+dialect: american
+
+# The taste kit is vendored: copied unchanged from the design-taste-frontend skill, whose checker flags edited kit files.
+path: website/public/assets/
