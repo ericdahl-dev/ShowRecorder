@@ -14,6 +14,17 @@ export type Release = {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "1.3.1",
+    date: "2026-12-03",
+    channel: "TestFlight beta",
+    summary: "Fixes for VoiceOver, offline TestFlight and Free Shows.",
+    changes: [
+      "With VoiceOver, Stop on the watch or the iPhone asks before it stops the Take.",
+      "TestFlight-only features, such as the Demo signal, stay available when the app opens with no network.",
+      "On a Free Show, deleting a Take or a Stem no longer writes a Show report or a Reaper project.",
+    ],
+  },
+  {
     version: "1.3.0",
     date: "2026-12-02",
     channel: "TestFlight beta",
