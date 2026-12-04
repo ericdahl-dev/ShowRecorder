@@ -1222,6 +1222,12 @@ main > section.doc-section > .wrap > .doc {
 .ly-collage .pc-chip .on {
   color: var(--p-action);
 }
+/* On a phone the row is too narrow for three chips: the Take's time goes. */
+@media (max-width: 639px) {
+  .ly-collage .pc-chip .pc-chip__wide {
+    display: none;
+  }
+}
 /* The badge and the beta link stand where soundcheckplayer.app's button does: on the right line, at the button's
    64px height; what works sits under them. Below 1280 the kit moves the column under the headline. */
 .hero--triptych .hero__cta {

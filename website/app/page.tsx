@@ -280,7 +280,7 @@ export default function Home() {
                 <Piece shot={SHOTS.heroPhone} style={{ left: "68%", top: "39%", width: "28%", height: "57%" }} />
                 <div className="ly-piece pc-chip" style={{ left: "4%", top: "82%", width: "58%" }}>
                   <span className="on">Recording</span>
-                  <span>Take 03 · 0:27</span>
+                  <span className="pc-chip__wide">Take 03 · 0:27</span>
                   <span>18 Stems</span>
                 </div>
               </div>
