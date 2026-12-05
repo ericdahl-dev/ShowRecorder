@@ -51,6 +51,12 @@ describe("the no-laptop guide", () => {
     expect(prose).toMatch(/Lightning/);
   });
 
+  it("calls Lightning iPhones untested, not impossible", () => {
+    expect(prose).toMatch(/Lightning iPhones haven't been tested/);
+    expect(prose).not.toMatch(/can't take the mixer's channels/);
+    expect(prose).not.toMatch(/Lightning iPhones aren't supported/);
+  });
+
   it("links to the existing docs instead of repeating them", () => {
     for (const doc of ["/docs/usb-cable-and-setup", "/docs/mixer-link", "/docs/usb-drive", "/docs/daw", "/docs/pricing"]) {
       expect(page).toContain(`(${doc})`);
