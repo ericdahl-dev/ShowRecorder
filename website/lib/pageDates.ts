@@ -23,7 +23,7 @@ export const PAGE_DATES: Record<string, string> = {
   "/features": "2026-12-04",
   "/guides/best-app-record-digital-mixer-iphone": "2026-11-07",
   "/guides/record": "2026-12-04",
-  "/guides/record-gig-without-laptop": "2026-11-07",
+  "/guides/record-gig-without-laptop": "2026-12-05",
   "/guides/record/ah-avantis": "2026-11-07",
   "/guides/record/ah-cq": "2026-11-07",
   "/guides/record/ah-sq": "2026-11-07",
