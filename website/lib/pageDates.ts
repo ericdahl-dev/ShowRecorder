@@ -16,7 +16,7 @@ export const PAGE_DATES: Record<string, string> = {
   "/docs/mixer-link": "2026-10-16",
   "/docs/pricing": "2026-11-07",
   "/docs/templates": "2026-11-08",
-  "/docs/troubleshooting": "2026-11-02",
+  "/docs/troubleshooting": "2026-12-05",
   "/docs/usb-cable-and-setup": "2026-10-29",
   "/docs/usb-drive": "2026-10-16",
   "/docs/what-gets-recorded": "2026-11-02",
@@ -47,5 +47,5 @@ export const PAGE_DATES: Record<string, string> = {
   "/mixers/x32": "2026-12-04",
   "/mixers/xr18": "2026-12-04",
   "/privacy": "2026-12-04",
-  "/support": "2026-12-04",
+  "/support": "2026-12-05",
 };
