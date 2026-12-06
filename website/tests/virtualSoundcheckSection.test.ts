@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -78,6 +78,67 @@ describe("the XR18 and X32 guides", () => {
       const mdx = read("app", "guides", "record", slug, "content.mdx");
       const playback = mdx.match(/^## \w+ playback for virtual soundcheck$[\s\S]*?(?=^## )/m)?.[0] ?? "";
       expect(playback, slug).toContain("(/guides/record#virtual-soundcheck)");
+    }
+  });
+});
+
+// Every mixer guide's playback section links to SoundcheckPlayer's guide for that mixer (Eric, 2026-12-05): the XR18
+// and MR18, the X32 and M32 and the WING have their own page there; every other mixer gets the general guide. Each link
+// carries the guide's own campaign, sits in a paragraph of its own, and the words say only what that page says.
+describe("each mixer guide's link to SoundcheckPlayer's virtual soundcheck guide", () => {
+  const GUIDES_DIR = path.join(ROOT, "app", "guides", "record");
+  const slugs = readdirSync(GUIDES_DIR).filter((d) => existsSync(path.join(GUIDES_DIR, d, "content.mdx")) && d !== "pre-or-post-fader");
+  const SP_PAGE: Record<string, string> = { xr18: "/virtual-soundcheck/xr18", x32: "/virtual-soundcheck/x32", m32: "/virtual-soundcheck/x32", wing: "/virtual-soundcheck/wing" };
+  const playbackOf = (slug: string) => {
+    const mdx = read("app", "guides", "record", slug, "content.mdx");
+    return mdx.match(/^## [^\n]+ playback for virtual soundcheck$[\s\S]*?(?=^## )/m)?.[0] ?? "";
+  };
+  const plain = (s: string) => s.replace(/\]\([^)]*\)/g, "]").replace(/\s+/g, " ");
+
+  // These three can't take a full multitrack back over USB, so they don't link (Eric, 2026-12-06).
+  const NO_LINK = ["xr12-xr16-mr12", "yamaha-mg-xu", "zoom-l12"];
+  const linked = slugs.filter((s) => !NO_LINK.includes(s));
+
+  it("links 16 of the 19 mixer guides", () => {
+    expect(slugs).toHaveLength(19);
+    expect(linked).toHaveLength(16);
+  });
+
+  it.each(NO_LINK)("%s, which can't take a full multitrack back, has no link to SoundcheckPlayer", (slug) => {
+    const mdx = read("app", "guides", "record", slug, "content.mdx");
+    expect(mdx).not.toMatch(/soundcheckplayer\.app|SoundcheckPlayer/);
+  });
+
+  it.each(linked)("%s links to the matching page, tagged with its own campaign, in a paragraph of its own", (slug) => {
+    const link = soundcheckPlayerLink(`guide-${slug}`, SP_PAGE[slug] ?? "/virtual-soundcheck");
+    const playback = playbackOf(slug);
+    const urls = [...playback.matchAll(/https:\/\/soundcheckplayer\.app[^\s)]*/g)].map((m) => m[0]);
+    expect(urls).toEqual([link]);
+    expect(playback).toMatch(new RegExp(`\\n\\n\\[[^\\]\\n]+\\]\\(${link.replace(/[.?]/g, "\\$&")}\\)\\n\\n`));
+  });
+
+  it.each(linked)("%s says of SoundcheckPlayer only what that page says", (slug) => {
+    const playback = playbackOf(slug);
+    // The part about SoundcheckPlayer: from the paragraph that names it to the end of the section.
+    const text = plain(playback.slice(playback.lastIndexOf("\n\n", playback.indexOf("SoundcheckPlayer"))));
+    expect(text).toMatch(/SoundcheckPlayer, from the maker of ShowRecorder/);
+    expect(text).toMatch(/in testing/);
+    expect(text).not.toMatch(/App Store|Virtual Soundcheck|\$\d|free/);
+    // SoundcheckPlayer's pages say playing from an iPad is not confirmed yet; the X32 beta is the one place they name it.
+    if (slug !== "x32" && slug !== "m32") expect(text).not.toMatch(/iPad/);
+    if (slug === "xr18") {
+      expect(text).toMatch(/switches the channels to USB for you/);
+    } else if (slug === "x32" || slug === "m32") {
+      expect(text).toMatch(/hand-set list/);
+      expect(text).toMatch(/in the iPhone and iPad beta/);
+      expect(text).toMatch(/not been run on a real desk/);
+    } else if (slug === "wing") {
+      expect(text).toMatch(/hand-set list/);
+      expect(text).toMatch(/doesn't switch/);
+      expect(text).toMatch(/not been run on a WING/);
+    } else {
+      expect(text).toMatch(/by hand/);
+      expect(text).not.toMatch(/switches the channels|for you|beta/);
     }
   });
 });
