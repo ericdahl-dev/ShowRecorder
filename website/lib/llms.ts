@@ -148,6 +148,10 @@ function mixerGuidesFull(): string[] {
 const SOUNDCHECKPLAYER_LINE =
   "- [SoundcheckPlayer](https://soundcheckplayer.app/?utm_source=showrecorder&utm_campaign=llms): a separate app from the same maker, in testing. It plays the Stems back into the mixer over USB from an iPhone, iPad or Mac, for a virtual soundcheck. ShowRecorder records; SoundcheckPlayer plays.";
 
+// SoundcheckPlayer's step-by-step guide (soundcheckplayer.app/virtual-soundcheck), on the line after the app's, with the
+// same campaign. That page is "for USB mixers": any mixer that takes a multitrack back over USB.
+const SOUNDCHECKPLAYER_GUIDE_LINE = `- [${VIRTUAL_SOUNDCHECK_COPY.guideLink}](${soundcheckPlayerLink("llms", "/virtual-soundcheck")}): SoundcheckPlayer's guide, for any mixer that takes a multitrack back over USB.`;
+
 // The comparison page (/compare), from the lists the page renders (lib/compare.ts).
 const COMPARE_PATH = "/compare";
 const COMPARE_TITLE = "ShowRecorder compared with the other ways to record a mixer";
@@ -223,6 +227,7 @@ export function llmsTxt(): string {
     `- [Everything on one page](${abs("/llms-full.txt")})`,
     `- [Source and issues](${REPO_URL})`,
     SOUNDCHECKPLAYER_LINE,
+    SOUNDCHECKPLAYER_GUIDE_LINE,
     "",
     TRADEMARK_LINE,
     "",

@@ -87,6 +87,18 @@ describe("llms.txt names SoundcheckPlayer", () => {
     expect(line).not.toMatch(/Virtual Soundcheck/);
   });
 
+  // soundcheckplayer.app/virtual-soundcheck is that site's step-by-step guide for any mixer that takes a multitrack back
+  // over USB (Eric, 2026-12-05: link it from llms.txt too, next to the app's line).
+  it("links SoundcheckPlayer's virtual soundcheck guide, tagged, on the line after the app's", () => {
+    const lines = short.split("\n");
+    const guide = "https://soundcheckplayer.app/virtual-soundcheck?utm_source=showrecorder&utm_campaign=llms";
+    const at = lines.indexOf(line);
+    expect(lines[at + 1]).toMatch(new RegExp(`^- \\[[^\\]]+\\]\\(${guide.replace(/[.?]/g, "\\$&")}\\): `));
+    expect(lines[at + 1]).toMatch(/for any mixer that takes a multitrack back over USB\.$/);
+    expect(lines[at + 1]).not.toMatch(/\$\d|price|free|App Store|Virtual Soundcheck|Mixer/);
+    expect(full).toContain(`](${guide})`);
+  });
+
   it("has no untagged link to soundcheckplayer.app in either file", () => {
     for (const body of [short, full]) {
       for (const m of body.matchAll(/https:\/\/soundcheckplayer\.app[^\s)]*/g)) expect(m[0]).toMatch(/\?utm_source=showrecorder&utm_campaign=[a-z0-9-]+$/);
