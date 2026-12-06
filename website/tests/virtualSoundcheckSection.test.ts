@@ -95,11 +95,21 @@ describe("each mixer guide's link to SoundcheckPlayer's virtual soundcheck guide
   };
   const plain = (s: string) => s.replace(/\]\([^)]*\)/g, "]").replace(/\s+/g, " ");
 
-  it("covers all 19 mixer guides", () => {
+  // These three can't take a full multitrack back over USB, so they don't link (Eric, 2026-12-06).
+  const NO_LINK = ["xr12-xr16-mr12", "yamaha-mg-xu", "zoom-l12"];
+  const linked = slugs.filter((s) => !NO_LINK.includes(s));
+
+  it("links 16 of the 19 mixer guides", () => {
     expect(slugs).toHaveLength(19);
+    expect(linked).toHaveLength(16);
   });
 
-  it.each(slugs)("%s links to the matching page, tagged with its own campaign, in a paragraph of its own", (slug) => {
+  it.each(NO_LINK)("%s, which can't take a full multitrack back, has no link to SoundcheckPlayer", (slug) => {
+    const mdx = read("app", "guides", "record", slug, "content.mdx");
+    expect(mdx).not.toMatch(/soundcheckplayer\.app|SoundcheckPlayer/);
+  });
+
+  it.each(linked)("%s links to the matching page, tagged with its own campaign, in a paragraph of its own", (slug) => {
     const link = soundcheckPlayerLink(`guide-${slug}`, SP_PAGE[slug] ?? "/virtual-soundcheck");
     const playback = playbackOf(slug);
     const urls = [...playback.matchAll(/https:\/\/soundcheckplayer\.app[^\s)]*/g)].map((m) => m[0]);
@@ -107,7 +117,7 @@ describe("each mixer guide's link to SoundcheckPlayer's virtual soundcheck guide
     expect(playback).toMatch(new RegExp(`\\n\\n\\[[^\\]\\n]+\\]\\(${link.replace(/[.?]/g, "\\$&")}\\)\\n\\n`));
   });
 
-  it.each(slugs)("%s says of SoundcheckPlayer only what that page says", (slug) => {
+  it.each(linked)("%s says of SoundcheckPlayer only what that page says", (slug) => {
     const playback = playbackOf(slug);
     // The part about SoundcheckPlayer: from the paragraph that names it to the end of the section.
     const text = plain(playback.slice(playback.lastIndexOf("\n\n", playback.indexOf("SoundcheckPlayer"))));
