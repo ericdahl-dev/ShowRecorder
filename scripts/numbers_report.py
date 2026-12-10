@@ -2,14 +2,15 @@
 """The ShowRecorder numbers report: two weeks of the site, Facebook ads, App Store sales, TestFlight, app usage,
 errors, support and engineering on one HTML page, and the site and App Store for every week since launch.
 SoundcheckPlayer, the sister app on TestFlight only, has its site (soundcheckplayer.app) and TestFlight beta as their
-own sections, its Chatwoot inboxes in Support, and its repository and ShowKit's in Engineering.
+own sections, its Chatwoot inboxes in Support, and its repository and ShowKit's in Engineering. Google Search shows
+both sites' Search Console clicks, impressions and top queries (GSC_SERVICE_ACCOUNT_JSON, a read-only service account).
 
   doppler run -p ericdahl-dev -c prd -- python3 scripts/numbers_report.py collect   # writes numbers.json
   python3 scripts/numbers_report.py render                                          # writes showrecorder-numbers.html
                                                                                     # and showrecorder-numbers.json
 
 Both work in one folder outside the repo, NUMBERS_DIR (default ~/.cache/showrecorder-numbers), because the data
-holds testers' feedback. `collect` reads PostHog, App Store Connect, Chatwoot and GitHub (`gh`; all read only) with the same queries and helpers as
+holds testers' feedback. `collect` reads PostHog, App Store Connect, Search Console, Chatwoot and GitHub (`gh`; all read only) with the same queries and helpers as
 weekly_numbers.py, so the page, the weekly table and the daily email agree. It also rewrites glitchtip.json from
 GlitchTip's API (GLITCHTIP_API_TOKEN, read only), keeping each issue's hand-written note. The rest is written by
 hand into the folder before `render`, since no script can reach it:
@@ -283,6 +284,63 @@ def repo_summary(repo, runs, merged, open_prs, open_issues):
             "open_prs": open_prs, "open_issues": open_issues, "ci": newest_runs(runs)}
 
 
+SEARCH_SITES = ("showrecorder.app", "soundcheckplayer.app")  # Search Console properties, sc-domain:<site>
+SEARCH_DAYS = 28
+SEARCH_LAG = 3  # Search Console's numbers lag two or three days
+BRANDS = ("showrecorder", "soundcheckplayer")  # matched with spaces and hyphens taken out of the query
+GSC_SCOPE = "https://www.googleapis.com/auth/webmasters.readonly"
+GSC_TOKEN_URL = "https://oauth2.googleapis.com/token"
+
+
+def search_windows(today):
+    """The SEARCH_DAYS days ending SEARCH_LAG days before `today`, and the same number of days before those."""
+    end = today - datetime.timedelta(days=SEARCH_LAG)
+    start = end - datetime.timedelta(days=SEARCH_DAYS - 1)
+    before_end = start - datetime.timedelta(days=1)
+    return wn.Window(start, end), wn.Window(before_end - datetime.timedelta(days=SEARCH_DAYS - 1), before_end)
+
+
+def is_brand(query):
+    """Whether a search names either app ("show recorder", "soundcheck-player", "showrecorder app", ...)."""
+    squeezed = "".join(c for c in query.lower() if c.isalnum())
+    return any(b in squeezed for b in BRANDS)
+
+
+def gsc_totals(response):
+    """{clicks, impressions, position} from a searchAnalytics response with no dimensions, or None when Google has
+    no rows (a site with no data yet)."""
+    rows = response.get("rows") or []
+    if not rows:
+        return None
+    r = rows[0]
+    return {"clicks": int(r["clicks"]), "impressions": int(r["impressions"]), "position": r["position"]}
+
+
+def search_summary(site, today, now, before, queries):
+    """One site's Google Search numbers from three searchAnalytics responses: totals for the window and the window
+    before (search_windows), and its rows by query. Google leaves rare queries out of the query rows, so the brand
+    and non-brand sums add up to less than the totals."""
+    window, _ = search_windows(today)
+    rows = [{"query": r["keys"][0], "clicks": int(r["clicks"]), "impressions": int(r["impressions"]),
+             "position": r["position"], "brand": is_brand(r["keys"][0])} for r in queries.get("rows") or []]
+
+    def part(brand):
+        picked = [r for r in rows if r["brand"] == brand]
+        return {"queries": len(picked), "clicks": sum(r["clicks"] for r in picked),
+                "impressions": sum(r["impressions"] for r in picked)}
+
+    top = sorted(rows, key=lambda r: (-r["clicks"], -r["impressions"], r["query"]))[:10]
+    return {"site": site, "start": window.start.isoformat(), "end": window.end.isoformat(),
+            "now": gsc_totals(now), "before": gsc_totals(before), "queries": top,
+            "brand": part(True), "non_brand": part(False)}
+
+
+def gsc_jwt_parts(email, now):
+    """The header and claims of the token request a Search Console service account signs (read only, an hour)."""
+    return ({"alg": "RS256", "typ": "JWT"},
+            {"iss": email, "scope": GSC_SCOPE, "aud": GSC_TOKEN_URL, "iat": now, "exp": now + 3600})
+
+
 # ---- Render: the page from numbers.json and the hand-written files. No network.
 
 def esc(value):
@@ -404,6 +462,54 @@ def sp_testflight_section(tf, collected_at):
                      f'{plural(tf["feedback"], "feedback report")}.')
     return section("SoundcheckPlayer TestFlight", f"App Store Connect API, app 6841945879 · {read_at(collected_at)}",
                    build_table(tf["beta_review"]), points(tf_points))
+
+
+def search_section(search, collected_at):
+    """Google Search for each site in Search Console: totals against the window before, and the top queries."""
+    if search is None:
+        return section("Google Search", "Search Console · Google Search not read")
+    read = [s for s in search if not s.get("error")]
+    when = (f"Search Console, {long_day(read[0]['start'])} – {long_day(read[0]['end'])} against the "
+            f"{SEARCH_DAYS} days before · {read_at(collected_at)}") if read else "Search Console"
+
+    def versus(now, before, key, fmt=str):
+        return f'{fmt(now[key])} <span class="src">({fmt(before[key])} before)</span>' if before else fmt(now[key])
+
+    rows, tables, notes = [], [], []
+    for s in search:
+        name = esc(s["site"])
+        if s.get("error"):
+            rows.append([name, chip("info", "Not read"), "–", "–", "–"])
+            continue
+        now, before = s["now"], s["before"]
+        if now is None:
+            rows.append([name, chip("info", "No data yet"), "–", "–", "–"])
+            notes.append(f"{name} has no search data yet: Search Console shows a new property's numbers a few days "
+                         "after it is verified.")
+            continue
+        nb, b = s["non_brand"], s["brand"]
+        named = nb["clicks"] + b["clicks"]
+        rows.append([name, versus(now, before, "clicks"), versus(now, before, "impressions", lambda v: f"{v:,}"),
+                     versus(now, before, "position", lambda v: f"{v:.1f}"), f'{nb["clicks"]} of {named} named'])
+        notes.append(f"{name}: Google names the query for {named} of the {plural(now['clicks'], 'click')}. Searches "
+                     f"that don't name the app brought {plural(nb['clicks'], 'click')} and "
+                     f"{plural(nb['impressions'], 'impression')} from {nb['queries']} "
+                     f"{'query' if nb['queries'] == 1 else 'queries'}; searches for its name brought "
+                     f"{plural(b['clicks'], 'click')}.")
+        if s["queries"]:
+            tables.append(f"<p><strong>{name}</strong>, the top queries by clicks:</p>")
+            tables.append(table(["Query", "Kind", "Clicks", "Impressions", "Position"],
+                                [[esc(q["query"]), "Brand" if q["brand"] else "Non-brand", q["clicks"],
+                                  f'{q["impressions"]:,}', f'{q["position"]:.1f}'] for q in s["queries"]],
+                                right=(2, 3, 4)))
+    notes.append("Position is the average place in Google's results, 1 the top, so lower is better. Brand queries "
+                 "name ShowRecorder or SoundcheckPlayer; the rest are people who found the site without knowing the "
+                 "app. Google leaves rare queries out of its query rows, so the non-brand column counts only clicks "
+                 "whose query it names.")
+    return section("Google Search", when,
+                   table(["Site", "Clicks", "Impressions", "Average position", "Non-brand clicks"], rows,
+                         right=(1, 2, 3, 4)),
+                   points(notes), *tables)
 
 
 def repos_table(repos):
@@ -629,6 +735,9 @@ def render(n, ads=None, glitchtip=None, notes=None, apple_ads=None):
     if "sp_testflight" in n:
         sp_html += sp_testflight_section(n["sp_testflight"], n["collected_at"])
 
+    # Google Search. Left out for a numbers.json from before it was collected.
+    search_html = search_section(n["search"], n["collected_at"]) if "search" in n else ""
+
     # Usage.
     usage = section("App usage", f'PostHog, {long_day(site["daily"][0]["day"])} – {long_day(site["daily"][-1]["day"])} '
                                  "· App Store and TestFlight builds with sharing on · your own devices left out",
@@ -775,10 +884,10 @@ def render(n, ads=None, glitchtip=None, notes=None, apple_ads=None):
     updated = read_at(n["collected_at"])
     return (PAGE_HEAD + f'<main><header><div class="eyebrow">ShowRecorder · updated {esc(updated)}</div>'
             "<h1>ShowRecorder numbers</h1><p class=\"lede\">The last two weeks of website traffic, Facebook ads, App "
-            "Store sales, TestFlight, app usage and errors, SoundcheckPlayer's site and TestFlight beta, and every week since launch. Each section says when its numbers were read.</p>"
-            f"</header>{strip}{website}{ads_html}{apple_html}{app_store}{weeks_html}{testflight}{usage}{sp_html}{errors}{support_html}{eng_html}"
+            "Store sales, TestFlight, app usage and errors, SoundcheckPlayer's site and TestFlight beta, Google Search, and every week since launch. Each section says when its numbers were read.</p>"
+            f"</header>{strip}{website}{ads_html}{apple_html}{app_store}{weeks_html}{testflight}{usage}{sp_html}{search_html}{errors}{support_html}{eng_html}"
             f"{extra_sections}{needs}<footer>Built by scripts/numbers_report.py from PostHog (Owned Sites), App Store "
-            "Connect, Chatwoot, GitHub, "
+            "Connect, Google Search Console, Chatwoot, GitHub, "
             "and hand-read Apple Ads, "
             "Facebook Ads Manager and GlitchTip numbers.</footer></main>"
             f"<script>var D = {json.dumps(chart)};\n{CHART_JS}</script>\n")
@@ -927,6 +1036,62 @@ def fetch_site_weeks(start, end):
         f"argMin(properties.utm_source, timestamp), argMin(properties.utm_campaign, timestamp), "
         f"argMin(properties.$referring_domain, timestamp) FROM events WHERE event = '$pageview' AND {site} "
         f"GROUP BY w, person_id LIMIT 50000")]
+
+
+def gsc_token(key):
+    """A Search Console access token for the service account in `key` (its JSON key file, parsed): a JWT signed
+    RS256 by `openssl` (as ci_profile.py signs Apple's), traded at Google's token endpoint. The private key reaches
+    openssl through a pipe, never the disk, and neither it nor the token is printed."""
+    import base64, subprocess, time, urllib.parse, urllib.request
+
+    def b64url(raw):
+        return base64.urlsafe_b64encode(raw).rstrip(b"=").decode()
+
+    header, claims = gsc_jwt_parts(key["client_email"], int(time.time()))
+    signing_input = b64url(json.dumps(header).encode()) + "." + b64url(json.dumps(claims).encode())
+    read, write = os.pipe()
+    try:
+        with os.fdopen(write, "w") as pipe:
+            pipe.write(key["private_key"])
+        signature = subprocess.run(["openssl", "dgst", "-sha256", "-sign", f"/dev/fd/{read}"],
+                                   input=signing_input.encode(), capture_output=True, check=True,
+                                   pass_fds=(read,)).stdout
+    finally:
+        os.close(read)
+    body = urllib.parse.urlencode({"grant_type": "urn:ietf:params:oauth:grant-type:jwt-bearer",
+                                   "assertion": signing_input + "." + b64url(signature)}).encode()
+    with urllib.request.urlopen(urllib.request.Request(GSC_TOKEN_URL, data=body), timeout=60) as r:
+        return json.load(r)["access_token"]
+
+
+def fetch_search(today):
+    """search_summary for each of SEARCH_SITES from the Search Console API, read only, with the service account key
+    in GSC_SERVICE_ACCOUNT_JSON (Doppler). A site Google refuses gets {"site", "error"}; a missing key or a failed
+    token raises, and collect leaves the section "not read"."""
+    import urllib.parse, urllib.request
+    key = json.loads(os.environ["GSC_SERVICE_ACCOUNT_JSON"])
+    headers = {"Authorization": "Bearer " + gsc_token(key), "Content-Type": "application/json"}
+    window, before = search_windows(today)
+
+    def query(site, w, dimensions, rows=1):
+        url = ("https://www.googleapis.com/webmasters/v3/sites/"
+               + urllib.parse.quote(f"sc-domain:{site}", safe="") + "/searchAnalytics/query")
+        body = {"startDate": w.start.isoformat(), "endDate": w.end.isoformat(), "dimensions": dimensions,
+                "rowLimit": rows}
+        request = urllib.request.Request(url, data=json.dumps(body).encode(), headers=headers)
+        with urllib.request.urlopen(request, timeout=60) as r:
+            return json.load(r)
+
+    out = []
+    for site in SEARCH_SITES:
+        try:
+            out.append(search_summary(site, today, query(site, window, []), query(site, before, []),
+                                      query(site, window, ["query"], 1000)))
+        except Exception as e:
+            print(f"Google Search, {site} not read: {type(e).__name__} {getattr(e, 'code', '')}".rstrip(),
+                  file=sys.stderr)
+            out.append({"site": site, "error": type(e).__name__})
+    return out
 
 
 def sales_reports(start, end):
@@ -1126,6 +1291,11 @@ def collect(today):
     except (Exception, SystemExit) as e:
         print(f"SoundcheckPlayer site not read: {type(e).__name__}", file=sys.stderr)
         out["sp_site"] = None
+    try:
+        out["search"] = fetch_search(today)
+    except (Exception, SystemExit) as e:
+        print(f"Google Search not read: {type(e).__name__}", file=sys.stderr)
+        out["search"] = None
 
     wn.load_asc_secrets()
     mine = {e.strip().lower() for e in os.environ.get("MINE", "").split(",") if e.strip()}

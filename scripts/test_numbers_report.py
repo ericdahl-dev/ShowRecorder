@@ -524,6 +524,95 @@ class GlitchTipTests(unittest.TestCase):
         self.assertNotIn("note", nr.glitchtip_summary([], self.WEB, None, self.SINCE, self.NOW)["web"][0])
 
 
+def gsc_rows(*rows):
+    """A Search Console searchAnalytics response: each row (keys, clicks, impressions, position)."""
+    return {"rows": [{"keys": list(k), "clicks": c, "impressions": i, "ctr": c / i if i else 0, "position": p}
+                     for k, c, i, p in rows]} if rows else {"responseAggregationType": "byProperty"}
+
+
+class SearchTests(unittest.TestCase):
+    def test_reads_28_days_ending_3_days_ago_and_the_28_days_before(self):
+        now, before = nr.search_windows(D(2026, 12, 9))
+        self.assertEqual(now, wn.Window(D(2026, 11, 9), D(2026, 12, 6)))
+        self.assertEqual(before, wn.Window(D(2026, 10, 12), D(2026, 11, 8)))
+
+    def test_brand_queries_name_either_app_however_it_is_spaced(self):
+        for q in ("show recorder", "ShowRecorder app", "show-recorder x32", "soundcheck player", "sound check player",
+                  "soundcheckplayer ios"):
+            self.assertTrue(nr.is_brand(q), q)
+        for q in ("x32 multitrack recording iphone", "record a show", "virtual soundcheck xr18"):
+            self.assertFalse(nr.is_brand(q), q)
+
+    def test_sums_up_totals_against_before_with_the_top_queries_and_the_brand_split(self):
+        queries = gsc_rows(*[((f"x32 recording {i}",), 1, 10 + i, 20.0) for i in range(12)],
+                           (("showrecorder",), 9, 30, 1.2), (("record xr18 to iphone",), 3, 80, 8.5),
+                           (("show recorder app",), 2, 5, 1.0), (("ipad multitrack",), 0, 200, 40.0))
+        r = nr.search_summary("showrecorder.app", D(2026, 12, 9), gsc_rows(((), 30, 900, 18.24)),
+                              gsc_rows(((), 12, 400, 25.0)), queries)
+        self.assertEqual(r["site"], "showrecorder.app")
+        self.assertEqual((r["start"], r["end"]), ("2026-11-09", "2026-12-06"))
+        self.assertEqual(r["now"], {"clicks": 30, "impressions": 900, "position": 18.24})
+        self.assertEqual(r["before"], {"clicks": 12, "impressions": 400, "position": 25.0})
+        self.assertEqual([q["query"] for q in r["queries"][:2]], ["showrecorder", "record xr18 to iphone"])
+        self.assertEqual(len(r["queries"]), 10)
+        self.assertEqual(r["queries"][0], {"query": "showrecorder", "clicks": 9, "impressions": 30, "position": 1.2,
+                                           "brand": True})
+        self.assertEqual(r["brand"], {"queries": 2, "clicks": 11, "impressions": 35})
+        self.assertEqual(r["non_brand"], {"queries": 14, "clicks": 15, "impressions": 80 + 200 + sum(10 + i for i in range(12))})
+
+    def test_a_site_with_no_data_yet_has_no_totals(self):
+        r = nr.search_summary("soundcheckplayer.app", D(2026, 12, 9), gsc_rows(), gsc_rows(), gsc_rows())
+        self.assertIsNone(r["now"])
+        self.assertIsNone(r["before"])
+        self.assertEqual(r["queries"], [])
+        self.assertEqual(r["non_brand"], {"queries": 0, "clicks": 0, "impressions": 0})
+
+    def test_the_token_request_asks_only_to_read_search_console(self):
+        header, claims = nr.gsc_jwt_parts("reader@example.iam.gserviceaccount.com", 1000)
+        self.assertEqual(header, {"alg": "RS256", "typ": "JWT"})
+        self.assertEqual(claims, {"iss": "reader@example.iam.gserviceaccount.com",
+                                  "scope": "https://www.googleapis.com/auth/webmasters.readonly",
+                                  "aud": "https://oauth2.googleapis.com/token", "iat": 1000, "exp": 4600})
+
+
+SEARCH = [{"site": "showrecorder.app", "start": "2026-11-09", "end": "2026-12-06",
+           "now": {"clicks": 30, "impressions": 900, "position": 18.24},
+           "before": {"clicks": 12, "impressions": 400, "position": 25.0},
+           "queries": [{"query": "showrecorder", "clicks": 9, "impressions": 30, "position": 1.2, "brand": True},
+                       {"query": "<b>record xr18</b>", "clicks": 3, "impressions": 80, "position": 8.5, "brand": False}],
+           "brand": {"queries": 2, "clicks": 11, "impressions": 35},
+           "non_brand": {"queries": 14, "clicks": 15, "impressions": 358}},
+          {"site": "soundcheckplayer.app", "start": "2026-11-09", "end": "2026-12-06", "now": None, "before": None,
+           "queries": [], "brand": {"queries": 0, "clicks": 0, "impressions": 0},
+           "non_brand": {"queries": 0, "clicks": 0, "impressions": 0}}]
+
+
+class SearchRenderTests(unittest.TestCase):
+    def test_shows_each_sites_totals_against_before_and_its_top_queries(self):
+        n = numbers()
+        n["search"] = SEARCH
+        page = nr.render(n)
+        self.assertIn("<h2>Google Search</h2>", page)
+        self.assertIn("Search Console, Nov 9 – Dec 6 against the 28 days before", page)
+        for text in ("<td>showrecorder.app</td>", ">30 <span", "(12 before)", "900", "18.2", "(25.0 before)",
+                     "15 of 26", "names the query for 26 of the 30 clicks","<td>showrecorder</td>", "&lt;b&gt;record xr18&lt;/b&gt;", "No data yet"):
+            self.assertIn(text, page)
+        self.assertIn("soundcheckplayer.app has no search data yet", page)
+
+    def test_says_when_search_wasnt_read_and_leaves_it_out_for_an_old_numbers_json(self):
+        n = numbers()
+        n["search"] = None
+        self.assertIn("Google Search not read", nr.render(n))
+        self.assertNotIn("<h2>Google Search</h2>", nr.render(numbers()))
+
+    def test_a_site_that_failed_says_not_read(self):
+        n = numbers()
+        n["search"] = [SEARCH[0], {"site": "soundcheckplayer.app", "error": "HTTPError"}]
+        page = nr.render(n)
+        self.assertIn("<td>soundcheckplayer.app</td>", page)
+        self.assertIn("Not read", page)
+
+
 class BundleTests(unittest.TestCase):
     def test_holds_every_part_and_null_for_a_missing_file(self):
         now = datetime.datetime(2026, 11, 28, 21, 30, tzinfo=datetime.timezone.utc)
