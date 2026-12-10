@@ -1,0 +1,65 @@
+name: IndexNow
+
+# After a merge to main deploys the site (Coolify watches main and builds website/), tells IndexNow (Bing, and the
+# search engines that share it) which pages changed, so they are crawled again soon. website/scripts/indexnow.mjs
+# compares the live sitemap saved at the start of this run, before the deploy is live, with the live sitemap once it
+# is. It needs no secret: the IndexNow key is public by design (website/README.md, "IndexNow").
+# Run it by hand (Actions, IndexNow, Run workflow) to send every page in the sitemap, for example once after the key
+# file first goes live.
+on:
+  push:
+    branches: [main]
+    paths: ['website/**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# No concurrency group: a run waits for its own deploy, and two merges close together each send their own pages.
+
+jobs:
+  indexnow:
+    name: IndexNow
+    if: github.repository == 'ericdahl-dev/ShowRecorder'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      # First, while Coolify is still building: the sitemap as it is before this deploy.
+      - name: Save the live sitemap
+        if: github.event_name == 'push'
+        run: curl -fsS "https://showrecorder.app/sitemap.xml?indexnow=$(date +%s)" -o "$RUNNER_TEMP/before.xml"
+
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: website/.nvmrc
+
+      # A page's lastmod comes from lib/pageDates.ts, so a push that leaves it alone (styles, tests, a script) changes
+      # no page's lastmod and has nothing to send.
+      - name: Did a page's date move?
+        id: dates
+        if: github.event_name == 'push'
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          if git cat-file -e "$BEFORE^{commit}" 2>/dev/null && git diff --quiet "$BEFORE" HEAD -- website/lib/pageDates.ts; then
+            echo "lib/pageDates.ts did not change: no page to send."
+            echo "moved=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "moved=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      # Waits up to 15 minutes for the deploy. If the sitemap never changes (the deploy was live before it was saved),
+      # it sends the pages dated yesterday or today (UTC) instead.
+      - name: Send the changed pages
+        if: github.event_name == 'push' && steps.dates.outputs.moved == 'true'
+        working-directory: website
+        run: node scripts/indexnow.mjs --before "$RUNNER_TEMP/before.xml" --wait 900 --since "$(date -u -d yesterday +%F)"
+
+      - name: Send every page
+        if: github.event_name == 'workflow_dispatch'
+        working-directory: website
+        run: node scripts/indexnow.mjs --all --wait 60
