@@ -490,7 +490,7 @@ def search_section(search, collected_at):
         nb, b = s["non_brand"], s["brand"]
         named = nb["clicks"] + b["clicks"]
         rows.append([name, versus(now, before, "clicks"), versus(now, before, "impressions", lambda v: f"{v:,}"),
-                     versus(now, before, "position", lambda v: f"{v:.1f}"), f'{nb["clicks"]} of {named}'])
+                     versus(now, before, "position", lambda v: f"{v:.1f}"), f'{nb["clicks"]} of {named} named'])
         notes.append(f"{name}: Google names the query for {named} of the {plural(now['clicks'], 'click')}. Searches "
                      f"that don't name the app brought {plural(nb['clicks'], 'click')} and "
                      f"{plural(nb['impressions'], 'impression')} from {nb['queries']} "
