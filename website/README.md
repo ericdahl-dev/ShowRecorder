@@ -159,3 +159,32 @@ Coolify's proxy terminates TLS. nginx then:
 
 Internal links are plain `<a>`, not `next/link`: every click is a full page load (nothing is
 prefetched), so the inline script marks the current page's links on every page.
+
+## IndexNow
+
+After each deploy the site tells [IndexNow](https://www.indexnow.org) (Bing, and the search engines that share it)
+which pages changed, so they are crawled again within days rather than weeks.
+
+- The key is `public/4a26d578269ec27c4312fc52e8eaf533.txt`, served at
+  `https://showrecorder.app/4a26d578269ec27c4312fc52e8eaf533.txt` and holding just the key. It proves the site is
+  ours, and it is public by design: no secret is involved. `tests/indexNow.test.ts` checks there is exactly one.
+- `.github/workflows/indexnow.yml` runs on every push to `main` that touches `website/`. It saves the live sitemap
+  first, while Coolify is still building, and stops there if `lib/pageDates.ts` did not change (no page's `lastmod`
+  moved). Otherwise it runs `scripts/indexnow.mjs`, which waits up to 15 minutes for the deploy (the live sitemap
+  changes and the key file is served), then POSTs the new pages and the pages whose `lastmod` moved to
+  `https://api.indexnow.org/indexnow`. If the sitemap never changes (the deploy was live before it was saved), it
+  sends the pages dated yesterday or today instead.
+- Running the workflow by hand (Actions, IndexNow, Run workflow) sends every page in the sitemap.
+- Two edits to the same page on the same day leave its `lastmod` alone, so the second is not sent.
+
+Try it without sending anything:
+
+```sh
+cd website
+curl -s https://showrecorder.app/sitemap.xml > /tmp/before.xml
+node scripts/indexnow.mjs --before /tmp/before.xml --dry-run   # the changed pages (none, unless a deploy happened)
+node scripts/indexnow.mjs --all --dry-run                      # every page
+```
+
+To change the key, replace the file in `public/` (a new 32-character hex name holding the same text, e.g. from
+`openssl rand -hex 16`) and update this section.
