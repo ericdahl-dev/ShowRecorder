@@ -44,5 +44,15 @@ class RowsTests(unittest.TestCase):
         self.assertEqual(sw.rows({}, ["page"]), [])
 
 
+class TableTests(unittest.TestCase):
+    def test_a_table_that_hits_its_row_limit_says_it_was_capped(self):
+        body = {"dimensions": ["query"], "rowLimit": 2}
+        full = {"rows": [{"keys": ["a"], "clicks": 1, "impressions": 9, "ctr": 0.1, "position": 4},
+                         {"keys": ["b"], "clicks": 0, "impressions": 3, "ctr": 0, "position": 9}]}
+        self.assertTrue(sw.table(full, body)["capped"])
+        self.assertFalse(sw.table({"rows": full["rows"][:1]}, body)["capped"])
+        self.assertFalse(sw.table({}, body)["capped"])
+
+
 if __name__ == "__main__":
     unittest.main()

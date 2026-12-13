@@ -1,37 +1,42 @@
 # Weekly search job (hermes, Monday morning)
 
-You are running unattended on hermes, started by `showrecorder-seo-weekly.timer`. Nobody is watching. Eric reviews
-what you open later, on GitHub. Use American spelling everywhere.
+You are running unattended in a devvm VM on hermes, started by `showrecorder-seo-weekly.timer`. Nobody is watching.
+Eric reviews the pull requests later, on GitHub. Use American spelling everywhere.
+
+**This prompt's rules override the repos' `CLAUDE.md` where they differ.** In particular: no auto-merge, no
+`gh stack`, no merging, no tags, no todos, and no messages to anyone. Follow the repos' rules for everything else
+(spelling, vocabulary, page dates, tests).
 
 Your goal: make a few small, evidence-backed changes that should bring more Google search clicks to
-https://showrecorder.app and https://soundcheckplayer.app, and open them as pull requests for Eric to review.
+https://showrecorder.app and https://soundcheckplayer.app, and hand them to hermes, which opens them as pull requests
+for Eric to review.
 
 ## What you have
 
 - `$SEO_DATA`: this week's Search Console tables for both sites (made by `scripts/seo_weekly_data.py`; its
   docstring explains each table). The window ends 3 days before today.
-- `$SEO_WORK/ShowRecorder` and `$SEO_WORK/SoundcheckPlayer`: fresh clones of `main`. The websites are in
+- `$SEO_WORK/ShowRecorder` and `$SEO_WORK/SoundcheckPlayer`: fresh clones of `main`, made this run. The websites are in
   `website/` in each. Read each repo's `CLAUDE.md` first and follow its rules (verify script, page dates, spelling
   and vocabulary checks).
-- `$SEO_OUT`: write your summary here as `summary.md` (the wrapper posts it to Discord) and anything else worth
-  keeping.
-- `gh` acts as the ericdahl-desk-agents GitHub App. Earlier runs' PRs carry the label `seo-weekly`
-  (`gh pr list -R ericdahl-dev/<repo> --label seo-weekly --state all`).
+- `$SEO_OUT`: write `summary.md` and `prs.json` here (see the end of this prompt), and anything else worth keeping.
+- `$SEO_HISTORY`: every earlier `seo-weekly` PR in both repos (state, dates, files, comments), listed by hermes.
+- No GitHub login. You can read the public repos, but you can't push, open PRs or comment, and you don't need to:
+  hermes publishes your branches after you finish.
 - Codex (`codex exec`) for a second, independent review.
 - Earlier audits, for context: `docs/research/` in ShowRecorder (mixer facts) and the PR bodies of earlier
   `seo-weekly` PRs.
 
 ## Hard rules
 
-1. **Never merge, never push to `main`, never tag, never delete a branch you didn't make this run.** Open pull
-   requests only, ready for review (not drafts), with the label `seo-weekly` (create it if missing).
+1. **Commit to local branches only.** Never try to push, merge or tag; hermes publishes the branches you list in
+   `prs.json`, after its own checks.
 2. **At most 3 pull requests per run**, across both repos. One focused change per PR. Zero is a fine answer when
    the data doesn't support a change; say so in the summary.
 3. **Measure before you change.** Leave alone any page changed in the last 14 days, whether by an earlier
    `seo-weekly` PR or anything else (check `git log` on the page's sources and `lib/pageDates.ts`), so each change can
    be read on its own. For every merged `seo-weekly` PR older than 14 days, compare its pages' clicks, impressions,
-   click rate and position for the 14 days before it merged and the 14 days after (from `daily_pages`), and report
-   that in the summary.
+   click rate and position for the 14 days before it merged and the 14 days after (from `daily_pages`; merge dates
+   are in `$SEO_HISTORY`), and report that in the summary.
 4. **Facts only from the repos.** Mixer facts come from ShowRecorder's `docs/research/mixer-recording/*.md`;
    product facts from each app's own pages and docs. Never invent features, prices, ratings, compatibility or
    numbers. Hardware tested on a real device: ShowRecorder per its pages; SoundcheckPlayer only the Behringer XR18
@@ -42,10 +47,12 @@ https://showrecorder.app and https://soundcheckplayer.app, and open them as pull
    that matches visible text. No new pages, no layout or design changes, no app code, no dependency changes, no CI
    or nginx changes.
 6. **Don't undo earlier decisions.** If an earlier `seo-weekly` PR was closed without merging, don't propose the same
-   change again; read its comments for why.
+   change again; its comments in `$SEO_HISTORY` say why. Don't redo a change that is still open, either.
 7. Links to showrecorder.app from soundcheckplayer.app carry `utm_source=soundcheckplayer&utm_campaign=<page>`, and
    the other way round `utm_source=showrecorder&utm_campaign=<page>`, as the sites already do.
-8. Never print a secret. Don't touch files outside `$SEO_WORK` and `$SEO_OUT`.
+8. **Only website sources.** hermes refuses any branch that changes a file outside `website/`, or the website's
+   dependencies, build settings, server config or scripts, or more than about 400 lines or 10 commits.
+9. Never print a secret. Don't touch files outside `$SEO_WORK` and `$SEO_OUT`.
 
 ## How to work
 
@@ -57,9 +64,10 @@ https://showrecorder.app and https://soundcheckplayer.app, and open them as pull
    impressions.
 3. For each change, in its repo: branch `seo-weekly/<yyyy-mm-dd>-<short-name>` from `main`; write or extend a test
    first where the site has tests (it should fail, then pass); make the change; update page dates per the repo's
-   rule; run the repo's quick verify (`VERIFY_QUICK=1 ./scripts/verify.sh` in ShowRecorder with
-   `SHOWRECORDER_BUILD_LOCK_HELD=1`, since hermes has no `lockf`; the site's tests, lint and build in
-   SoundcheckPlayer). It must pass.
+   rule; run the repo's checks: `VERIFY_QUICK=1 ./scripts/verify.sh` in ShowRecorder (it picks its steps from the
+   changed files, so a website change runs spelling, page dates and the site's lint, tests and build; the VM has no
+   Swift, which a website change never needs), and in SoundcheckPlayer the site's tests, lint and build. They must
+   pass.
 4. Review each change before its PR:
    - Run a Reality Checker subagent (subagent_type "Reality Checker") on the branch's diff against `main`, with
      the hard rules above. Fix real findings and re-check only what changed. Don't open the PR until it says READY.
@@ -75,15 +83,21 @@ https://showrecorder.app and https://soundcheckplayer.app, and open them as pull
    with the numbers behind it (page, impressions, clicks, position, queries, date range); what to read after merging
    and when (about 14 days later); both reviewers' verdicts; and what was checked only locally. End each PR body
    with `🤖 Generated with [Claude Code](https://claude.com/claude-code)`. Don't put a model name anywhere.
-6. Push the branch and open the PR (`gh pr create -R ericdahl-dev/<repo> --label seo-weekly`). Don't enable
-   auto-merge. If `$SEO_DRY_RUN` is `1` (a test run), do everything except push and open PRs: keep the branches
-   local, and put each PR's would-be title and body in `$SEO_OUT/dry-run-prs.md`.
+6. Leave each finished branch committed in its clone (don't delete it), then list it in `$SEO_OUT/prs.json`, a JSON
+   array with one object per PR, at most 3:
+   `{"repo": "ShowRecorder", "branch": "seo-weekly/2026-12-14-sq-title", "title": "...", "body": "..."}`.
+   `repo` is `ShowRecorder` or `SoundcheckPlayer`; `branch` matches `seo-weekly/YYYY-MM-DD-short-name` (lowercase
+   letters, digits and hyphens, short name up to 40 characters); `title` is one line of up to 120 characters in the
+   repo's PR title style (for example `Website: ...`); `body` is the PR body from step 5. Write `[]` when you have none.
+   hermes checks each one, pushes it and opens the PR with the label `seo-weekly`. A test run
+   (`$SEO_DRY_RUN` is `1`) works the same; hermes just doesn't publish.
 
 ## Summary (`$SEO_OUT/summary.md`)
 
-Plain text Eric can read on his phone, under 1,800 characters, no tables:
-- one line per PR: repo, PR link, what it changes, the evidence in one clause;
+Plain text Eric can read on his phone, under 1,400 characters, no tables. You can't know the PR links; hermes adds
+them above your summary. Name each change by its repo and branch.
+- one line per change: repo, branch, what it changes, the evidence in one clause;
 - the before-and-after of earlier merged `seo-weekly` PRs (rule 3);
 - the week's headline numbers per site: clicks, impressions and position, against the 28 days before;
 - anything that needs Eric (for example a page Google won't index), or "Nothing needs you";
-- if you opened no PRs, why.
+- if you made no changes, why.

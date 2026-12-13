@@ -28,5 +28,35 @@ class TodoTests(unittest.TestCase):
         self.assertEqual(args["logged_by"], "hermes seo-weekly")
 
 
+class RpcTests(unittest.TestCase):
+    def test_a_json_rpc_error_is_a_failure(self):
+        with self.assertRaises(RuntimeError):
+            sn.check_rpc('{"jsonrpc":"2.0","id":1,"error":{"code":-32602,"message":"bad"}}')
+        with self.assertRaises(RuntimeError):
+            sn.check_rpc('event: message\ndata: {"jsonrpc":"2.0","id":1,"result":{"isError":true,"content":[]}}\n')
+
+    def test_a_tool_result_is_success(self):
+        sn.check_rpc('event: message\ndata: {"jsonrpc":"2.0","id":1,"result":{"content":[{"type":"text"}]}}\n')
+        sn.check_rpc('{"jsonrpc":"2.0","id":1,"result":{"content":[]}}')
+
+
+class FallbackTests(unittest.TestCase):
+    def test_a_failed_discord_post_falls_back_to_a_todo(self):
+        calls = []
+
+        def discord(summary):
+            calls.append("discord")
+            raise OSError("webhook gone")
+
+        sent = sn.deliver("x", {"DISCORD_HERMES_WEBHOOK": "u"}, discord, lambda s: calls.append("todo"))
+        self.assertEqual(calls, ["discord", "todo"])
+        self.assertIn("todo", sent)
+
+    def test_without_a_webhook_it_goes_straight_to_a_todo(self):
+        calls = []
+        sn.deliver("x", {}, lambda s: calls.append("discord"), lambda s: calls.append("todo"))
+        self.assertEqual(calls, ["todo"])
+
+
 if __name__ == "__main__":
     unittest.main()

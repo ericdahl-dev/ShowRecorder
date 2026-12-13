@@ -1,53 +1,108 @@
 #!/bin/bash
-# Weekly on hermes, Monday morning (README.md here, "Weekly search job"): pulls Search Console data for showrecorder.app
-# and soundcheckplayer.app, runs Claude Code headless on seo-weekly-prompt.md to open up to 3 small search PRs (never
-# merged), and posts the summary to Discord #hermes-home, or to Eric's todo list when the Discord webhook is missing.
+# Weekly on hermes, Monday morning (README.md here, "Weekly search job"). Pulls Search Console data for
+# showrecorder.app and soundcheckplayer.app, runs Claude Code headless in the seo-weekly devvm VM, then publishes up to
+# 3 of the agent's branches as PRs (never merged) and posts the summary to Discord #hermes-home, or to Eric's todo list
+# when Discord isn't set up or fails.
+#
+# The agent works inside the VM, which mounts only ~/seo-weekly and has no GitHub login, no Doppler and none of
+# hermes's keys. Everything that needs a secret runs here, outside the VM: the data pull, the publishing (as the
+# ericdahl-desk-agents GitHub App, one repo at a time) and the notice. What comes back from the VM is treated as data.
 # Secrets come from Doppler (ericdahl-dev/prd) at run time and are never printed.
-set -euo pipefail
+set -uo pipefail
 
-: "${SEO_HOME:=$HOME/.cache/seo-weekly}"
-SEO_WORK="$SEO_HOME/work"
-SEO_OUT="$SEO_HOME/runs/$(date +%F)"
-SEO_DATA="$SEO_OUT/search-console.json"
-export SEO_WORK SEO_OUT SEO_DATA
-# Codex (the second reviewer) is installed with the Hermes agent's Node, not on the login path.
-export PATH="$HOME/.hermes/node/bin:$HOME/.local/bin:$PATH"
-mkdir -p "$SEO_WORK" "$SEO_OUT"
-exec > >(tee -a "$SEO_OUT/run.log") 2>&1
+SEO_VM_HOME="$HOME/seo-weekly"                      # mounted in the VM: in/, work/, out/
+: "${SEO_HOME:=$HOME/.cache/seo-weekly}"            # hermes only: our own clone, logs, lock
+SEO_SRC="$SEO_HOME/src/ShowRecorder"
+SEO_RUN="$SEO_HOME/runs/$(date +%F)"
+DRY_RUN="${SEO_DRY_RUN:-0}"
+SEO_REF="${SEO_REF:-main}"                         # another branch only to test changes to this job before they merge
+export PATH="$HOME/.local/bin:$PATH"
+mkdir -p "$SEO_RUN" "$SEO_VM_HOME"
+exec > >(tee -a "$SEO_RUN/run.log") 2>&1
 
 exec 9>"$SEO_HOME/lock"
 flock -n 9 || { echo "another run holds the lock"; exit 0; }
 
-# Fresh clones of main, separate from ~/Projects/ShowRecorder (the hourly jobs reset that checkout).
-for repo in ShowRecorder SoundcheckPlayer; do
-  dir="$SEO_WORK/$repo"
-  [ -d "$dir/.git" ] || git clone -q "https://github.com/ericdahl-dev/$repo.git" "$dir"
-  git -C "$dir" fetch -q --prune origin
-  git -C "$dir" checkout -q --detach origin/main
-  git -C "$dir" reset -q --hard origin/main
-  git -C "$dir" clean -qfdx -e node_modules -e website/node_modules
+summary="$SEO_RUN/summary.md"
+rm -f "$summary" "$SEO_RUN/published.txt"
+step="starting"
+vm_up=0
+
+finish() {
+  local status=$?
+  set +e
+  [ "$vm_up" = 1 ] && (cd "$SEO_VM_HOME" && devvm stop --no-input --here)
+  {
+    [ "$DRY_RUN" = 1 ] && echo "TEST RUN: nothing was pushed or opened."
+    if [ -s "$SEO_RUN/published.txt" ]; then
+      echo "Published by hermes:"
+      cat "$SEO_RUN/published.txt"
+      echo
+    fi
+    if [ "$status" != 0 ]; then
+      echo "The run failed at: $step (exit $status). Log: $SEO_RUN/run.log on hermes."
+      echo
+    fi
+    if [ -s "$SEO_VM_HOME/out/summary.md" ]; then
+      echo "The agent's summary:"
+      head -c 1500 "$SEO_VM_HOME/out/summary.md"
+    else
+      echo "The agent wrote no summary."
+    fi
+  } > "$summary"
+  [ -s "$SEO_VM_HOME/out/summary.md" ] && cp "$SEO_VM_HOME/out/summary.md" "$SEO_RUN/agent-summary.md"
+  doppler run -p ericdahl-dev -c prd -- python3 "$SEO_SRC/scripts/seo_weekly_notify.py" "$summary"
+  exit "$status"
+}
+trap finish EXIT
+set -e
+
+step="updating hermes's own ShowRecorder clone"
+[ -d "$SEO_SRC/.git" ] || git clone -q https://github.com/ericdahl-dev/ShowRecorder.git "$SEO_SRC"
+git -C "$SEO_SRC" fetch -q --prune origin "+refs/heads/$SEO_REF:refs/remotes/origin/$SEO_REF"
+git -C "$SEO_SRC" checkout -q --detach "origin/$SEO_REF"
+git -C "$SEO_SRC" reset -q --hard "origin/$SEO_REF"
+
+step="preparing the VM's in/ and out/ folders"
+rm -rf "$SEO_VM_HOME/in" "$SEO_VM_HOME/out"
+mkdir -p "$SEO_VM_HOME/in/agents" "$SEO_VM_HOME/out"
+cp "$SEO_SRC/scripts/hermes/seo-weekly-prompt.md" "$SEO_VM_HOME/in/prompt.md"
+cp "$SEO_SRC/scripts/hermes/seo-weekly-vm" "$SEO_VM_HOME/in/seo-weekly-vm"
+for agent in testing-reality-checker engineering-minimal-change-engineer; do
+  cp "$SEO_SRC/.claude/agents/$agent.md" "$SEO_VM_HOME/in/agents/"
 done
 
-doppler run -p ericdahl-dev -c prd -- python3 "$SEO_WORK/ShowRecorder/scripts/seo_weekly_data.py" "$SEO_DATA"
+step="pulling Search Console data"
+doppler run -p ericdahl-dev -c prd -- python3 "$SEO_SRC/scripts/seo_weekly_data.py" \
+  "$SEO_VM_HOME/in/search-console.json"
 
-# Claude loads subagents from the folder it runs in, which holds both clones: give it ShowRecorder's Reality Checker.
-mkdir -p "$SEO_WORK/.claude/agents"
-cp "$SEO_WORK/ShowRecorder/.claude/agents/testing-reality-checker.md" "$SEO_WORK/.claude/agents/"
+step="listing earlier seo-weekly PRs"
+for repo in ShowRecorder SoundcheckPlayer; do
+  gh pr list -R "ericdahl-dev/$repo" --label seo-weekly --state all --limit 100 \
+    --json number,url,title,state,createdAt,mergedAt,closedAt,headRefName,files,comments
+done | python3 -c 'import json,sys; print(json.dumps([p for line in sys.stdin for p in json.loads(line)], indent=1))' \
+  > "$SEO_VM_HOME/in/seo-weekly-prs.json"
 
-PROMPT="$(cat "$SEO_WORK/ShowRecorder/scripts/hermes/seo-weekly-prompt.md")"
-status=0
-cd "$SEO_WORK"
-# The agent gets only Claude Code's own sign-in token from Doppler, not the rest of prd, since it has a shell.
-CLAUDE_CODE_OAUTH_TOKEN="$(doppler secrets get CLAUDE_CODE_OAUTH_TOKEN --plain -p ericdahl-dev -c prd)" \
-  timeout 4h claude -p "$PROMPT" --permission-mode dontAsk \
-  --allowedTools "Bash Read Edit Write Glob Grep Agent TodoWrite WebSearch WebFetch" \
-  --max-turns 600 > "$SEO_OUT/claude.txt" || status=$?
+step="giving devvm Claude Code's token (it stays on hermes; the VM gets a placeholder)"
+cd "$SEO_VM_HOME"
+doppler secrets get CLAUDE_CODE_OAUTH_TOKEN --plain -p ericdahl-dev -c prd | devvm secret set claude --stdin --no-input
 
-summary="$SEO_OUT/summary.md"
-if [ ! -s "$summary" ]; then
-  printf 'Weekly search job on hermes ended without a summary (exit %s). Log: %s on hermes.\n' "$status" \
-    "$SEO_OUT/run.log" > "$summary"
-fi
+step="starting the VM"
+vm_up=1
+devvm host --no-input --here < /dev/null
 
-doppler run -p ericdahl-dev -c prd -- python3 "$SEO_WORK/ShowRecorder/scripts/seo_weekly_notify.py" "$summary"
-exit "$status"
+step="running the agent in the VM"
+# A login shell: that's where devvm puts the placeholder tokens. In the VM, ~ is another folder; the mount keeps
+# this path.
+timeout 4h30m ssh -F "$HOME/.local/share/devvm/ssh_config" -o BatchMode=yes devvm-seo-weekly \
+  "SEO_DRY_RUN=$DRY_RUN bash -l '$SEO_VM_HOME/in/seo-weekly-vm'" < /dev/null
+
+step="stopping the VM"
+devvm stop --no-input --here
+vm_up=0
+
+step="publishing the agent's branches"
+publish_args=("$SEO_VM_HOME/out/prs.json" "$SEO_VM_HOME/work" "$SEO_HOME/scratch" "$SEO_RUN/published.txt")
+[ "$DRY_RUN" = 1 ] && publish_args+=(--dry-run)
+python3 "$SEO_SRC/scripts/seo_weekly_publish.py" "${publish_args[@]}"
+step="done"

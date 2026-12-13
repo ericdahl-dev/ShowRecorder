@@ -44,19 +44,46 @@ Run one now: `systemctl --user start showrecorder-numbers-page.service`; logs: `
 time). It is the first job here that writes: it opens pull requests, and never merges them.
 
 1. `scripts/seo_weekly_data.py` pulls Search Console tables for showrecorder.app and soundcheckplayer.app (read-only
-   service account, `GSC_SERVICE_ACCOUNT_JSON`).
-2. Claude Code runs headless on `seo-weekly-prompt.md` in fresh clones of both repos under `~/.cache/seo-weekly/work`,
-   kept apart from `~/Projects/ShowRecorder`, which the hourly jobs reset. It opens up to 3 small search PRs a week:
-   titles, descriptions, FAQs, internal links and structured data. Every PR is labeled `seo-weekly`. Before opening a
-   PR, it has the change reviewed twice: by the repo's Reality Checker (`.claude/agents/testing-reality-checker.md`,
-   which the wrapper copies next to the clones) and by Codex (`~/.hermes/node/bin/codex`). It leaves alone any page
-   changed in the last 14 days, and reports how earlier merged PRs did.
-3. `scripts/seo_weekly_notify.py` posts the summary to Discord #hermes-home (`DISCORD_HERMES_WEBHOOK`). Until that
-   webhook is in Doppler, it logs a todo on app.ericdahl.dev/todos instead (`OPS_MCP_TOKEN`).
+   service account, `GSC_SERVICE_ACCOUNT_JSON`). The wrapper also lists earlier `seo-weekly` PRs.
+2. Claude Code runs headless on `seo-weekly-prompt.md` inside the `seo-weekly` devvm VM (`seo-weekly-vm`), in fresh
+   clones of both repos. It makes up to 3 small search changes a week (titles, descriptions, FAQs, internal links,
+   structured data), each on a local branch, reviewed first by the repo's Reality Checker
+   (`.claude/agents/testing-reality-checker.md`) and then by Codex. It leaves alone any page changed in the last 14
+   days, and reports how earlier merged changes did.
+3. `scripts/seo_weekly_publish.py`, back on hermes, checks the branches the agent lists (at most 3, `seo-weekly/`
+   names, website sources only, small), then pushes them and opens the PRs, labeled `seo-weekly`, as the
+   ericdahl-desk-agents GitHub App with a token for that one repo. The App must be installed on ShowRecorder and
+   SoundcheckPlayer.
+4. `scripts/seo_weekly_notify.py` posts a summary with the PR links to Discord #hermes-home
+   (`DISCORD_HERMES_WEBHOOK`). Without a working webhook, it logs a todo on app.ericdahl.dev/todos instead
+   (`OPS_MCP_TOKEN`). A failed run still sends a notice, saying which step failed.
 
-The agent gets only `CLAUDE_CODE_OAUTH_TOKEN` from Doppler, not the rest of `prd`. `gh` and `git push` act as the
-ericdahl-desk-agents GitHub App, which must be installed on ShowRecorder and SoundcheckPlayer. Each run's data, log,
-agent output and summary are in `~/.cache/seo-weekly/runs/YYYY-MM-DD/`.
+**What the agent can reach.** The VM mounts only `~/seo-weekly` (`in/`, `work/`, `out/`), not the home folder, so it
+can't see Doppler, the GitHub App key, hermes's `gh` login or any other key. Its network is devvm's allowlist: Anthropic
+and OpenAI, GitHub (read only: it has no GitHub token), npm, PyPI, OS packages and the two sites. Claude Code's token
+(`CLAUDE_CODE_OAUTH_TOKEN` from Doppler) stays on hermes in devvm's secret store; the VM gets a placeholder that devvm's
+proxy swaps for the real one on the way to Anthropic. Codex signs in with `OPENAI_API_KEY` (Eric, 2026-12-13), which
+does sit in the VM: Codex can't use the placeholder scheme. Nothing in the VM can push, merge or tag, and hermes treats
+what comes back (branches, `prs.json`, the summary) as data: git hooks are off when it fetches the branches.
+
+Each run's log and summaries are in `~/.cache/seo-weekly/runs/YYYY-MM-DD/`; the agent's own output is in
+`~/seo-weekly/out/` until the next run.
+
+One-time setup (done 2026-12-13; repeat if the VM is ever deleted):
+
+```bash
+mkdir -p ~/seo-weekly && cd ~/seo-weekly
+devvm --no-input --here --agents claude,codex --tools node,python --layers none --network allowlist --ports none \
+  --no-git-protect --cpus 4 --memory 6 < /dev/null
+# devvm 0.1.0's base image lacks jq, which devvm's own setup needs: install it in the VM once.
+vm="$(devvm limactl list -q | grep '^devvm-seo-weekly-')"
+devvm limactl shell "$vm" -- sudo apt-get update && devvm limactl shell "$vm" -- sudo apt-get install -y jq
+doppler secrets get OPENAI_API_KEY --plain -p ericdahl-dev -c prd | devvm agent login codex --api-key --stdin --no-input
+devvm network allow showrecorder.app soundcheckplayer.app --no-input
+devvm stop --no-input --here
+```
+
+The wrapper sets Claude Code's devvm secret from Doppler on every run. Then install the timer:
 
 ```bash
 cd ~/Projects/ShowRecorder/scripts/hermes
@@ -65,5 +92,5 @@ install -m 644 showrecorder-seo-weekly.service showrecorder-seo-weekly.timer ~/.
 systemctl --user daemon-reload && systemctl --user enable --now showrecorder-seo-weekly.timer
 ```
 
-Test run that opens nothing: `SEO_DRY_RUN=1 showrecorder-seo-weekly`. Its would-be PRs land in the run folder's
-`dry-run-prs.md`. Logs: `journalctl --user -u showrecorder-seo-weekly`.
+Test run that publishes nothing: `SEO_DRY_RUN=1 showrecorder-seo-weekly` (`SEO_REF=<branch>` tests a branch of this
+job before it merges). Logs: `journalctl --user -u showrecorder-seo-weekly`.

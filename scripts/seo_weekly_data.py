@@ -54,6 +54,12 @@ def rows(response, dimensions):
              "ctr": r["ctr"], "position": r["position"]} for r in response.get("rows", [])]
 
 
+def table(response, request_body):
+    """One table: the request, its rows, and whether it hit rowLimit (so more rows exist than it holds)."""
+    found = rows(response, request_body["dimensions"])
+    return {"request": request_body, "rows": found, "capped": len(found) >= request_body["rowLimit"]}
+
+
 def pull(today, token):
     out = {"pulled_on": today.isoformat(), "sites": {}}
     for site in SITES:
@@ -64,10 +70,11 @@ def pull(today, token):
                                                  method="POST", headers={"Authorization": f"Bearer {token}",
                                                                          "Content-Type": "application/json"})
                 with urllib.request.urlopen(request, timeout=120) as r:
-                    tables[name] = {"request": request_body,
-                                    "rows": rows(json.load(r), request_body["dimensions"])}
+                    tables[name] = table(json.load(r), request_body)
         except urllib.error.HTTPError as e:
             tables = {"error": f"HTTP {e.code}"}
+        except (urllib.error.URLError, TimeoutError, ValueError) as e:  # network down, slow, or not JSON
+            tables = {"error": type(e).__name__}
         out["sites"][site] = tables
     return out
 
