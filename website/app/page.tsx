@@ -11,7 +11,7 @@ import { newestRelease } from "@/lib/changelog";
 import { PAGES, pageMetadata } from "@/lib/metadata";
 import { SHOTS } from "@/lib/screenshots";
 import { PRO_PRICE_TEXT, ctaNote } from "@/lib/site";
-import { faqPageJsonLd, jsonLdScript, softwareApplicationJsonLd } from "@/lib/structuredData";
+import { faqPageJsonLd, jsonLdScript, softwareApplicationJsonLd, webSiteJsonLd } from "@/lib/structuredData";
 
 export const metadata = pageMetadata(PAGES.home);
 
@@ -258,6 +258,7 @@ export default function Home() {
         }}
       />
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdScript(faqPageJsonLd(faqs)) }} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdScript(webSiteJsonLd()) }} />
       {/* Hero (triptych, as on soundcheckplayer.app): the headline, a collage of the app's own screens that changes
           set every 2.8 s, and the App Store badge with the beta link and what works. */}
       <section id="top" className="hero hero--triptych" data-enter aria-labelledby="hero-title">
