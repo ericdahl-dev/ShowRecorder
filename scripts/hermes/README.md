@@ -44,10 +44,12 @@ Run one now: `systemctl --user start showrecorder-numbers-page.service`; logs: `
 time). It is the first job here that writes: it opens pull requests, and never merges them.
 
 1. `scripts/seo_weekly_data.py` pulls Search Console tables for showrecorder.app and soundcheckplayer.app (read-only
-   service account, `GSC_SERVICE_ACCOUNT_JSON`). The wrapper also lists earlier `seo-weekly` PRs.
+   service account, `GSC_SERVICE_ACCOUNT_JSON`) and, for answer engines, visits from ChatGPT, Gemini, Perplexity,
+   Claude and Copilot per page from PostHog (`POSTHOG_PERSONAL_API_KEY`, read only; a PostHog failure leaves the
+   search tables in place). The wrapper also lists earlier `seo-weekly` PRs.
 2. Claude Code runs headless on `seo-weekly-prompt.md` inside the `seo-weekly` devvm VM (`seo-weekly-vm`), in fresh
    clones of both repos. It makes up to 3 small search changes a week (titles, descriptions, FAQs, internal links,
-   structured data), each on a local branch, reviewed first by the repo's Reality Checker
+   structured data, answer-first openings, `llms.txt` kept in step with the pages), each on a local branch, reviewed first by the repo's Reality Checker
    (`.claude/agents/testing-reality-checker.md`) and then by Codex. It leaves alone any page changed in the last 14
    days, and reports how earlier merged changes did.
 3. `scripts/seo_weekly_publish.py`, back on hermes, checks the branches the agent lists (at most 3, `seo-weekly/`
