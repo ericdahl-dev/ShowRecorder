@@ -47,6 +47,8 @@ copy_out() {
     src="$SEO_VM_HOME/out/$f"
     if [ -f "$src" ] && [ ! -L "$src" ] && [ "$(stat -c %s "$src")" -le 209715200 ]; then
       cp --no-dereference -- "$src" "$OUT/$f"
+      # The VM is stopped, so nothing can swap the file meanwhile; still, never keep a link.
+      if [ -L "$OUT/$f" ] || [ ! -f "$OUT/$f" ]; then rm -f -- "$OUT/$f"; fi
     fi
   done
 }
@@ -54,8 +56,11 @@ copy_out() {
 finish() {
   local status=$?
   set +e
-  [ "$vm_up" = 1 ] && (cd "$SEO_VM_HOME" && devvm stop --no-input --here)
-  [ "$vm_ran" = 1 ] && [ ! -d "$OUT" ] && copy_out
+  if [ "$vm_up" = 1 ]; then
+    (cd "$SEO_VM_HOME" && devvm stop --no-input --here) && vm_up=0
+  fi
+  # Only once the VM is surely down: while it runs, it could swap a file for a link between check and copy.
+  [ "$vm_up" = 0 ] && [ "$vm_ran" = 1 ] && [ ! -d "$OUT" ] && copy_out
   {
     [ "$DRY_RUN" = 1 ] && echo "TEST RUN: nothing was pushed or opened."
     if [ -s "$SEO_RUN/published.txt" ]; then
@@ -112,7 +117,7 @@ import json, sys
 prs = [p for line in sys.stdin for p in json.loads(line)]
 for p in prs:  # only Eric'"'"'s comments reach the agent: anyone can comment on a public repo
     p["comments"] = [{"body": c["body"], "createdAt": c["createdAt"]} for c in p["comments"]
-                     if c.get("author", {}).get("login") == "Skeyelab"]
+                     if (c.get("author") or {}).get("login") == "Skeyelab"]
 print(json.dumps(prs, indent=1))' \
   > "$SEO_VM_HOME/in/seo-weekly-prs.json"
 
@@ -121,6 +126,9 @@ cd "$SEO_VM_HOME"
 doppler secrets get CLAUDE_CODE_OAUTH_TOKEN --plain -p ericdahl-dev -c prd | devvm secret set claude --stdin --no-input
 
 step="starting the VM"
+# devvm reads some files in its project folder (a devcontainer, mise settings) on start; the agent can write there.
+rm -rf "$SEO_VM_HOME/.devcontainer" "$SEO_VM_HOME/.devcontainer.json" "$SEO_VM_HOME/mise.toml" \
+  "$SEO_VM_HOME/.mise.toml" "$SEO_VM_HOME/.tool-versions"
 vm_up=1
 vm_ran=1
 devvm host --no-input --here < /dev/null
@@ -130,7 +138,7 @@ step="running the agent in the VM"
 # (whose last test fails under set -e) never turns the script's exit 0 into 1. In the VM, ~ is another folder; the
 # mount keeps this path.
 timeout 270m ssh -F "$HOME/.local/share/devvm/ssh_config" -o BatchMode=yes devvm-seo-weekly \
-  "SEO_DRY_RUN=$DRY_RUN bash -lc 'exec bash $SEO_VM_HOME/in/seo-weekly-vm'" < /dev/null || agent_status=$?
+  "SEO_DRY_RUN=$DRY_RUN bash -lc 'exec bash \"$SEO_VM_HOME/in/seo-weekly-vm\"'" < /dev/null || agent_status=$?
 
 step="stopping the VM"
 devvm stop --no-input --here
@@ -140,8 +148,9 @@ copy_out
 step="publishing the agent's branches"
 publish_args=("$OUT/prs.json" "$OUT" "$SEO_HOME/scratch" "$SEO_RUN/published.txt")
 [ "$DRY_RUN" = 1 ] && publish_args+=(--dry-run)
-# Under doppler run so the publisher can refuse PR text or lines that contain a key the agent could have seen.
-doppler run -p ericdahl-dev -c prd -- python3 "$SEO_SRC/scripts/seo_weekly_publish.py" "${publish_args[@]}"
+# With the two keys the agent could have seen (and no others), so the publisher can refuse text that contains them.
+doppler run -p ericdahl-dev -c prd --only-secrets OPENAI_API_KEY --only-secrets CLAUDE_CODE_OAUTH_TOKEN -- \
+  python3 "$SEO_SRC/scripts/seo_weekly_publish.py" "${publish_args[@]}"
 if [ "$agent_status" != 0 ]; then
   step="the agent itself (exit $agent_status; branches it had finished were still checked)"
   exit "$agent_status"

@@ -33,7 +33,7 @@ echo "claude exited $status"
 # hermes reads branches only from bundles (plain files), never from these clones. Bundle whatever is finished, even
 # if Claude stopped early.
 for repo in ShowRecorder SoundcheckPlayer; do
-  if git -C "$SEO_WORK/$repo" for-each-ref --format='%(refname)' 'refs/heads/seo-weekly/' | grep -q .; then
+  if [ -n "$(git -C "$SEO_WORK/$repo" for-each-ref --format='%(refname)' 'refs/heads/seo-weekly/')" ]; then
     git -C "$SEO_WORK/$repo" bundle create "$SEO_OUT/$repo.bundle" --branches='seo-weekly/*' --not origin/main \
       || echo "no bundle for $repo"
   fi

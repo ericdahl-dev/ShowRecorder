@@ -71,7 +71,8 @@ class PathTests(unittest.TestCase):
                      "website/.npmrc", "website/.github/x.yml", "website/.yarnrc.yml", "website/vitest.config.mts",
                      "website/eslint.config.mjs", "website/scripts/page-dates.mjs", "website/lib/run.sh",
                      "website/app/.env", "website/lib/x.config.ts", "website/app/../package.json",
-                     "website/public/logo.png", "website/mdx-components.tsx"]:
+                     "website/public/logo.png", "website/mdx-components.tsx", "website/app/package.json",
+                     "website/lib/tsconfig.json", "website/lib/tsconfig.base.json"]:
             self.assertTrue(sp.path_problems([path]), path)
 
     def test_an_empty_change_is_refused(self):
@@ -153,6 +154,24 @@ class BranchCheckTests(unittest.TestCase):
         self.run_git("-C", self.vm, "add", "-A")
         self.run_git("-C", self.vm, "commit", "-qm", "bin")
         self.assertTrue(self.check())
+
+    def test_hermes_publishes_one_commit_of_its_own_without_the_agents_history(self):
+        self.commit("website/app/leak.ts", "k = 'sk-" + "B" * 40 + "'\n")
+        self.run_git("-C", self.vm, "rm", "-q", "website/app/leak.ts")
+        self.run_git("-C", self.vm, "commit", "-qm", "key sk-" + "C" * 40)
+        self.commit("website/app/page.tsx", "new\n")
+        self.assertEqual(self.check(), [])
+        sha = sp.squash(self.clean, "seo-weekly/2026-12-14-x", "Website: a title")
+        parents = subprocess.run(["git", "-C", self.clean, "rev-list", "--parents", "-n1", sha], check=True,
+                                 capture_output=True, text=True).stdout.split()
+        main = subprocess.run(["git", "-C", self.clean, "rev-parse", "origin/main"], check=True,
+                              capture_output=True, text=True).stdout.strip()
+        self.assertEqual(parents[1:], [main])
+        log = subprocess.run(["git", "-C", self.clean, "log", "-p", "--format=%an %ae%n%B", f"{main}..{sha}"],
+                             check=True, capture_output=True, text=True).stdout
+        self.assertNotIn("sk-", log)
+        self.assertIn("Website: a title", log)
+        self.assertIn("new", log)
 
     def test_a_secret_in_an_added_line_is_refused(self):
         self.commit("website/app/page.tsx", "const k = 'sk-proj-" + "a" * 40 + "'\n")

@@ -11,7 +11,8 @@ untrusted. For each entry it:
   config of the agent's repo is ever read);
 - refuses anything but source files under website/app, components, lib and tests; renames, symlinks, submodules
   and binary files; secrets in added lines; and more than a small change;
-- pushes it and opens a PR labeled `seo-weekly` as the ericdahl-desk-agents GitHub App, with a token for that one
+- squashes it into one commit made on hermes (so the agent's commit history and messages never leave hermes);
+- pushes that and opens a PR labeled `seo-weekly` as the ericdahl-desk-agents GitHub App, with a token for that one
   repo.
 It never merges, never touches `main` and never tags. At most 3 PRs a run. Each result line is written as it
 happens, so a crash still leaves the PRs already opened on record.
@@ -34,7 +35,8 @@ MAX_CHANGED_LINES = 400
 BRANCH = re.compile(r"seo-weekly/\d{4}-\d{2}-\d{2}-[a-z0-9][a-z0-9-]{0,39}")
 # Page sources only. Config files, dotfiles, scripts and assets are refused even inside these folders.
 ALLOWED_PATH = re.compile(r"website/(app|components|lib|tests)/([\w@\[\]().-]+/)*[\w@\[\]().-]+\.(tsx?|mdx?|css|json)")
-REFUSED_NAME = re.compile(r"(^|/)\.|\.config\.")
+# Dotfiles, *.config.*, and nested package.json / tsconfig*.json, which change how a folder's modules build.
+REFUSED_NAME = re.compile(r"(^|/)\.|\.config\.|(^|/)(package\.json|tsconfig[^/]*\.json)$")
 SECRET = re.compile(r"sk-[A-Za-z0-9_-]{20,}|gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,}"
                     r"|-----BEGIN [A-Z ]*PRIVATE KEY-----|AKIA[0-9A-Z]{16}|xox[abposr]-[A-Za-z0-9-]{10,}")
 LABEL = "seo-weekly"
@@ -148,6 +150,20 @@ def check_branch(clean, bundle, branch):
     return problems + size_problems(commits, changed)
 
 
+HERMES_IDENTITY = {"GIT_AUTHOR_NAME": "hermes seo-weekly", "GIT_AUTHOR_EMAIL": "seo-weekly@hermes.invalid",
+                   "GIT_COMMITTER_NAME": "hermes seo-weekly", "GIT_COMMITTER_EMAIL": "seo-weekly@hermes.invalid"}
+
+
+def squash(clean, branch, title):
+    """One commit made here from the branch's checked tree, on top of main: the agent's own commits, their messages
+    and anything it added and later removed never leave hermes."""
+    base = git(clean, "merge-base", "origin/main", branch).strip()
+    message = f"{title}\n\nMade by the weekly search job on hermes.\n\nCo-Authored-By: Claude <noreply@anthropic.com>\n"
+    env = dict(os.environ, **HERMES_IDENTITY)
+    return subprocess.run(["git", "-C", clean, "commit-tree", f"{branch}^{{tree}}", "-p", base, "-F", "-"],
+                          input=message, check=True, capture_output=True, text=True, env=env).stdout.strip()
+
+
 def app_token(repo):
     return subprocess.run([os.path.expanduser("~/.local/bin/gh-app-token"), OWNER, "--repo", repo, "--permissions",
                            "contents=write,pull_requests=write,issues=write"],
@@ -165,8 +181,9 @@ def publish(entry, clean, dry_run):
     repo, branch = entry["repo"], entry["branch"]
     if dry_run:
         return f"would open: {repo} {branch}: {entry['title']}"
+    commit = squash(clean, branch, entry["title"])
     token = app_token(repo)
-    git(clean, "push", "-q", "origin", f"refs/heads/{branch}:refs/heads/{branch}", env=auth_env(token))
+    git(clean, "push", "-q", "origin", f"{commit}:refs/heads/{branch}", env=auth_env(token))
     gh_env = dict(os.environ, GH_TOKEN=token)
     subprocess.run(["/usr/bin/gh", "label", "create", LABEL, "-R", f"{OWNER}/{repo}", "--color", "0E8A16",
                     "--description", "Opened by the weekly search job on hermes"],

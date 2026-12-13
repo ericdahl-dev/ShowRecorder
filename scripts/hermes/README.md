@@ -52,7 +52,8 @@ time). It is the first job here that writes: it opens pull requests, and never m
    days, and reports how earlier merged changes did.
 3. `scripts/seo_weekly_publish.py`, back on hermes, checks the branches the agent lists (at most 3, `seo-weekly/`
    names; only page sources under `website/app`, `components`, `lib` and `tests`; no renames, symlinks, binaries
-   or secrets; small), then pushes them and opens the PRs, labeled `seo-weekly`, as the ericdahl-desk-agents GitHub
+   or secrets; small), squashes each into one commit made on hermes (the agent's own commits and messages never
+   leave hermes), then pushes them and opens the PRs, labeled `seo-weekly`, as the ericdahl-desk-agents GitHub
    App with a token for that one repo. The App must be installed on ShowRecorder and
    SoundcheckPlayer.
 4. `scripts/seo_weekly_notify.py` posts a summary with the PR links to Discord #hermes-home
