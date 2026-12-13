@@ -716,6 +716,14 @@ export const UI24R_GUIDE_FAQS: readonly Faq[] = [
     a: "Yes, up to 22 tracks to a USB drive in the front MEDIA - REC socket. Harman asks for a FAT32 drive of 32 GB or less that reads and writes at 25 MB/s or faster. The file format is not stated by Soundcraft; a 2017 review says WAV or FLAC, set in the settings page.",
   },
   {
+    q: "How do I multitrack record a Ui24R to a USB drive?",
+    a: "Plug the drive into the front MEDIA - REC socket. The Ui24R records up to 22 tracks, which any DAW can import, and it also makes 2-track stereo recordings. Harman asks for a drive formatted FAT32, 32 GB or less, that reads and writes at 25 MB/s or faster; the manual says multitrack playback from the drive needs USB 3.0 at 25 MB/s. An SD or microSD card in a USB adapter also works (FAT32, 32 GB or less, UHS-3 or V30).",
+  },
+  {
+    q: "What format does a USB drive need for the Ui24R?",
+    a: "FAT32 only, 32 GB or less, reading and writing at 25 MB/s or faster (Harman). A fast FAT32 stick of 32 GB or less is getting hard to find; an SD or microSD card in a USB adapter, FAT32 and 32 GB or less, also works.",
+  },
+  {
     q: "Does the Ui24R need a driver on a Mac?",
     a: "No. Harman: \"Yes, the Ui24R is Core Audio compliant. If you are using a Mac, the Mac will recognize the Ui24R as an Audio Interface automatically.\" Windows needs the Soundcraft Multi-Channel USB Audio Driver, V3.20 or later.",
   },
