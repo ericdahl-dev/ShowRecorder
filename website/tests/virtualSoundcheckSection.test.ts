@@ -3,6 +3,7 @@ import path from "node:path";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import GuidesHubPage from "@/app/guides/record/page";
+import { useMDXComponents as mdxComponents } from "@/mdx-components";
 import { KEPT_HEADING_IDS, headingId, pageHeadingId } from "@/lib/headingId";
 import { TAP_POINT_GUIDE } from "@/lib/mixerGuides";
 import { SOUNDCHECKPLAYER_URL, soundcheckPlayerLink } from "@/lib/site";
@@ -175,11 +176,14 @@ describe("each mixer guide's virtual soundcheck section", () => {
   });
 
   it("keeps the XR18 and X32 sections' old ids, which the hub links to", () => {
+    const H2 = mdxComponents({}).h2 as (p: { children?: string }) => ReturnType<typeof createElement>;
     for (const slug of ["xr18", "x32"]) {
       const heading = mdxOf(slug).match(/^## (Record for a virtual soundcheck on [^\n]+)$/m)?.[1] ?? "";
       const id = pageHeadingId(heading);
       expect(id).toBe(`${slug}-playback-for-virtual-soundcheck`);
       expect(section).toContain(`href="/guides/record/${slug}#${id}"`);
+      // The id the page renders, through mdx-components.tsx.
+      expect(renderToStaticMarkup(createElement(H2, null, heading))).toBe(`<h2 id="${id}">${heading}</h2>`);
     }
     expect(Object.keys(KEPT_HEADING_IDS)).toHaveLength(2);
   });
