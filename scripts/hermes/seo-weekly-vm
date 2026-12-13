@@ -1,6 +1,6 @@
 #!/bin/bash
 # Runs inside the seo-weekly devvm VM on hermes, started by seo-weekly (README.md here, "Weekly search job"). The VM
-# mounts only ~/seo-weekly and has no GitHub login, so the agent can read and commit but not push. The wrapper on
+# mounts only ~/seo-weekly and has no GitHub login, so the agent can commit but not push. The wrapper on
 # hermes copies this script, the prompt and the agent definitions into in/ before every run, and afterwards publishes
 # the branches listed in out/prs.json itself. Claude Code's token is a placeholder here; devvm's proxy adds the real
 # one on the way out.
@@ -14,11 +14,13 @@ export SHOWRECORDER_BUILD_LOCK_HELD=1  # one job, one VM: no build slots to shar
 export GIT_AUTHOR_NAME="hermes seo-weekly" GIT_AUTHOR_EMAIL="seo-weekly@hermes.invalid"
 export GIT_COMMITTER_NAME="$GIT_AUTHOR_NAME" GIT_COMMITTER_EMAIL="$GIT_AUTHOR_EMAIL"
 
-# Fresh clones every week. The repos are public, so no login is needed to read them.
+# Fresh clones every week, from the bundles of each repo's main that hermes fetched this run (in/repos.txt lists them;
+# one repo is private, and the VM has no GitHub login). origin/main is that main.
 rm -rf "$SEO_WORK"
 mkdir -p "$SEO_WORK/.claude/agents" "$SEO_OUT"
-for repo in ShowRecorder SoundcheckPlayer; do
-  git clone -q "https://github.com/ericdahl-dev/$repo.git" "$SEO_WORK/$repo"
+mapfile -t repos < <(cut -d' ' -f2 "$SEO_IN/repos.txt")
+for repo in "${repos[@]}"; do
+  git clone -q "$SEO_IN/repos/$repo.bundle" "$SEO_WORK/$repo"
 done
 # Claude loads subagents from the folder it starts in, which holds both clones.
 cp "$SEO_IN"/agents/*.md "$SEO_WORK/.claude/agents/"
@@ -32,7 +34,7 @@ echo "claude exited $status"
 
 # hermes reads branches only from bundles (plain files), never from these clones. Bundle whatever is finished, even
 # if Claude stopped early.
-for repo in ShowRecorder SoundcheckPlayer; do
+for repo in "${repos[@]}"; do
   if [ -n "$(git -C "$SEO_WORK/$repo" for-each-ref --format='%(refname)' 'refs/heads/seo-weekly/')" ]; then
     git -C "$SEO_WORK/$repo" bundle create "$SEO_OUT/$repo.bundle" --branches='seo-weekly/*' --not origin/main \
       || echo "no bundle for $repo"

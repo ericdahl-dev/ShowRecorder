@@ -7,8 +7,9 @@ D = datetime.date
 
 
 class PullPlanTests(unittest.TestCase):
-    def test_reads_both_app_sites(self):
-        self.assertEqual(sw.SITES, ("showrecorder.app", "soundcheckplayer.app"))
+    def test_reads_all_five_sites(self):
+        self.assertEqual(sw.SITES, ("showrecorder.app", "soundcheckplayer.app", "getdeckbridge.app",
+                                    "glenview-ultimate.org", "southbend.tech"))
 
     def test_tables_cover_the_window_the_window_before_and_90_days_by_page(self):
         plan = dict(sw.pull_plan(D(2026, 12, 14)))
@@ -91,6 +92,14 @@ class AiTablesTests(unittest.TestCase):
 
 
 
+class WwwTests(unittest.TestCase):
+    def test_a_www_host_counts_for_its_site(self):
+        rows = [["2026-12-10", "www.getdeckbridge.app", "/", "chatgpt.com", "", 2],
+                ["2026-12-11", "getdeckbridge.app", "/", "chatgpt.com", "", 1]]
+        self.assertEqual(sw.ai_tables(rows, D(2026, 12, 14))["pages"],
+                         [{"site": "getdeckbridge.app", "page": "/", "engine": "ChatGPT", "visits": 3}])
+
+
 class PullAiTests(unittest.TestCase):
     def setUp(self):
         self.real = sw.wn.posthog
@@ -103,7 +112,7 @@ class PullAiTests(unittest.TestCase):
         sw.wn.posthog = lambda sql: seen.append(sql) or [["2026-12-10", "showrecorder.app", "/", "chatgpt.com", "", 2]]
         t = sw.pull_ai(D(2026, 12, 14))
         sql = seen[0]
-        for text in ("'showrecorder.app'", "'soundcheckplayer.app'", "toDate('2026-09-15')", "toDate('2026-12-13')",
+        for text in ("'showrecorder.app'", "'www.getdeckbridge.app'", "'southbend.tech'", "toDate('2026-09-15')", "toDate('2026-12-13')",
                      "'chatgpt.com'", "'perplexity'"):
             self.assertIn(text, sql)
         self.assertEqual(t["pages"][0]["visits"], 2)

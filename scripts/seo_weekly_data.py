@@ -1,5 +1,5 @@
 """The weekly search job's data step (scripts/hermes/README.md, "Weekly search job"): pulls Google Search Console
-tables for showrecorder.app and soundcheckplayer.app into one JSON file, so the agent that reads them starts from the
+tables for the five sites in seo_weekly_sites.py into one JSON file, so the agent that reads them starts from the
 same numbers every week. Read only: the service account in GSC_SERVICE_ACCOUNT_JSON (Doppler) has the readonly scope.
 
     doppler run -p ericdahl-dev -c prd -- python3 scripts/seo_weekly_data.py OUT.json
@@ -24,7 +24,9 @@ import urllib.request
 from numbers_report import gsc_token
 import weekly_numbers as wn
 
-SITES = ("showrecorder.app", "soundcheckplayer.app")
+from seo_weekly_sites import SITES as REPO_SITES
+
+SITES = tuple(site["domain"] for site in REPO_SITES.values())
 
 
 def pull_plan(today):
@@ -127,6 +129,7 @@ def ai_tables(rows, today):
         date = datetime.date.fromisoformat(day)
         if engine is None or not daily_start <= date <= end:
             continue
+        site = site.removeprefix("www.")
         daily.append({"date": day, "site": site, "page": page, "engine": engine, "visits": visitors})
         key = (site, page, engine)
         if start <= date:
@@ -145,7 +148,7 @@ def ai_tables(rows, today):
 def pull_ai(today):
     end, _, _, _, daily_start = ai_windows(today)
     day = f"toDate(toTimeZone(timestamp, '{wn.TIME_ZONE}'))"
-    hosts = ", ".join(f"'{site}'" for site in SITES)
+    hosts = ", ".join(f"'{host}'" for site in SITES for host in (site, f"www.{site}"))
     ref = "lower(coalesce(properties.$referring_domain, ''))"
     domains = " OR ".join(f"{ref} = '{d}' OR endsWith({ref}, '.{d}')" for _, ds, _ in AI_ENGINES for d in ds)
     tags = ", ".join(f"'{t}'" for _, _, ts in AI_ENGINES for t in ts)

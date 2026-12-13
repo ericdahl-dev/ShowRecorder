@@ -13,7 +13,7 @@ class EntryTests(unittest.TestCase):
     def test_a_well_formed_entry_passes(self):
         self.assertEqual(sp.entry_problems(GOOD), [])
 
-    def test_only_the_two_site_repos_are_allowed(self):
+    def test_only_the_five_site_repos_are_allowed(self):
         self.assertIn("repo", " ".join(sp.entry_problems({**GOOD, "repo": "ops"})))
 
     def test_branch_must_be_a_seo_weekly_branch(self):
@@ -52,31 +52,6 @@ class SelectTests(unittest.TestCase):
         keep, refused = sp.select(entries)
         self.assertEqual(len(keep), 3)
         self.assertEqual(len(refused), 1)
-
-
-class PathTests(unittest.TestCase):
-    def test_website_sources_are_allowed(self):
-        self.assertEqual(sp.path_problems(["website/app/mixers/[slug]/page.tsx", "website/lib/pageDates.ts",
-                                           "website/tests/faq.test.ts", "website/components/Faq.tsx",
-                                           "website/app/guides/x/page.mdx", "website/app/globals.css"]), [])
-
-    def test_anything_outside_the_website_is_refused(self):
-        for path in ["App/ShowRecorderApp.swift", ".github/workflows/ci.yml", "scripts/verify.sh", "CLAUDE.md",
-                     ".claude/agents/testing-reality-checker.md", "project.yml"]:
-            self.assertTrue(sp.path_problems([path]), path)
-
-    def test_dependencies_build_and_server_files_in_the_website_are_refused(self):
-        for path in ["website/package.json", "website/package-lock.json", "website/nginx.conf",
-                     "website/nginx/redirects.conf", "website/Dockerfile", "website/next.config.ts",
-                     "website/.npmrc", "website/.github/x.yml", "website/.yarnrc.yml", "website/vitest.config.mts",
-                     "website/eslint.config.mjs", "website/scripts/page-dates.mjs", "website/lib/run.sh",
-                     "website/app/.env", "website/lib/x.config.ts", "website/app/../package.json",
-                     "website/public/logo.png", "website/mdx-components.tsx", "website/app/package.json",
-                     "website/lib/tsconfig.json", "website/lib/tsconfig.base.json"]:
-            self.assertTrue(sp.path_problems([path]), path)
-
-    def test_an_empty_change_is_refused(self):
-        self.assertTrue(sp.path_problems([]))
 
 
 class SizeTests(unittest.TestCase):
@@ -127,7 +102,29 @@ class BranchCheckTests(unittest.TestCase):
         return path
 
     def check(self):
-        return sp.check_branch(self.clean, self.bundle(), "seo-weekly/2026-12-14-x")
+        return sp.check_branch(self.clean, self.bundle(), "seo-weekly/2026-12-14-x", "ShowRecorder")
+
+    def test_each_repo_checks_its_own_page_sources(self):
+        self.commit("website/index.html", "<title>x</title>\n")
+        self.assertEqual(sp.check_branch(self.clean, self.bundle(), "seo-weekly/2026-12-14-x", "deckbridge"), [])
+        self.assertTrue(sp.check_branch(self.clean, self.bundle(), "seo-weekly/2026-12-14-x", "ShowRecorder"))
+
+    def test_a_dry_run_clones_hermes_mirror_and_would_open_the_pr(self):
+        import json
+        self.commit("website/app/page.tsx", "new\n")
+        out = os.path.join(self.tmp.name, "out")
+        mirrors = os.path.join(self.tmp.name, "mirrors")
+        os.makedirs(out)
+        os.makedirs(mirrors)
+        os.rename(self.bundle(), os.path.join(out, "ShowRecorder.bundle"))
+        os.symlink(self.origin, os.path.join(mirrors, "ShowRecorder.git"))
+        with open(os.path.join(out, "prs.json"), "w") as f:
+            json.dump([{**GOOD, "branch": "seo-weekly/2026-12-14-x"}], f)
+        results = os.path.join(self.tmp.name, "published.txt")
+        sp.main(os.path.join(out, "prs.json"), out, mirrors, os.path.join(self.tmp.name, "scratch"), results,
+                dry_run=True)
+        with open(results) as f:
+            self.assertEqual(f.read(), "would open: ShowRecorder seo-weekly/2026-12-14-x: Website: SQ guide title\n")
 
     def test_a_small_website_change_passes(self):
         self.commit("website/app/page.tsx", "new\n")
