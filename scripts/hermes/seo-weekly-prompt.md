@@ -7,14 +7,19 @@ Eric reviews the pull requests later, on GitHub. Use American spelling everywher
 `gh stack`, no merging, no tags, no todos, and no messages to anyone. Follow the repos' rules for everything else
 (spelling, vocabulary, page dates, tests).
 
-Your goal: make a few small, evidence-backed changes that should bring more Google search clicks to
-https://showrecorder.app and https://soundcheckplayer.app, and hand them to hermes, which opens them as pull requests
+Your goal: make a few small, evidence-backed changes that should bring more visits from Google search and from answer
+engines (ChatGPT, Gemini, Perplexity, Claude, Copilot) to https://showrecorder.app and https://soundcheckplayer.app,
+and hand them to hermes, which opens them as pull requests
 for Eric to review.
 
 ## What you have
 
 - `$SEO_DATA`: this week's Search Console tables for both sites (made by `scripts/seo_weekly_data.py`; its
-  docstring explains each table). The window ends 3 days before today.
+  docstring explains each table). The window ends 3 days before today. Its `ai_referrals` holds visits from answer
+  engines per page and engine (PostHog; the last 28 days and the 28 before, ending yesterday) and per day for 90 days.
+  These counts are small: read a page's trend over weeks, not one week's change. `{"error": ...}` means PostHog
+  couldn't be read this week, and `"capped": true` means some rows were cut off so the counts are too low; say
+  either in the summary.
 - `$SEO_WORK/ShowRecorder` and `$SEO_WORK/SoundcheckPlayer`: fresh clones of `main`, made this run. The websites are in
   `website/` in each. Read each repo's `CLAUDE.md` first and follow its rules (verify script, page dates, spelling
   and vocabulary checks).
@@ -36,7 +41,8 @@ for Eric to review.
    `seo-weekly` PR or anything else (check `git log` on the page's sources and `lib/pageDates.ts`), so each change can
    be read on its own. For every merged `seo-weekly` PR older than 14 days, compare its pages' clicks, impressions,
    click rate and position for the 14 days before it merged and the 14 days after (from `daily_pages`; merge dates
-   are in `$SEO_HISTORY`), and report that in the summary.
+   are in `$SEO_HISTORY`), plus its pages' AI visits over the same days (from `ai_referrals.daily`), and report that
+   in the summary.
 4. **Facts only from the repos.** Mixer facts come from ShowRecorder's `docs/research/mixer-recording/*.md`;
    product facts from each app's own pages and docs. Never invent features, prices, ratings, compatibility or
    numbers. Hardware tested on a real device: ShowRecorder per its pages; SoundcheckPlayer only the Behringer XR18
@@ -44,7 +50,9 @@ for Eric to review.
    Untested notes stay on the pages but never go in titles or meta descriptions.
 5. **Small changes only:** titles (60 characters or fewer), meta descriptions (155 or fewer), an FAQ entry answering
    a query people search, a section answering a question, internal links between existing pages, structured data
-   that matches visible text. No new pages, no layout or design changes, no app code, no dependency changes, no CI
+   that matches visible text, and for answer engines: a page's opening paragraph rewritten to answer its main
+   question in the first two sentences, or the site's `llms.txt` and `llms-full.txt` brought in step with its pages
+   (a missing page, a stale fact, a wrong link). No new pages, no layout or design changes, no app code, no dependency changes, no CI
    or nginx changes.
 6. **Don't undo earlier decisions.** If an earlier `seo-weekly` PR was closed without merging, don't propose the same
    change again; its comments in `$SEO_HISTORY` say why. Don't redo a change that is still open, either.
@@ -62,6 +70,11 @@ for Eric to review.
    description fixes), queries ranking 8 to 20 that a FAQ or section would answer, two pages splitting one query,
    and pages with impressions but no clicks for a structural reason. Brand searches don't need fixing. Search
    Console hides most queries; weigh page numbers more than single queries with a handful of impressions.
+   For answer engines: pages AI engines already send visitors to are the ones they cite, so keep those pages'
+   opening answers and facts sharp; pages that rank in Google for a question but get no AI visits may need an
+   answer-first opening or an FAQ in the words people ask; and check that `llms.txt` and `llms-full.txt` (built from
+   `website/lib/llms.ts` and `website/app/llms*.txt/` in each repo, with tests in `website/tests/llms*`) list every
+   page that gets search or AI visits, with current facts.
 2. Pick at most 3 changes, ranked by expected clicks gained per unit of risk. Prefer pages with the most
    impressions.
 3. For each change, in its repo: branch `seo-weekly/<yyyy-mm-dd>-<short-name>` from `main`; write or extend a test
@@ -101,5 +114,6 @@ them above your summary. Name each change by its repo and branch.
 - one line per change: repo, branch, what it changes, the evidence in one clause;
 - the before-and-after of earlier merged `seo-weekly` PRs (rule 3);
 - the week's headline numbers per site: clicks, impressions and position, against the 28 days before;
+- AI visits per site in the last 28 days against the 28 before, with the top engine and page;
 - anything that needs Eric (for example a page Google won't index), or "Nothing needs you";
 - if you made no changes, why.

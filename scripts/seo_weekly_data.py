@@ -7,6 +7,11 @@ same numbers every week. Read only: the service account in GSC_SERVICE_ACCOUNT_J
 Tables per site: pages, queries and query+page for the last 28 days (ending 3 days ago, as Search Console runs about
 2 days behind), pages and queries for the 28 days before, and clicks per page per day for 90 days, which is what a
 before-and-after read of a changed page needs. A site Google refuses gets {"error": ...}. Never prints a secret.
+
+For answer engines (AEO), `ai_referrals` holds visits from ChatGPT, Gemini, Perplexity, Claude, Copilot and others, from
+PostHog (Owned Sites, read only, POSTHOG_PERSONAL_API_KEY): per page and engine for the last 28 days and the 28 before
+(ending yesterday, as PostHog is live), and per day for 90 days. A visit is a visitor on a day from one referrer, so
+someone arriving twice from one engine by two routes counts twice (small). `capped` means PostHog cut rows off.
 """
 import datetime
 import json
@@ -17,6 +22,7 @@ import urllib.parse
 import urllib.request
 
 from numbers_report import gsc_token
+import weekly_numbers as wn
 
 SITES = ("showrecorder.app", "soundcheckplayer.app")
 
@@ -79,13 +85,93 @@ def pull(today, token):
     return out
 
 
+# (engine, referring domains, utm_source values). ChatGPT tags its links utm_source=chatgpt.com.
+AI_ENGINES = (
+    ("ChatGPT", ("chatgpt.com", "chat.openai.com"), ("chatgpt.com", "chatgpt", "openai")),
+    ("Gemini", ("gemini.google.com", "bard.google.com"), ("gemini",)),
+    ("Perplexity", ("perplexity.ai",), ("perplexity", "perplexity.ai")),
+    ("Claude", ("claude.ai",), ("claude", "claude.ai")),
+    ("Copilot", ("copilot.microsoft.com", "edgeservices.bing.com", "copilot.cloud.microsoft"), ("copilot",)),
+    ("DeepSeek", ("chat.deepseek.com",), ("deepseek",)),
+    ("Grok", ("grok.com",), ("grok",)),
+    ("Meta AI", ("meta.ai",), ()),
+)
+
+
+AI_ROW_LIMIT = 50000
+
+
+def ai_engine(referring_domain, utm_source):
+    """The answer engine a visit came from, or None."""
+    ref = (referring_domain or "").lower()
+    utm = (utm_source or "").lower()
+    for engine, domains, tags in AI_ENGINES:
+        if utm in tags or any(ref == d or ref.endswith("." + d) for d in domains):
+            return engine
+    return None
+
+
+def ai_windows(today):
+    end = today - datetime.timedelta(days=1)
+    start = end - datetime.timedelta(days=27)
+    before_end = start - datetime.timedelta(days=1)
+    return end, start, before_end, before_end - datetime.timedelta(days=27), end - datetime.timedelta(days=89)
+
+
+def ai_tables(rows, today):
+    """rows: [day, host, pathname, referring domain, utm_source, visitors] from PostHog. Keeps AI engines only."""
+    end, start, before_end, before_start, daily_start = ai_windows(today)
+    pages, before, daily = {}, {}, []
+    for day, site, page, ref, utm, visitors in rows:
+        engine = ai_engine(ref, utm)
+        date = datetime.date.fromisoformat(day)
+        if engine is None or not daily_start <= date <= end:
+            continue
+        daily.append({"date": day, "site": site, "page": page, "engine": engine, "visits": visitors})
+        key = (site, page, engine)
+        if start <= date:
+            pages[key] = pages.get(key, 0) + visitors
+        elif before_start <= date <= before_end:
+            before[key] = before.get(key, 0) + visitors
+
+    def listed(counts):
+        return [{"site": s, "page": p, "engine": e, "visits": n}
+                for (s, p, e), n in sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))]
+    return {"window": {"start": start.isoformat(), "end": end.isoformat(), "before_start": before_start.isoformat(),
+                       "before_end": before_end.isoformat()},
+            "pages": listed(pages), "pages_before": listed(before), "daily": daily}
+
+
+def pull_ai(today):
+    end, _, _, _, daily_start = ai_windows(today)
+    day = f"toDate(toTimeZone(timestamp, '{wn.TIME_ZONE}'))"
+    hosts = ", ".join(f"'{site}'" for site in SITES)
+    ref = "lower(coalesce(properties.$referring_domain, ''))"
+    domains = " OR ".join(f"{ref} = '{d}' OR endsWith({ref}, '.{d}')" for _, ds, _ in AI_ENGINES for d in ds)
+    tags = ", ".join(f"'{t}'" for _, _, ts in AI_ENGINES for t in ts)
+    rows = wn.posthog(f"SELECT toString({day}) d, properties.$host h, properties.$pathname p, "
+                      f"properties.$referring_domain r, coalesce(properties.utm_source, '') u, "
+                      f"count(DISTINCT person_id) FROM events WHERE event = '$pageview' AND properties.$host IN ({hosts}) "
+                      f"AND {day} >= toDate('{daily_start}') AND {day} <= toDate('{end}') "
+                      f"AND ({domains} OR lower(coalesce(properties.utm_source, '')) IN ({tags})) "
+                      f"GROUP BY d, h, p, r, u LIMIT {AI_ROW_LIMIT}")
+    # Only AI rows come back, so a full page means PostHog cut some off: the counts are then too low.
+    return {**ai_tables(rows, today), "capped": len(rows) >= AI_ROW_LIMIT}
+
+
 def main(path):
     token = gsc_token(json.loads(os.environ["GSC_SERVICE_ACCOUNT_JSON"]))
     data = pull(datetime.date.today(), token)
+    try:
+        data["ai_referrals"] = pull_ai(datetime.date.today())
+    except Exception as e:  # PostHog down or the key missing: the search tables still go to the agent
+        data["ai_referrals"] = {"error": type(e).__name__}
     with open(path, "w") as f:
         json.dump(data, f, indent=1)
     for site, tables in data["sites"].items():
         print(site, tables.get("error") or {name: len(t["rows"]) for name, t in tables.items()})
+    ai = data["ai_referrals"]
+    print("ai_referrals", ai.get("error") or {name: len(ai[name]) for name in ("pages", "pages_before", "daily")})
 
 
 if __name__ == "__main__":

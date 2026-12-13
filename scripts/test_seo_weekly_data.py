@@ -54,5 +54,86 @@ class TableTests(unittest.TestCase):
         self.assertFalse(sw.table({}, body)["capped"])
 
 
+class AiEngineTests(unittest.TestCase):
+    def test_referrers_and_tags_name_their_engine(self):
+        cases = {("$direct", "chatgpt.com"): "ChatGPT", ("chatgpt.com", ""): "ChatGPT", ("chat.openai.com", None): "ChatGPT",
+                 ("search.yahoo.co.jp", "openai"): "ChatGPT", ("gemini.google.com", ""): "Gemini",
+                 ("www.perplexity.ai", ""): "Perplexity", ("perplexity.ai", ""): "Perplexity", ("claude.ai", ""): "Claude",
+                 ("copilot.microsoft.com", ""): "Copilot", ("edgeservices.bing.com", ""): "Copilot",
+                 ("$direct", "perplexity"): "Perplexity", ("chat.deepseek.com", ""): "DeepSeek", ("grok.com", ""): "Grok",
+                 ("www.meta.ai", ""): "Meta AI"}
+        for (ref, utm), engine in cases.items():
+            self.assertEqual(sw.ai_engine(ref, utm), engine, (ref, utm))
+
+    def test_search_engines_and_social_are_not_ai(self):
+        for ref, utm in [("www.google.com", ""), ("www.bing.com", ""), ("facebook.com", "facebook"), ("$direct", ""),
+                         ("showrecorder.app", ""), (None, None), ("duckduckgo.com", "")]:
+            self.assertIsNone(sw.ai_engine(ref, utm), (ref, utm))
+
+
+class AiTablesTests(unittest.TestCase):
+    def test_visits_are_summed_per_page_and_engine_in_each_window(self):
+        today = datetime.date(2026, 12, 14)
+        rows = [["2026-12-13", "showrecorder.app", "/mixers/x32", "$direct", "chatgpt.com", 3],
+                ["2026-12-01", "showrecorder.app", "/mixers/x32", "chatgpt.com", "", 2],
+                ["2026-11-01", "showrecorder.app", "/mixers/x32", "$direct", "chatgpt.com", 4],
+                ["2026-12-13", "showrecorder.app", "/mixers/x32", "www.google.com", "", 50],
+                ["2026-12-10", "soundcheckplayer.app", "/", "gemini.google.com", "", 1],
+                ["2026-09-01", "showrecorder.app", "/", "chatgpt.com", "", 9]]
+        t = sw.ai_tables(rows, today)
+        self.assertEqual(t["window"], {"start": "2026-11-16", "end": "2026-12-13", "before_start": "2026-10-19",
+                                       "before_end": "2026-11-15"})
+        self.assertEqual(t["pages"], [{"site": "showrecorder.app", "page": "/mixers/x32", "engine": "ChatGPT", "visits": 5},
+                                      {"site": "soundcheckplayer.app", "page": "/", "engine": "Gemini", "visits": 1}])
+        self.assertEqual(t["pages_before"], [{"site": "showrecorder.app", "page": "/mixers/x32", "engine": "ChatGPT",
+                                              "visits": 4}])
+        self.assertEqual(len(t["daily"]), 4)  # the 90-day rows from AI engines; Sep 1 is older than 90 days
+
+
+
+class PullAiTests(unittest.TestCase):
+    def setUp(self):
+        self.real = sw.wn.posthog
+
+    def tearDown(self):
+        sw.wn.posthog = self.real
+
+    def test_query_keeps_only_ai_referrers_for_both_sites_and_the_90_days(self):
+        seen = []
+        sw.wn.posthog = lambda sql: seen.append(sql) or [["2026-12-10", "showrecorder.app", "/", "chatgpt.com", "", 2]]
+        t = sw.pull_ai(D(2026, 12, 14))
+        sql = seen[0]
+        for text in ("'showrecorder.app'", "'soundcheckplayer.app'", "toDate('2026-09-15')", "toDate('2026-12-13')",
+                     "'chatgpt.com'", "'perplexity'"):
+            self.assertIn(text, sql)
+        self.assertEqual(t["pages"][0]["visits"], 2)
+        self.assertFalse(t["capped"])
+
+    def test_a_full_page_of_rows_is_flagged_capped(self):
+        sw.wn.posthog = lambda sql: [["2026-12-10", "showrecorder.app", "/", "chatgpt.com", "", 1]] * sw.AI_ROW_LIMIT
+        self.assertTrue(sw.pull_ai(D(2026, 12, 14))["capped"])
+
+
+class MainTests(unittest.TestCase):
+    def test_a_posthog_failure_keeps_the_search_tables_and_records_only_the_error_type(self):
+        import json, os, tempfile
+        from unittest import mock
+
+        def boom(sql):
+            raise RuntimeError("Bearer phx_FAKESECRET")
+        with tempfile.TemporaryDirectory() as d, \
+                mock.patch.dict(os.environ, {"GSC_SERVICE_ACCOUNT_JSON": "{}"}), \
+                mock.patch.object(sw, "gsc_token", lambda info: "t"), \
+                mock.patch.object(sw, "pull", lambda today, token: {"sites": {"showrecorder.app": {"error": "x"}}}), \
+                mock.patch.object(sw.wn, "posthog", boom), mock.patch("builtins.print"):
+            path = os.path.join(d, "data.json")
+            sw.main(path)
+            text = open(path).read()
+        data = json.loads(text)
+        self.assertEqual(data["sites"], {"showrecorder.app": {"error": "x"}})
+        self.assertEqual(data["ai_referrals"], {"error": "RuntimeError"})
+        self.assertNotIn("FAKESECRET", text)
+
+
 if __name__ == "__main__":
     unittest.main()
