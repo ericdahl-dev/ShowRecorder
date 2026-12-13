@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { OG_IMAGE, PAGES, pageMetadata } from "@/lib/metadata";
+import { MIXER_GUIDES } from "@/lib/mixerGuides";
 import { ROUTES } from "@/lib/site";
 
 // Every page needs a title, a description, a canonical URL, Open Graph and a Twitter card.
@@ -44,7 +45,13 @@ const cases = files.map((file) => ({
 }));
 
 // Titles picked to stand alone, without the " - ShowRecorder" ending (Eric, 2026-12-03; tests/pageTitles.test.ts).
-const OWN_TITLE = new Set(["/changelog", "/compare", "/guides/best-app-record-digital-mixer-iphone"]);
+// The mixer guides with a search title stand alone too (audit 2026-12-12; tests/guideTitles.test.ts).
+const OWN_TITLE = new Set([
+  "/changelog",
+  "/compare",
+  "/guides/best-app-record-digital-mixer-iphone",
+  ...MIXER_GUIDES.filter((g) => g.searchTitle).map((g) => g.path),
+]);
 
 describe("page metadata", () => {
   it("finds a page file for every route in the sitemap", () => {
