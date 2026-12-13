@@ -46,7 +46,8 @@ const STATIC_PAGES = {
   },
   mixersXR18: {
     path: "/mixers/xr18",
-    title: "XR18 multitrack recording app for iPhone, iPad - ShowRecorder",
+    // An app title, so the XR18 guide owns "multitrack recording" searches (audit 2026-12-12).
+    title: "XR18 app for iPhone and iPad: record all 18 channels",
     description:
       "Multitrack all 18 USB Channels of a Behringer XR18 or MR18 to iPhone or iPad, each file named from the mixer over its Wi-Fi. No laptop needed.",
     image: {
@@ -58,7 +59,8 @@ const STATIC_PAGES = {
   },
   mixersX32: {
     path: "/mixers/x32",
-    title: "X32 and M32 multitrack recording, iPhone, iPad - ShowRecorder",
+    // An app title, so the X32 and M32 guides own "multitrack recording" searches (audit 2026-12-12).
+    title: "X32 and M32 app for iPhone and iPad: record 32 channels",
     description:
       "Multitrack all 32 USB Channels of an X32 or M32 to iPhone or iPad, named from the mixer with Pro. On the App Store, tested against an emulator so far.",
     image: {

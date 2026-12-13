@@ -462,6 +462,10 @@ export const XR18_GUIDE_FAQS: readonly Faq[] = [
     a: "Yes. On the USB Sends page of Routing, each USB Send has its own Signal Source and Signal Tap: Analog, Input, Pre EQ, Post EQ, Pre Fader and Post Fader, most with a +M version that goes silent when the channel is muted. For a recording you will remix, pick Input. We saw this on a real XR18; Behringer's V1.0 manual doesn't describe it.",
   },
   {
+    q: "Can the XR18 record to a USB stick?",
+    a: "No. The XR18 and MR18 have no USB Type-A port for a stick or drive: the spec lists only one USB Type-B port, for audio and MIDI. To record with no laptop, plug it into an iPhone or iPad over USB instead. The XR12 and XR16 do record a stereo WAV to a USB stick.",
+  },
+  {
     q: "Can the XR12 or XR16 multitrack record?",
     a: "Not over USB. They have no USB audio interface. They record stereo to a USB stick.",
   },
@@ -1020,10 +1024,11 @@ export const MIXER_GUIDES: readonly MixerGuide[] = [
     pageKey: "guideX32",
     short: "X32",
     searchTitle: "Behringer X32 multitrack recording: X-USB, X-LIVE settings",
-    mixer: "Behringer X32",
+    // Every X32 with the card slot (docs/research/mixer-recording/x32.md); the Core is named in the guide's intro.
+    mixer: "Behringer X32, X32 Compact, Producer or Rack",
     pick: "With a USB card, up to 32 channels to a computer. With an X-LIVE card, up to 32 to SD cards, no computer needed. iPhone and iPad: not tested yet.",
     description:
-      "Multitrack record an X32 with an X-USB or X-LIVE card, to a computer or to SD cards (iPhone not tested yet): settings, card out blocks and tap points.",
+      "Multitrack an X32, X32 Compact, Producer or Rack with an X-USB or X-LIVE card, to a computer or SD cards: Setup > Card, card out blocks, tap points.",
     published: "2026-11-06",
     productPage: "/mixers/x32",
     faqs: X32_GUIDE_FAQS,
