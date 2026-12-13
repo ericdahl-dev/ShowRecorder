@@ -288,7 +288,7 @@ export const HUB_COPY = {
 } as const;
 
 // The hub's section on recording the multitrack for a virtual soundcheck (#virtual-soundcheck). The XR18 and X32
-// guides' playback sections link here. "Virtual soundcheck" describes the job; it is never an app's name. What it says
+// guides' virtual soundcheck sections link here. "Virtual soundcheck" describes the job; it is never an app's name. What it says
 // of ShowRecorder is what `fits` above and lib/guide.ts say; what it says of SoundcheckPlayer is what soundcheckplayer.app
 // says. The link to that site is added by the page (lib/site.ts imports this file, so it can't be built here).
 export const VIRTUAL_SOUNDCHECK_ID = "virtual-soundcheck";

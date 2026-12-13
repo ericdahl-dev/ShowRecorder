@@ -163,9 +163,15 @@ Behringer's 4.15 release notes name "User Routing", so the feature exists. But n
 - **User Out has no tap points of its own.** For the main mix, a bus or a channel at a chosen tap, patch it into an Out 1-16 or P16 slot first (as above). Then point the User Out slot at that slot.
 - The physical outputs, including the card, still work in blocks of 4 or 8.
 
-## X32 playback for virtual soundcheck
+## Record for a virtual soundcheck on an X32
 
 Virtual soundcheck means playing a recording back through the mixer's channels, so you can set the mix with no band on stage.
+
+**What to record:** every channel to its own track, from a Local or AES50 block (the raw inputs) on card out. The channel's low cut, EQ, dynamics and fader don't reach a raw block. ([X32 tap points](#x32-tap-points))
+
+More on recording for one, and an app that plays it back, is in [Record the multitrack for a virtual soundcheck](/guides/record#virtual-soundcheck).
+
+**To play it back on the X32:**
 
 1. On the **ROUTING** home tab, set a channel input block to Card 1-8, Card 9-16 and so on.
 2. In 16/16 mode, Behringer's suggested overdub setup puts the 16 live inputs on channels 1-16 and the card returns on channels 17-32.
@@ -175,8 +181,6 @@ When a channel's source is the card:
 
 - its gain knob becomes a digital trim of plus or minus 12 dB
 - phantom power and preamp gain move to **Setup > Preamps**
-
-What to record for one, and an app that plays it back, are in [Record the multitrack for a virtual soundcheck](/guides/record#virtual-soundcheck).
 
 SoundcheckPlayer, from the maker of ShowRecorder, plays the tracks back from an iPhone or Mac through the desk's USB card, each on its own channel. It shows a hand-set list of the channels to put on the card, and you set them on the desk. Switching them for you is in the iPhone and iPad beta, and it has not been run on a real desk yet. It is in testing now.
 

@@ -151,9 +151,13 @@ A raw input carries no channel processing (see [tap points](#wing-tap-points)).
 
 {/* Screenshot: ROUTING > OUTPUTS with the USB group open and Local In 1 picked for slot 1. <Screenshot src="/images/guides/wing-routing-outputs-usb.png" alt="Behringer WING ROUTING > OUTPUTS screen, with the USB output group open and Local In 1 picked as the source for USB slot 1" /> */}
 
-## WING playback for virtual soundcheck
+## Record for a virtual soundcheck on a WING
 
 Virtual soundcheck means playing a recording back through the mixer's channels, so you can set the mix with no band on stage.
+
+**What to record (our advice):** every channel to its own track, from the raw inputs (Local In, AES50) on the USB slots. Then the playback comes back in at the same point as the live source. ([WING tap points](#wing-tap-points))
+
+**To play it back on the WING:**
 
 - **Each channel has a MAIN and an ALT input.** On **ROUTING > CHANNELS**, patch the live source to **MAIN** and the playback to **ALT**, per channel.
 - **Playback sources** (ROUTING > SOURCES):
@@ -162,7 +166,6 @@ Virtual soundcheck means playing a recording back through the mixer's channels, 
   - **USB PLAYER:** 4 from a USB stick
 - **Switch all at once:** **SETUP > AUDIO > INPUT SELECT** toggles all 40 channels and 8 aux between MAIN and ALT.
 - **Automatic:** the WING-LIVE STOP / PLAY / RECORD INPUT settings can switch MAIN and ALT with the transport.
-- **Match the tap (our advice):** record the raw inputs if you plan a virtual soundcheck. Then the playback comes back in at the same point as the live source.
 
 SoundcheckPlayer, from the maker of ShowRecorder, plays the tracks back from an iPhone or Mac over USB, each on its own channel. It shows a hand-set list of the channels to play on, and you patch them on the WING; it doesn't switch the WING's inputs. It has not been run on a WING yet, and it is in testing now.
 
