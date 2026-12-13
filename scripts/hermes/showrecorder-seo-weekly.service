@@ -1,0 +1,8 @@
+[Unit]
+Description=ShowRecorder weekly search job: small search PRs for Eric to review
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=%h/.local/bin/showrecorder-seo-weekly
+TimeoutStartSec=5h

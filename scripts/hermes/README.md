@@ -37,3 +37,33 @@ sudo tailscale serve --bg --https=8444 ~/www
 ```
 
 Run one now: `systemctl --user start showrecorder-numbers-page.service`; logs: `journalctl --user -u showrecorder-numbers-page`.
+
+## Weekly search job
+
+`showrecorder-seo-weekly.timer` (Eric, 2026-12-13) runs every Monday around 5:40 in the morning (hermes is on New York
+time). It is the first job here that writes: it opens pull requests, and never merges them.
+
+1. `scripts/seo_weekly_data.py` pulls Search Console tables for showrecorder.app and soundcheckplayer.app (read-only
+   service account, `GSC_SERVICE_ACCOUNT_JSON`).
+2. Claude Code runs headless on `seo-weekly-prompt.md` in fresh clones of both repos under `~/.cache/seo-weekly/work`,
+   kept apart from `~/Projects/ShowRecorder`, which the hourly jobs reset. It opens up to 3 small search PRs a week:
+   titles, descriptions, FAQs, internal links and structured data. Every PR is labeled `seo-weekly`. Before opening a
+   PR, it has the change reviewed twice: by the repo's Reality Checker (`.claude/agents/testing-reality-checker.md`,
+   which the wrapper copies next to the clones) and by Codex (`~/.hermes/node/bin/codex`). It leaves alone any page
+   changed in the last 14 days, and reports how earlier merged PRs did.
+3. `scripts/seo_weekly_notify.py` posts the summary to Discord #hermes-home (`DISCORD_HERMES_WEBHOOK`). Until that
+   webhook is in Doppler, it logs a todo on app.ericdahl.dev/todos instead (`OPS_MCP_TOKEN`).
+
+The agent gets only `CLAUDE_CODE_OAUTH_TOKEN` from Doppler, not the rest of `prd`. `gh` and `git push` act as the
+ericdahl-desk-agents GitHub App, which must be installed on ShowRecorder and SoundcheckPlayer. Each run's data, log,
+agent output and summary are in `~/.cache/seo-weekly/runs/YYYY-MM-DD/`.
+
+```bash
+cd ~/Projects/ShowRecorder/scripts/hermes
+install -m 755 seo-weekly ~/.local/bin/showrecorder-seo-weekly
+install -m 644 showrecorder-seo-weekly.service showrecorder-seo-weekly.timer ~/.config/systemd/user/
+systemctl --user daemon-reload && systemctl --user enable --now showrecorder-seo-weekly.timer
+```
+
+Test run that opens nothing: `SEO_DRY_RUN=1 showrecorder-seo-weekly`. Its would-be PRs land in the run folder's
+`dry-run-prs.md`. Logs: `journalctl --user -u showrecorder-seo-weekly`.
