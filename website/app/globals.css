@@ -814,6 +814,16 @@ main > section.doc-section > .wrap > .doc {
 .related-mixers h2 {
   margin: 0 0 var(--s-4);
 }
+/* The section sits outside .doc, so it takes the running text's link look itself. */
+.related-mixers a {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  text-decoration-color: color-mix(in oklab, currentColor 45%, transparent);
+}
+.related-mixers a:hover {
+  text-decoration-color: currentColor;
+}
 .related-mixers h3 {
   margin: var(--s-5) 0 var(--s-2);
   font: 500 var(--t-body) / 1.4 var(--font-text);
