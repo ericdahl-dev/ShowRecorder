@@ -90,9 +90,6 @@ class AiTablesTests(unittest.TestCase):
         self.assertEqual(len(t["daily"]), 4)  # the 90-day rows from AI engines; Sep 1 is older than 90 days
 
 
-if __name__ == "__main__":
-    unittest.main()
-
 
 class PullAiTests(unittest.TestCase):
     def setUp(self):
@@ -136,3 +133,7 @@ class MainTests(unittest.TestCase):
         self.assertEqual(data["sites"], {"showrecorder.app": {"error": "x"}})
         self.assertEqual(data["ai_referrals"], {"error": "RuntimeError"})
         self.assertNotIn("FAKESECRET", text)
+
+
+if __name__ == "__main__":
+    unittest.main()

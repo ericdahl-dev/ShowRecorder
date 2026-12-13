@@ -51,8 +51,8 @@ for Eric to review.
 5. **Small changes only:** titles (60 characters or fewer), meta descriptions (155 or fewer), an FAQ entry answering
    a query people search, a section answering a question, internal links between existing pages, structured data
    that matches visible text, and for answer engines: a page's opening paragraph rewritten to answer its main
-   question in the first two sentences, or the site's `llms.txt` and `llms-full.txt` brought in step with its pages (a missing page, a
-   stale fact, a wrong link). No new pages, no layout or design changes, no app code, no dependency changes, no CI
+   question in the first two sentences, or the site's `llms.txt` and `llms-full.txt` brought in step with its pages
+   (a missing page, a stale fact, a wrong link). No new pages, no layout or design changes, no app code, no dependency changes, no CI
    or nginx changes.
 6. **Don't undo earlier decisions.** If an earlier `seo-weekly` PR was closed without merging, don't propose the same
    change again; its comments in `$SEO_HISTORY` say why. Don't redo a change that is still open, either.
