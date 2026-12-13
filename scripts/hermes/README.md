@@ -59,9 +59,9 @@ The job covers five sites, listed with their repos and the page sources it may c
 3. Claude Code runs headless on `seo-weekly-prompt.md` inside the `seo-weekly` devvm VM (`seo-weekly-vm`), in fresh
    clones made from those bundles. It makes up to 3 small search changes a week (titles, descriptions, FAQs, internal links,
    structured data, answer-first openings, `llms.txt` kept in step with the pages), each on a local branch, reviewed
-   first by the Reality Checker
-   (`.claude/agents/testing-reality-checker.md`) and then by Codex. It leaves alone any page changed in the last 14
-   days, and reports how earlier merged changes did.
+   first by the Reality Checker (`.claude/agents/testing-reality-checker.md`) and then by Codex. The repo's SEO
+   Specialist and AEO Foundations Architect agents (from agency-agents' marketing folder) advise on what to change.
+   It leaves alone any page changed in the last 14 days, and reports how earlier merged changes did.
 4. `scripts/seo_weekly_publish.py`, back on hermes, checks the branches the agent lists against hermes's mirror (at
    most 3, `seo-weekly/` names; only the page sources `seo_weekly_sites.py` allows for that repo; no renames,
    symlinks, binaries or secrets; small), squashes each into one commit made on hermes (the agent's own commits and messages never

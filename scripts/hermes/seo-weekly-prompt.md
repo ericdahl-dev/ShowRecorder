@@ -94,6 +94,11 @@ A repo hermes couldn't fetch this week is missing from `$SEO_WORK`; `$SEO_IN/rep
    where it has one) lists every page that gets search or AI visits, with current facts. In ShowRecorder and
    SoundcheckPlayer they're built from `website/lib/llms.ts` and `website/app/llms*.txt/`, with tests in
    `website/tests/llms*`; deckbridge has `website/llms.txt`.
+   Two specialists can help with this step (subagents from `$SEO_WORK/.claude/agents`): "SEO Specialist" for the
+   search tables and on-page fixes, and "AEO Foundations Architect" for `llms.txt`, answer-first openings and whether
+   each site's robots rules let AI crawlers (GPTBot, ClaudeBot, PerplexityBot, Google-Extended) in. Give them the data
+   and the hard rules; they advise, you decide, and their ideas are bound by rules 4 to 8 like yours. Neither has the
+   web here. A robots rule that blocks an AI crawler goes in the summary for Eric, not in a PR.
 2. Pick at most 3 changes across the five sites, ranked by expected clicks gained per unit of risk. Prefer pages with
    the most impressions, whichever site they're on; a site with too little data this week can go without a change.
 3. For each change, in its repo: branch `seo-weekly/<yyyy-mm-dd>-<short-name>` from `main`; write or extend a test

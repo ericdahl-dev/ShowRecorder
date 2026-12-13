@@ -105,7 +105,8 @@ rm -rf "$SEO_VM_HOME/in" "$SEO_VM_HOME/out"
 mkdir -p "$SEO_VM_HOME/in/agents" "$SEO_VM_HOME/out"
 cp "$SEO_SRC/scripts/hermes/seo-weekly-prompt.md" "$SEO_VM_HOME/in/prompt.md"
 cp "$SEO_SRC/scripts/hermes/seo-weekly-vm" "$SEO_VM_HOME/in/seo-weekly-vm"
-for agent in testing-reality-checker engineering-minimal-change-engineer; do
+for agent in testing-reality-checker engineering-minimal-change-engineer marketing-seo-specialist \
+    marketing-aeo-foundations; do
   cp "$SEO_SRC/.claude/agents/$agent.md" "$SEO_VM_HOME/in/agents/"
 done
 
