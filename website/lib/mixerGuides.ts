@@ -625,7 +625,7 @@ export const M32_GUIDE_FAQS: readonly Faq[] = [
   },
   {
     q: "What format does a USB stick need for an M32?",
-    a: "FAT. The M32 manual asks for a FAT-formatted stick (FAT12, FAT16 or FAT32) in the top-panel USB port. It records stereo, 16-bit, at the console's 44.1 or 48 kHz, up to 2 GB per file: about three hours. The DN32-LIVE card's SD or SDHC cards are separate: FAT32, 1 to 32 GB per slot.",
+    a: "FAT. The M32 manual asks for a FAT-formatted stick (FAT12, FAT16 or FAT32) in the top-panel USB port. It records stereo, 16-bit, at the console's 44.1 or 48 kHz, up to 2 GB per file: about three hours (M32 LIVE guide). The DN32-LIVE card's SD or SDHC cards are separate: FAT32, 1 to 32 GB per slot.",
   },
   {
     q: "Can I record an M32 to USB?",
@@ -910,7 +910,7 @@ export const YAMAHA_DM3_GUIDE_FAQS: readonly Faq[] = [
   },
   {
     q: "Which USB driver does the Yamaha DM3 need on Windows?",
-    a: "The Yamaha Steinberg USB Driver, V2.1.9, for 64-bit Windows 10 and Windows 11 (on an Arm PC, Windows 11 24H2 or later). Get it from the DM3 downloads page on Yamaha's site and install it before you connect the USB TO HOST socket. In Driver Mode Mode1, Windows sees 18 in and 18 out over ASIO, plus a 2-channel WDM device.",
+    a: "The Yamaha Steinberg USB Driver, V2.1.9, for 64-bit Windows 10 or 11 on an Intel or AMD PC. Yamaha lists Arm support only for some UR and IXO interfaces, not the DM3. Get it from the DM3 downloads page on Yamaha's site and install it before you connect the USB TO HOST socket. In Driver Mode Mode1, Windows sees 18 in and 18 out over ASIO, plus a 2-channel WDM device.",
   },
   {
     q: "Can a Yamaha DM3 record to a USB stick?",
