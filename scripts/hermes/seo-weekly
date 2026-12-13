@@ -51,7 +51,11 @@ finish() {
     fi
   } > "$summary"
   [ -s "$SEO_VM_HOME/out/summary.md" ] && cp "$SEO_VM_HOME/out/summary.md" "$SEO_RUN/agent-summary.md"
-  doppler run -p ericdahl-dev -c prd -- python3 "$SEO_SRC/scripts/seo_weekly_notify.py" "$summary"
+  if [ "${SEO_NOTIFY:-1}" = 0 ]; then  # tests of this job: print instead of telling Eric
+    cat "$summary"
+  else
+    doppler run -p ericdahl-dev -c prd -- python3 "$SEO_SRC/scripts/seo_weekly_notify.py" "$summary"
+  fi
   exit "$status"
 }
 trap finish EXIT

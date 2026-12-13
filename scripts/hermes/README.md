@@ -93,4 +93,4 @@ systemctl --user daemon-reload && systemctl --user enable --now showrecorder-seo
 ```
 
 Test run that publishes nothing: `SEO_DRY_RUN=1 showrecorder-seo-weekly` (`SEO_REF=<branch>` tests a branch of this
-job before it merges). Logs: `journalctl --user -u showrecorder-seo-weekly`.
+job before it merges; `SEO_NOTIFY=0` prints the summary instead of sending it). Logs: `journalctl --user -u showrecorder-seo-weekly`.
