@@ -9,7 +9,7 @@ Tables per site: pages, queries and query+page for the last 28 days (ending 3 da
 before-and-after read of a changed page needs. A site Google refuses gets {"error": ...}. Never prints a secret.
 
 For answer engines (AEO), `ai_referrals` holds visits from ChatGPT, Gemini, Perplexity, Claude, Copilot and others, from
-each site's PostHog project (seo_weekly_sites.py; read only, POSTHOG_PERSONAL_API_KEY; glenview-ultimate has none): per page and engine for the last 28 days and the 28 before
+each site's PostHog project (seo_weekly_sites.py; read only, POSTHOG_PERSONAL_API_KEY): per page and engine for the last 28 days and the 28 before
 (ending yesterday, as PostHog is live), and per day for 90 days. A visit is a visitor on a day from one referrer, so
 someone arriving twice from one engine by two routes counts twice (small). `capped` means PostHog cut rows off.
 """

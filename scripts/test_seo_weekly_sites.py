@@ -77,12 +77,14 @@ class PageTests(unittest.TestCase):
 
     def test_ericdahl_dev_allows_its_pages_posts_and_search_files_only(self):
         self.allowed("ericdahl-dev-next", "app/page.tsx", "app/layout.tsx", "app/about/page.tsx",
-                     "app/notes/[slug]/page.tsx", "app/showrecorder/privacy/page.tsx", "app/sitemap.ts",
-                     "app/sitemap.test.ts", "app/robots.ts", "content/posts/omarchy-wled-weekend-build.mdx")
+                     "app/notes/[slug]/page.tsx", "app/showrecorder/page.tsx", "app/sitemap.ts",
+                     "app/sitemap.test.ts", "content/posts/omarchy-wled-weekend-build.mdx")
         self.refused("ericdahl-dev-next", "app/globals.css", "app/new-page/page.tsx", "app/api/x/route.ts",
                      "components/Hero.tsx", "lib/posts.ts", "lib/projects.ts", "next.config.mjs",
                      "next.config.test.ts", "package.json", ".github/workflows/ci.yml", ".cursor/mcp.json",
-                     "content/posts/../x.mdx", "content/posts/drafts/x.mdx", "public/me.jpg", "middleware.ts")
+                     "content/posts/../x.mdx", "content/posts/drafts/x.mdx", "public/me.jpg", "middleware.ts",
+                     "content/posts/brand-new-post.mdx", "app/privacy/page.tsx", "app/showrecorder/privacy/page.tsx",
+                     "app/robots.ts", "public/robots.txt")
 
 
 if __name__ == "__main__":

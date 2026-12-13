@@ -35,12 +35,13 @@ SITES = {
                        "pages": r"app/(page|layout)(\.test)?\.tsx|app/(robots|sitemap)\.ts"
                                 r"|app/(for|privacy|terms)/([a-z0-9-]+/)?page(\.test)?\.tsx"
                                 r"|app/for/json-ld-test-helpers\.ts|lib/structured-data(\.test)?\.ts"},
-    # Eric's own site: its pages, the layout, robots and sitemap, and his posts. Not its components, styles, data
-    # helpers or settings.
+    # Eric's own site: its public pages, the layout, the sitemap and his existing posts, named one by one so a new
+    # post (a new page in his voice) can't pass. Not its privacy pages (the App Store links one), components,
+    # styles, data helpers or settings; robots.txt is a static file in public/.
     "ericdahl-dev-next": {"owner": "Skeyelab", "domain": "ericdahl.dev", "private": True, "posthog": "Owned Sites",
-                          "pages": r"app/((about|beyond-code|notes|notes/\[slug\]|privacy|projects|showrecorder"
-                                   r"|showrecorder/privacy)/)?page\.tsx|app/layout\.tsx|app/(robots|sitemap)(\.test)?\.ts"
-                                   r"|content/posts/[a-z0-9-]+\.mdx"},
+                          "pages": r"app/((about|beyond-code|notes|notes/\[slug\]|projects|showrecorder)/)?page\.tsx"
+                                   r"|app/layout\.tsx|app/sitemap(\.test)?\.ts"
+                                   r"|content/posts/(live-spend-technical-architecture|omarchy-wled-weekend-build)\.mdx"},
 }
 
 REFUSED_NAME = re.compile(r"(^|/)\.|\.config\.|(^|/)(package\.json|tsconfig[^/]*\.json)$")

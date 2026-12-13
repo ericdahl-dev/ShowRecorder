@@ -124,6 +124,7 @@ class PullAiTests(unittest.TestCase):
         self.assertIn("'southbend.tech'", seen["southbend.tech"])
         for text in ("'glenview-ultimate.org'", "'ericdahl.dev'"):
             self.assertIn(text, seen["Owned Sites"])
+            self.assertNotIn(text, seen["southbend.tech"])
         self.assertEqual(sorted(p["site"] for p in t["pages"]), ["showrecorder.app", "southbend.tech"])
         self.assertFalse(t["capped"])
 

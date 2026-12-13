@@ -111,8 +111,8 @@ for agent in testing-reality-checker engineering-minimal-change-engineer marketi
 done
 
 step="fetching each site's repo from GitHub"
-# hermes's own mirror of each repo's main, from GitHub. The VM gets a bundle of it (it has no GitHub login, and one
-# repo is private), and the publisher checks the agent's branches against it. A repo that can't be fetched is left out
+# hermes's own mirror of each repo's main, from GitHub. The VM gets a bundle of it (it has no GitHub login, and two
+# repos are private), and the publisher checks the agent's branches against it. A repo that can't be fetched is left out
 # this week and named in the summary.
 : > "$SEO_RUN/skipped.txt"
 mkdir -p "$SEO_HOME/mirrors" "$SEO_VM_HOME/in/repos"
