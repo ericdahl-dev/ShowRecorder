@@ -138,9 +138,13 @@ So user routing probably works as the X32 guide describes it (our reading):
 
 The [X32 guide's user routing section](/guides/record/x32#advanced-user-routing-firmware-40-and-later-per-user-reports) has a worked example. Check it on your console before a show.
 
-## M32 playback for virtual soundcheck
+## Record for a virtual soundcheck on an M32
 
 Virtual soundcheck means playing the recording back through the console's channels, so you can set the mix with no band on stage.
+
+**What to record:** every channel to its own track, from a Local or AES50 block (the raw inputs) on card out. The channel's trim, low cut, EQ, dynamics and fader don't reach a raw block. ([M32 tap points](#m32-tap-points))
+
+**To play it back on the M32:**
 
 1. On the **ROUTING** home tab, set a channel input block to Card 1-8, Card 9-16 and so on.
 2. Play the recording back from the computer into those card channels.

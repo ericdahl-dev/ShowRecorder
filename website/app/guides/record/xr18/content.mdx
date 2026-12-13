@@ -116,9 +116,15 @@ A USB send is one of the 18 tracks the mixer sends to your recorder. The XR18 le
 
 The manual doesn't list exactly which sources each USB send offers, so check what your app shows.
 
-## XR18 playback for virtual soundcheck
+## Record for a virtual soundcheck on an XR18
 
 Virtual soundcheck means playing a recording back through the mixer's channels, so you can set the mix with no band on stage.
+
+**What to record:** every channel to its own track, at the **Input** tap on each USB Send. Avoid +M and Post Fader: a muted channel or a fader that is down records silence. ([XR18 tap points](#xr18-tap-points))
+
+The full recording steps, and an app that plays the tracks back, are in [Record the multitrack for a virtual soundcheck](/guides/record#virtual-soundcheck).
+
+**To play it back on the XR18:**
 
 - In X AIR Edit, click a channel's **USB** button. The channel now plays the USB return instead of its analog input.
 - In the app, use the channel's **Mic/USB** switch instead.
@@ -128,8 +134,6 @@ Good to know:
 - The analog Mic Gain and the digital USB Trim are set separately.
 - A channel uses only one source at a time.
 - The monitor source is the main LR (post fader) out of the box. You can also pick a bus, an aux or USB 17/18.
-
-What to record for one, and an app that plays it back, are in [Record the multitrack for a virtual soundcheck](/guides/record#virtual-soundcheck).
 
 SoundcheckPlayer, from the maker of ShowRecorder, plays the tracks back from an iPhone or Mac, each on its own channel. On an XR18 or MR18 it switches the channels to USB for you, and puts them back when you're done. It is in testing now.
 

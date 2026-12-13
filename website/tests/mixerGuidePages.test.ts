@@ -22,6 +22,10 @@ const shell = (slug: string) => read("app", "guides", "record", slug, "page.tsx"
 // "an X32", "an XR18", but "a Qu": the article before a guide's short name, by how the name is said.
 const A_SHORT: Record<string, string> = { Qu: "a", DL32R: "a", WING: "a", DL32S: "a", Ui24R: "a", CQ: "a", StudioLive: "a", TF: "a", "Signature MTK": "a", DM3: "a" };
 const waysHeading = (short: string) => `Ways to record ${A_SHORT[short] ?? "an"} ${short}`;
+// The virtual soundcheck section is about recording for one (SoundcheckPlayer's site covers the playing back):
+// "Record for a virtual soundcheck on an X32". The L-12 guide covers two mixers, so it says "or".
+const vscHeading = (short: string) =>
+  `Record for a virtual soundcheck on ${short === "L-12 and L-20" ? "an L-12 or L-20" : `${A_SHORT[short] ?? "an"} ${short}`}`;
 
 // The sections every mixer guide has, in this order. They name the mixer (review batch 1), so a heading quoted out of
 // context still says which mixer it is about.
@@ -29,7 +33,7 @@ const TEMPLATE = (short: string) => [
   waysHeading(short),
   `${short} recording settings`,
   `${short} USB routing`,
-  `${short} playback for virtual soundcheck`,
+  vscHeading(short),
   `${short} tap points`,
   `${short} on Mac, iPad and iPhone`,
   "Sources",
@@ -606,7 +610,7 @@ describe("the Zoom LiveTrak L-12 and L-20 guide's facts", () => {
   });
 
   it("says the USB order is fixed, with no per-slot routing, and the driver can move the master to 1/2", () => {
-    const routing = section(mdx, "L-12 and L-20 USB routing", "L-12 and L-20 playback for virtual soundcheck");
+    const routing = section(mdx, "L-12 and L-20 USB routing", "Record for a virtual soundcheck on an L-12 or L-20");
     expect(routing).toMatch(/fixed/i);
     expect(routing).toMatch(/master/i);
     expect(routing).toMatch(/Mac and Windows driver only/);
@@ -702,7 +706,7 @@ describe("the Mackie DL32R guide's facts", () => {
   });
 
   it("gives the per-slot routing path, the default and the main mix example", () => {
-    const routing = section(mdx, "DL32R USB routing", "DL32R playback for virtual soundcheck");
+    const routing = section(mdx, "DL32R USB routing", "Record for a virtual soundcheck on a DL32R");
     expect(routing).toMatch(/\*\*I\/O Patch\*\*/);
     expect(routing).toMatch(/\*\*USB\*\* tab/);
     expect(routing).toMatch(/Mic Pre 1-32 to USB 1-32/);
@@ -710,7 +714,7 @@ describe("the Mackie DL32R guide's facts", () => {
   });
 
   it("gives virtual soundcheck through Input B", () => {
-    const pb = section(mdx, "DL32R playback for virtual soundcheck", "DL32R tap points");
+    const pb = section(mdx, "Record for a virtual soundcheck on a DL32R", "DL32R tap points");
     expect(pb).toMatch(/Input B/);
     expect(pb).toMatch(/A Tracks \/ B Tracks/);
   });
@@ -820,7 +824,7 @@ describe("the Behringer WING guide's facts", () => {
   });
 
   it("routes per slot on ROUTING > OUTPUTS, with User Signals for processed channels, and gives no default routing", () => {
-    const routing = section(mdx, "WING USB routing", "WING playback for virtual soundcheck");
+    const routing = section(mdx, "WING USB routing", "Record for a virtual soundcheck on a WING");
     expect(routing).toMatch(/\*\*ROUTING > OUTPUTS\*\*/);
     expect(routing).toMatch(/no blocks of 8/);
     expect(routing).toMatch(/WLIVE REC/);
@@ -832,7 +836,7 @@ describe("the Behringer WING guide's facts", () => {
   });
 
   it("plays back through each channel's ALT input, switched by INPUT SELECT", () => {
-    const play = section(mdx, "WING playback for virtual soundcheck", "WING tap points");
+    const play = section(mdx, "Record for a virtual soundcheck on a WING", "WING tap points");
     expect(play).toMatch(/WLIVE PLAY/);
     expect(play).toMatch(/USB PLAYER/);
     expect(play).toMatch(/\*\*ALT\*\*/);
@@ -885,7 +889,7 @@ describe("the Mackie DL32S guide's facts", () => {
   });
 
   it("routes per slot in Master Fader's I/O Patch > USB tab, Mic Pre N to USB N by default", () => {
-    const routing = section(mdx, "DL32S USB routing", "DL32S playback for virtual soundcheck");
+    const routing = section(mdx, "DL32S USB routing", "Record for a virtual soundcheck on a DL32S");
     expect(routing).toMatch(/\*\*I\/O Patch\*\*/);
     expect(routing).toMatch(/\*\*USB\*\* tab/);
     expect(routing).toMatch(/Mic Pre 1-32 to USB 1-32/);
@@ -895,7 +899,7 @@ describe("the Mackie DL32S guide's facts", () => {
   });
 
   it("plays back through Input B, the USB returns, for virtual soundcheck", () => {
-    const vsc = section(mdx, "DL32S playback for virtual soundcheck", "DL32S tap points");
+    const vsc = section(mdx, "Record for a virtual soundcheck on a DL32S", "DL32S tap points");
     expect(vsc).toMatch(/Input A/);
     expect(vsc).toMatch(/Input B/);
     expect(vsc).toMatch(/virtual sound check/);
@@ -963,7 +967,7 @@ describe("the Soundcraft Ui24R guide's facts", () => {
   });
 
   it("gives the fixed USB map: 1-2 master, 3-10 AUX 1-8, 11-32 inputs 1-22, not patchable", () => {
-    const routing = section(mdx, "Ui24R USB routing", "Ui24R playback for virtual soundcheck");
+    const routing = section(mdx, "Ui24R USB routing", "Record for a virtual soundcheck on a Ui24R");
     expect(routing).toMatch(/USB 1-2[^\n]*Master L\/R/);
     expect(routing).toMatch(/USB 3-10[^\n]*AUX 1-8/);
     expect(routing).toMatch(/USB 11-32[^\n]*inputs 1-22/);
@@ -985,7 +989,7 @@ describe("the Soundcraft Ui24R guide's facts", () => {
   });
 
   it("plays back from the USB returns and from the drive's Soundcheck patch", () => {
-    const play = section(mdx, "Ui24R playback for virtual soundcheck", "Ui24R tap points");
+    const play = section(mdx, "Record for a virtual soundcheck on a Ui24R", "Ui24R tap points");
     expect(play).toMatch(/SETTINGS > PATCHING > CHANNELS/);
     expect(play).toMatch(/Patch 1:1/);
     expect(play).toMatch(/Soundcheck/);
@@ -1051,7 +1055,7 @@ describe("the Allen & Heath CQ guide's facts", () => {
   });
 
   it("gives the fixed 1:1 input map, the stereo pairs you choose per model, and Main LR on the last pair", () => {
-    const routing = section(mdx, "CQ USB routing", "CQ playback for virtual soundcheck");
+    const routing = section(mdx, "CQ USB routing", "Record for a virtual soundcheck on a CQ");
     expect(routing).toMatch(/CQ input 7 is being sent to USB channel 7/);
     expect(routing).toMatch(/CQ-12T:\*\* USB 1-10 are inputs 1-10\. USB 11-16 are 3 stereo pairs/);
     expect(routing).toMatch(/CQ-18T and CQ-20B:\*\* USB 1-16 are inputs 1-16\. USB 17-24 are 4 stereo pairs/);
@@ -1071,7 +1075,7 @@ describe("the Allen & Heath CQ guide's facts", () => {
   });
 
   it("plays back through Input Source = USB/SD, and sets the digital Trim, not the preamp Gain, for USB channels", () => {
-    const play = section(mdx, "CQ playback for virtual soundcheck", "CQ tap points");
+    const play = section(mdx, "Record for a virtual soundcheck on a CQ", "CQ tap points");
     expect(play).toMatch(/\*\*CONFIG\*\*, then \*\*INPUTS\*\*/);
     expect(play).toMatch(/\*\*Input Source\*\* to \*\*USB\/SD\*\*/);
     expect(play).toMatch(/Multi Select/);
@@ -1197,7 +1201,7 @@ describe("the PreSonus StudioLive Series III guide's facts", () => {
   });
 
   it("routes USB per slot in Home > Audio Routing > Digital Patching > USB Sends, with the default map and the two sources that differ", () => {
-    const routing = section(mdx, "StudioLive USB routing", "StudioLive playback for virtual soundcheck");
+    const routing = section(mdx, "StudioLive USB routing", "Record for a virtual soundcheck on a StudioLive");
     expect(routing).toMatch(/\*\*USB 1-32:\*\* channels 1-32/);
     expect(routing).toMatch(/\*\*USB 39-40:\*\* the main mix/);
     expect(routing).toMatch(/\*\*Audio Routing\*\*[\s\S]*\*\*Digital Patching\*\*, then \*\*USB Sends\*\*/);
@@ -1208,7 +1212,7 @@ describe("the PreSonus StudioLive Series III guide's facts", () => {
   });
 
   it("plays back over USB with the Input Source buttons and from SD with Soundcheck and Recall", () => {
-    const play = section(mdx, "StudioLive playback for virtual soundcheck", "StudioLive tap points");
+    const play = section(mdx, "Record for a virtual soundcheck on a StudioLive", "StudioLive tap points");
     expect(play).toMatch(/press and hold the \*\*USB\*\* button/);
     expect(play).toMatch(/\*\*Select\*\*/);
     expect(play).toMatch(/\*\*Analog\*\*/);
@@ -1296,7 +1300,7 @@ describe("the Allen & Heath SQ guide's facts", () => {
   });
 
   it("routes USB in the I/O screen: Main LR on 1-2 by default, then direct outs, and Tie Lines for raw inputs", () => {
-    const routing = section(mdx, "SQ USB routing", "SQ playback for virtual soundcheck");
+    const routing = section(mdx, "SQ USB routing", "Record for a virtual soundcheck on an SQ");
     expect(routing).toMatch(/\*\*I\/O\*\*/);
     expect(routing).toMatch(/Direct Outs/);
     expect(routing).toMatch(/Main LR to 1-2, then 1-to-1 direct outs/);
@@ -1306,7 +1310,7 @@ describe("the Allen & Heath SQ guide's facts", () => {
   });
 
   it("plays back from USB returns patched in Inputs > Input Channel, with a patch library, and from SQ-Drive", () => {
-    const play = section(mdx, "SQ playback for virtual soundcheck", "SQ tap points");
+    const play = section(mdx, "Record for a virtual soundcheck on an SQ", "SQ tap points");
     expect(play).toMatch(/\*\*Input Channel\*\*/);
     expect(play).toMatch(/Library/);
     expect(play).toMatch(/same USB socket numbers/);
@@ -1338,7 +1342,7 @@ describe("the Allen & Heath SQ guide's facts", () => {
     const standard = /After a \*\*Standard\*\* reset \(\*\*Setup\*\* > \*\*Mixer Config\*\* > \*\*Role\*\*\)/;
     const quick = mdx.slice(mdx.indexOf("**Quick start**"), mdx.indexOf("\n## "));
     expect(quick).toMatch(standard);
-    expect(section(mdx, "SQ USB routing", "SQ playback for virtual soundcheck")).toMatch(standard);
+    expect(section(mdx, "SQ USB routing", "Record for a virtual soundcheck on an SQ")).toMatch(standard);
     expect(mdx).not.toMatch(/A reset SQ/);
     expect(guide.faqs.find((f) => /Which USB channel/.test(f.q))!.a).toMatch(/After a Standard reset \(in Setup, on the Role tab\)/);
   });
@@ -1408,7 +1412,7 @@ describe("the Soundcraft Signature MTK guide's facts", () => {
   });
 
   it("gives the fixed map: inputs on USB 1-12 or 1-22, Master L/R post-fader on the last pair, stereo channels odd/even", () => {
-    const routing = section(mdx, "Signature MTK USB routing", "Signature MTK playback for virtual soundcheck");
+    const routing = section(mdx, "Signature MTK USB routing", "Record for a virtual soundcheck on a Signature MTK");
     expect(routing).toMatch(/\*\*12 MTK:\*\* USB 1-12 are input channels 1-12\. USB 13-14 are the Master L\/R/);
     expect(routing).toMatch(/\*\*22 MTK:\*\* USB 1-22 are input channels 1-22\. USB 23-24 are the Master L\/R/);
     expect(routing).toMatch(/taken after the faders/);
@@ -1420,7 +1424,7 @@ describe("the Soundcraft Signature MTK guide's facts", () => {
   });
 
   it("plays back with each channel's USB RTN button, which replaces the input post-gain, pre-EQ, while the send continues", () => {
-    const play = section(mdx, "Signature MTK playback for virtual soundcheck", "Signature MTK tap points");
+    const play = section(mdx, "Record for a virtual soundcheck on a Signature MTK", "Signature MTK tap points");
     expect(play).toMatch(/\*\*USB RTN\*\*/);
     // Fact check on #1127: the entry point, the red light and the gain line are 22 MTK manual facts.
     expect(play).toMatch(/On the 22 MTK, the manual says it comes in just after the gain knob and before the low-cut filter/);
@@ -1554,8 +1558,8 @@ describe("the XR12, XR16 and MR12 guide's facts", () => {
   });
 
   it("keeps routing and virtual soundcheck short: nothing to route, stereo playback only", () => {
-    expect(section(mdx, "XR12, XR16 or MR12 USB routing", "XR12, XR16 or MR12 playback for virtual soundcheck")).toMatch(/nothing to route/);
-    expect(section(mdx, "XR12, XR16 or MR12 playback for virtual soundcheck", "XR12, XR16 or MR12 tap points")).toMatch(/stereo/);
+    expect(section(mdx, "XR12, XR16 or MR12 USB routing", "Record for a virtual soundcheck on an XR12, XR16 or MR12")).toMatch(/nothing to route/);
+    expect(section(mdx, "Record for a virtual soundcheck on an XR12, XR16 or MR12", "XR12, XR16 or MR12 tap points")).toMatch(/stereo/);
   });
 
   // Fact check on #1113: plain words, no Mixer Link line (it doesn't apply), and the XR18 iPhone claim is cited.
@@ -1611,7 +1615,7 @@ describe("the Yamaha TF guide's facts", () => {
   });
 
   it("gives the fixed USB map: 1-32 the channel direct outs, 33-34 the RECORDER source, and 33-40 and ST IN not recordable", () => {
-    const routing = section(mdx, "TF USB routing", "TF playback for virtual soundcheck");
+    const routing = section(mdx, "TF USB routing", "Record for a virtual soundcheck on a TF");
     expect(routing).toMatch(/USB 1-32:\*\*[^\n]*channels 1-32/);
     expect(routing).toMatch(/USB 33-34:\*\*[^\n]*RECORDER/);
     expect(routing).toMatch(/By default, TF-series channels 1-32 each have a Direct Output enabled/);
@@ -1620,7 +1624,7 @@ describe("the Yamaha TF guide's facts", () => {
   });
 
   it("plays back with All USB on the INPUT screen, one layer at a time, for each model", () => {
-    const play = section(mdx, "TF playback for virtual soundcheck", "TF tap points");
+    const play = section(mdx, "Record for a virtual soundcheck on a TF", "TF tap points");
     expect(play).toMatch(/\*\*INPUT\*\* screen/);
     expect(play).toMatch(/\*\*All USB\*\*/);
     expect(play).toMatch(/TF5:\*\* channels 1-32, then 33-40/);
@@ -1726,7 +1730,7 @@ describe("the Yamaha DM3 guide's facts", () => {
   });
 
   it("gives the default USB patch and how to change it in SETUP > Patch > OUTPUT", () => {
-    const routing = section(mdx, "DM3 USB routing", "DM3 playback for virtual soundcheck");
+    const routing = section(mdx, "DM3 USB routing", "Record for a virtual soundcheck on a DM3");
     expect(routing).toMatch(/USB 1-16:\*\*[^\n]*INPUT 1-16, the 16 input jacks in order/);
     expect(routing).toMatch(/A \*patch\* is/);
     expect(routing).toMatch(/\*\*INPUT 1-16:\*\* each input jack's own sound/);
@@ -1739,7 +1743,7 @@ describe("the Yamaha DM3 guide's facts", () => {
   });
 
   it("plays back with All USB for channels 1-16, and the gain turns digital", () => {
-    const play = section(mdx, "DM3 playback for virtual soundcheck", "DM3 tap points");
+    const play = section(mdx, "Record for a virtual soundcheck on a DM3", "DM3 tap points");
     expect(play).toMatch(/\*\*All USB\*\*/);
     expect(play).toMatch(/1-16/);
     expect(play).toMatch(/digital gain/);
@@ -1802,8 +1806,8 @@ describe("the Yamaha MGX guide's facts", () => {
   const guide = MIXER_GUIDES.find((g) => g.slug === "yamaha-mgx")!;
   const ways = () => section(mdx, "Ways to record an MGX", "MGX recording settings");
   const settings = () => section(mdx, "MGX recording settings", "MGX USB routing");
-  const routing = () => section(mdx, "MGX USB routing", "MGX playback for virtual soundcheck");
-  const play = () => section(mdx, "MGX playback for virtual soundcheck", "MGX tap points");
+  const routing = () => section(mdx, "MGX USB routing", "Record for a virtual soundcheck on an MGX");
+  const play = () => section(mdx, "Record for a virtual soundcheck on an MGX", "MGX tap points");
   const taps = () => section(mdx, "MGX tap points", "MGX on Mac, iPad and iPhone");
   const apple = () => section(mdx, "MGX on Mac, iPad and iPhone", "Sources");
 
@@ -1925,7 +1929,7 @@ describe("the Yamaha MG XU guide's facts", () => {
   const guide = MIXER_GUIDES.find((g) => g.slug === "yamaha-mg-xu")!;
   const ways = () => section(mdx, "Ways to record an MG XU", "MG XU recording settings");
   const settings = () => section(mdx, "MG XU recording settings", "MG XU USB routing");
-  const routing = () => section(mdx, "MG XU USB routing", "MG XU playback for virtual soundcheck");
+  const routing = () => section(mdx, "MG XU USB routing", "Record for a virtual soundcheck on an MG XU");
 
   it("says 'How to record' in its title and H1, because the MG XU can't multitrack", () => {
     const headline = "How to record a Yamaha MG XU";
@@ -2096,7 +2100,7 @@ describe("the Allen & Heath Avantis guide's facts", () => {
   });
 
   it("routes with Record Send, Direct Outs or Tie Lines, and says Record Send overrides the port's output patch", () => {
-    const routing = section(mdx, "Avantis USB routing", "Avantis playback for virtual soundcheck");
+    const routing = section(mdx, "Avantis USB routing", "Record for a virtual soundcheck on an Avantis");
     // Coordinator on #1128: the section leads with what to do, not with a denial.
     expect(routing.split("\n").find((l) => l.trim() && !l.startsWith("##"))).toMatch(/^\*\*Send the channels to your option card/);
     expect(routing).toMatch(/\*\*I\/O\*\*, then \*\*Virtual SoundCheck\*\*/);
@@ -2113,7 +2117,7 @@ describe("the Allen & Heath Avantis guide's facts", () => {
   });
 
   it("plays back with Virtual SoundCheck mode, and lets a live mic run alongside from the Preamp screen", () => {
-    const play = section(mdx, "Avantis playback for virtual soundcheck", "Avantis tap points");
+    const play = section(mdx, "Record for a virtual soundcheck on an Avantis", "Avantis tap points");
     expect(play).toMatch(/A virtual soundcheck plays a recorded show back/);
     expect(play).toMatch(/\*\*Virtual SoundCheck\*\* mode/);
     expect(play).toMatch(/in place of the live inputs/);
