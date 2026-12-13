@@ -156,8 +156,6 @@ export function howToJsonLd(page: PageInfo, steps: readonly { name: string; text
   };
 }
 
-// JSON-LD for a <script type="application/ld+json">, with "<" escaped so it can never close the
-// script tag early.
 // The site itself, on the home page only (audit 2026-12-12): the name Google shows above every result from the site,
 // and the other way people write it.
 export function webSiteJsonLd() {
@@ -170,6 +168,8 @@ export function webSiteJsonLd() {
   };
 }
 
+// JSON-LD for a <script type="application/ld+json">, with "<" escaped so it can never close the
+// script tag early.
 export function jsonLdScript(data: object): string {
   return JSON.stringify(data).replace(/</g, "\\u003c");
 }
