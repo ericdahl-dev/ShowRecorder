@@ -50,6 +50,7 @@ Separate "USB HOST" port (USB 2.0) is for USB flash drives (project save/load, a
 | File names | TRACK01-TRACK08 (mono), TRACK09_10, TRACK11_12 (stereo), MASTER (stereo) [L12-OM] | TRACK01-TRACK16 (mono), TRACK17_18, TRACK19_20 (stereo), MASTER [L20-OM] |
 
 Records to SD and to the computer at the same time when in Audio Interface mode at 44.1/48 kHz [L12-PAGE: "can record up to 48 kHz to a computer and an SD card simultaneously"; L20-PAGE].
+- **Search check (2026-12-12):** the L-12 support page lists "L-12 Driver | Windows, Windows 10/11 (64bit)" (file L-12_Driver_Win_v2.2.0) and "L-12 Driver | Mac, macOS 10.14 ~ 26" (file L-12_Driver_Mac_v2.1.1), plus a "Compatible SDHC/SDXC Cards" PDF [L12-SUP]. The L-12 manual: "supports SD, SDHC and SDXC card specifications"; cards that are new or formatted on a computer "must be formatted by the" L-12 (MENU > SD CARD > FORMAT); "Format an SD card before recording to it at 96 kHz" [L12-OM]. The L-20 support page was not re-read.
 
 ## 4. Recording settings
 

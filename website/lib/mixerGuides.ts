@@ -518,6 +518,14 @@ export const ZOOM_L12_GUIDE_FAQS: readonly Faq[] = [
     q: "Why does my iPhone or computer see no audio from the L-12 or L-20?",
     a: "Check the rear switches: MODE must be AUDIO INTERFACE, SAMPLE RATE 44.1 or 48 kHz (at 96 kHz the audio interface is off), and for an iPhone or iPad CLASS COMPLIANT MODE must be ON. MODE and SAMPLE RATE are read at power-on (Zoom); set CLASS COMPLIANT MODE before power-on too (our advice). Change them with the mixer off, then turn it on again.",
   },
+  {
+    q: "Where do I get the Zoom L-12 driver for a Mac or Windows?",
+    a: "From the L-12 support page on Zoom's site. Zoom lists an L-12 Driver for the Mac (macOS 10.14 to 26) and for Windows (64-bit Windows 10 and 11). Install it, then connect the L-12 with the MODE switch on AUDIO INTERFACE. An iPhone or iPad needs no driver: set CLASS COMPLIANT MODE to ON instead.",
+  },
+  {
+    q: "What SD card does the Zoom L-12 or L-20 need?",
+    a: "SD (16 MB to 2 GB), SDHC (4 to 32 GB) or SDXC (64 to 512 GB), per Zoom's specifications for both mixers. The L-12 manual says to format a new card, or one formatted on a computer, in the mixer first (MENU > SD CARD > FORMAT), and again before you record at 96 kHz. Zoom's support page also lists compatible SDHC and SDXC cards.",
+  },
 ];
 
 // The questions on the Mackie DL32R guide (#1079). Facts: docs/research/mixer-recording/mackie-dl32r.md.
@@ -582,6 +590,14 @@ export const WING_GUIDE_FAQS: readonly Faq[] = [
     q: "How do I do a virtual soundcheck on a WING?",
     a: "Each channel has a MAIN and an ALT input. Patch the live source to MAIN and the playback (USB Audio from a computer, WLIVE PLAY from the SD cards) to ALT on ROUTING > CHANNELS, then switch all channels at once with SETUP > AUDIO > INPUT SELECT.",
   },
+  {
+    q: "What format does a USB stick or SD card need for the WING?",
+    a: "SD cards for WING-LIVE: FAT32, with a 32 kB cluster (allocation unit) size. The WING can format cards of up to 32 GB itself. For the USB stick recorder, Behringer's manual names no file system. It asks for a FAT32 stick for firmware updates, so FAT32 is the safe choice (our advice). The stick recorder writes WAV files.",
+  },
+  {
+    q: "Can I record a WING to a USB stick?",
+    a: "Yes, but only 2 or 4 tracks: the front USB port records WAV files at 16 or 24-bit, at the console's sample rate. For 4 tracks or 24-bit, set SETUP > GENERAL > USB HOST SPEED to HS; on FS it records 2 tracks at 16-bit. For every channel, record over the rear USB port to a computer (up to 48 channels) or to the WING-LIVE SD cards (up to 64).",
+  },
 ];
 
 // The questions on the Midas M32 guide (#1065). Facts: docs/research/mixer-recording/m32.md, and x32.md where it
@@ -606,6 +622,14 @@ export const M32_GUIDE_FAQS: readonly Faq[] = [
   {
     q: "How do I send the main mix or buses to USB on an M32?",
     a: "Card out works in blocks of 8. Put the main mix or a bus in an Out 1-16 or P16 slot, with its tap point, then pick that block (for example Out 9-16) on the card out tab. User Out routing on firmware 4.x probably works as on the X32, per user reports (our reading); no Midas document describes it.",
+  },
+  {
+    q: "What format does a USB stick need for an M32?",
+    a: "FAT. The M32 manual asks for a FAT-formatted stick (FAT12, FAT16 or FAT32) in the top-panel USB port. It records stereo, 16-bit, at the console's 44.1 or 48 kHz, up to 2 GB per file: about three hours. The DN32-LIVE card's SD or SDHC cards are separate: FAT32, 1 to 32 GB per slot.",
+  },
+  {
+    q: "Can I record an M32 to USB?",
+    a: "Yes, two ways. The top-panel USB stick port records a stereo mix only (the main L and R by default). For every channel, fit a DN32-USB or DN32-LIVE card and record over its USB port to a computer: up to 32 channels at once. The DN32-LIVE also records to two SD cards with no computer.",
   },
 ];
 
@@ -883,6 +907,14 @@ export const YAMAHA_DM3_GUIDE_FAQS: readonly Faq[] = [
   {
     q: "How do I play a DM3 recording back for a virtual soundcheck?",
     a: "Play the tracks from your app to USB 1-16. On the DM3, go to SETUP > Patch, touch INPUT, open the menu and touch All USB. Channels 1-16 then play from the computer. Touch All INPUT to go back.",
+  },
+  {
+    q: "Which USB driver does the Yamaha DM3 need on Windows?",
+    a: "The Yamaha Steinberg USB Driver, V2.1.9, for 64-bit Windows 10 and Windows 11 (on an Arm PC, Windows 11 24H2 or later). Get it from the DM3 downloads page on Yamaha's site and install it before you connect the USB TO HOST socket. In Driver Mode Mode1, Windows sees 18 in and 18 out over ASIO, plus a 2-channel WDM device.",
+  },
+  {
+    q: "Can a Yamaha DM3 record to a USB stick?",
+    a: "Only a stereo mix, 2 tracks, with its built-in recorder: WAV at 48 or 96 kHz, 24-bit, or MP3 at 48 kHz. 96 kHz WAV needs the 96 kHz leader clock. The drive must be FAT32 or exFAT, and the DM3 can format it from the SAVE/LOAD screen menu. Yamaha asks for a drive that writes as fast as a hard disk or SSD, so test a stick before the show. For every channel, record over USB TO HOST to a computer.",
   },
 ];
 
@@ -1383,6 +1415,8 @@ export const MIXER_GUIDES: readonly MixerGuide[] = [
       "https://usa.yamaha.com/files/download/other_assets/0/1677860/DM3_frm_UG_En_B1.pdf",
       "https://usa.yamaha.com/products/proaudio/mixers/dm3/specs.html",
       "https://usa.yamaha.com/products/proaudio/mixers/dm3/downloads.html",
+      "https://usa.yamaha.com/support/updates/yamaha-steinberg-usb-driver-v219-for-win.html",
+      "https://usa.yamaha.com/support/updates/yamaha_steinberg_usb_driver_v317_for_mac.html",
     ],
     campaign: "site-guide-yamaha-dm3",
     pick: "Up to 18 channels over USB to a computer, at 48 or 96 kHz, with the Yamaha driver. Records only stereo by itself, to USB storage. iPhone and iPad: not tested yet.",
