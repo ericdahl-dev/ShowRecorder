@@ -1,0 +1,52 @@
+"""The sites the weekly search job works on (scripts/hermes/README.md, "Weekly search job"), one per repo: its GitHub
+owner, its domain (a Search Console domain property and its host in analytics), the PostHog project it reports to
+(None: glenview-ultimate uses Umami, which the job doesn't read) and the page sources the publisher lets a
+branch change. Everything else in a repo (dependencies, build and server settings, API and route handlers, forms,
+scripts, assets) is refused, as are dotfiles, *.config.* files and nested package.json / tsconfig*.json anywhere. The
+two sites with forms and back-office code list their pages one by one, so a new route or a form edit can't pass.
+
+    python3 scripts/seo_weekly_sites.py    prints "owner repo private" per site, for the shell wrapper
+"""
+import re
+
+# A path below a folder: names may hold Next.js route characters ([slug], (group), @slot).
+_BELOW = r"([\w@\[\]().-]+/)*[\w@\[\]().-]+"
+
+SITES = {
+    "ShowRecorder": {"owner": "ericdahl-dev", "domain": "showrecorder.app", "private": False, "posthog": "Owned Sites",
+                     "pages": rf"website/(app|components|lib|tests)/{_BELOW}\.(tsx?|mdx?|css|json)"},
+    "SoundcheckPlayer": {"owner": "ericdahl-dev", "domain": "soundcheckplayer.app", "private": False, "posthog": "Owned Sites",
+                         "pages": rf"website/(app|components|lib|tests)/{_BELOW}\.(tsx?|mdx?|css|json)"},
+    # A static site: pages, llms.txt, the sitemap. Not its scripts, styles, data, assets or the capture tool.
+    "deckbridge": {"owner": "ericdahl-dev", "domain": "getdeckbridge.app", "private": False, "posthog": "Owned Sites",
+                   "pages": rf"website/(?!capture/|assets/|img/|fonts/){_BELOW}\.(html|md|txt|xml)"},
+    # A client's club site, content in Directus. Only the public pages' code (for metadata and structured data), the
+    # layout, robots and sitemap, and their tests: never the registration form (children's details), routes or API.
+    "glenview-ultimate": {"owner": "Skeyelab", "domain": "glenview-ultimate.org", "private": False, "posthog": None,
+                          "pages": r"app/((about|news|news/\[slug\]|schedule|shop|team-photos|what-is-ultimate)/)?page\.tsx"
+                                   r"|app/layout\.tsx|app/(robots|sitemap)\.ts"
+                                   r"|__tests__/app/((about|news|news/\[slug\]|schedule|shop|team-photos|what-is-ultimate)/)?"
+                                   r"page\.test\.tsx|__tests__/app/(layout-metadata|robots|sitemap)\.test\.ts"},
+    # Only the public marketing pages and the structured data helper, with their tests: never the API or route
+    # handlers, the lead form (or the contact page that holds it), the paid chat, the cockpit or the signed-in app.
+    "southbend_tech": {"owner": "ericdahl-dev", "domain": "southbend.tech", "private": True, "posthog": "southbend.tech",
+                       "pages": r"app/(page|layout)(\.test)?\.tsx|app/(robots|sitemap)\.ts"
+                                r"|app/(for|privacy|terms)/([a-z0-9-]+/)?page(\.test)?\.tsx"
+                                r"|app/for/json-ld-test-helpers\.ts|lib/structured-data(\.test)?\.ts"},
+}
+
+REFUSED_NAME = re.compile(r"(^|/)\.|\.config\.|(^|/)(package\.json|tsconfig[^/]*\.json)$")
+
+
+def page_problems(repo, paths):
+    """Paths a branch in `repo` may not change, each with why."""
+    if not paths:
+        return ["the branch changes nothing"]
+    allowed = re.compile(SITES[repo]["pages"])
+    return [f"{path} is not a page source {repo} lets this job change" for path in paths
+            if not allowed.fullmatch(path) or REFUSED_NAME.search(path) or "/../" in f"/{path}"]
+
+
+if __name__ == "__main__":
+    for repo, site in SITES.items():
+        print(site["owner"], repo, "private" if site["private"] else "public")

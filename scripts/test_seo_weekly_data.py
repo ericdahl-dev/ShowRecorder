@@ -7,8 +7,9 @@ D = datetime.date
 
 
 class PullPlanTests(unittest.TestCase):
-    def test_reads_both_app_sites(self):
-        self.assertEqual(sw.SITES, ("showrecorder.app", "soundcheckplayer.app"))
+    def test_reads_all_five_sites(self):
+        self.assertEqual(sw.SITES, ("showrecorder.app", "soundcheckplayer.app", "getdeckbridge.app",
+                                    "glenview-ultimate.org", "southbend.tech"))
 
     def test_tables_cover_the_window_the_window_before_and_90_days_by_page(self):
         plan = dict(sw.pull_plan(D(2026, 12, 14)))
@@ -91,26 +92,53 @@ class AiTablesTests(unittest.TestCase):
 
 
 
+class WwwTests(unittest.TestCase):
+    def test_a_www_host_counts_for_its_site(self):
+        rows = [["2026-12-10", "www.getdeckbridge.app", "/", "chatgpt.com", "", 2],
+                ["2026-12-11", "getdeckbridge.app", "/", "chatgpt.com", "", 1]]
+        self.assertEqual(sw.ai_tables(rows, D(2026, 12, 14))["pages"],
+                         [{"site": "getdeckbridge.app", "page": "/", "engine": "ChatGPT", "visits": 3}])
+
+
 class PullAiTests(unittest.TestCase):
     def setUp(self):
-        self.real = sw.wn.posthog
+        self.real = sw.posthog_query
 
     def tearDown(self):
-        sw.wn.posthog = self.real
+        sw.posthog_query = self.real
 
-    def test_query_keeps_only_ai_referrers_for_both_sites_and_the_90_days(self):
-        seen = []
-        sw.wn.posthog = lambda sql: seen.append(sql) or [["2026-12-10", "showrecorder.app", "/", "chatgpt.com", "", 2]]
+    def test_each_posthog_project_is_asked_for_its_own_sites_ai_visits_over_90_days(self):
+        seen = {}
+
+        def fake(project, sql):
+            seen[project] = sql
+            return [["2026-12-10", "showrecorder.app" if project == "Owned Sites" else "southbend.tech", "/",
+                     "chatgpt.com", "", 2]]
+        sw.posthog_query = fake
         t = sw.pull_ai(D(2026, 12, 14))
-        sql = seen[0]
-        for text in ("'showrecorder.app'", "'soundcheckplayer.app'", "toDate('2026-09-15')", "toDate('2026-12-13')",
-                     "'chatgpt.com'", "'perplexity'"):
-            self.assertIn(text, sql)
-        self.assertEqual(t["pages"][0]["visits"], 2)
+        self.assertEqual(set(seen), {"Owned Sites", "southbend.tech"})
+        for text in ("'showrecorder.app'", "'soundcheckplayer.app'", "'www.getdeckbridge.app'",
+                     "toDate('2026-09-15')", "toDate('2026-12-13')", "'chatgpt.com'", "'perplexity'"):
+            self.assertIn(text, seen["Owned Sites"])
+        self.assertNotIn("southbend", seen["Owned Sites"])
+        self.assertIn("'southbend.tech'", seen["southbend.tech"])
+        self.assertNotIn("glenview", seen["Owned Sites"] + seen["southbend.tech"])
+        self.assertEqual(sorted(p["site"] for p in t["pages"]), ["showrecorder.app", "southbend.tech"])
         self.assertFalse(t["capped"])
 
-    def test_a_full_page_of_rows_is_flagged_capped(self):
-        sw.wn.posthog = lambda sql: [["2026-12-10", "showrecorder.app", "/", "chatgpt.com", "", 1]] * sw.AI_ROW_LIMIT
+    def test_one_project_failing_keeps_the_others_numbers_and_names_it(self):
+        def fake(project, sql):
+            if project == "southbend.tech":
+                raise StopIteration
+            return [["2026-12-10", "showrecorder.app", "/", "chatgpt.com", "", 2]]
+        sw.posthog_query = fake
+        t = sw.pull_ai(D(2026, 12, 14))
+        self.assertEqual(t["errors"], {"southbend.tech": "StopIteration"})
+        self.assertEqual(t["pages"][0]["visits"], 2)
+
+    def test_a_full_page_from_any_project_is_flagged_capped(self):
+        sw.posthog_query = lambda project, sql: ([["2026-12-10", "southbend.tech", "/", "chatgpt.com", "", 1]]
+                                                 * (sw.AI_ROW_LIMIT if project == "southbend.tech" else 1))
         self.assertTrue(sw.pull_ai(D(2026, 12, 14))["capped"])
 
 
@@ -125,7 +153,8 @@ class MainTests(unittest.TestCase):
                 mock.patch.dict(os.environ, {"GSC_SERVICE_ACCOUNT_JSON": "{}"}), \
                 mock.patch.object(sw, "gsc_token", lambda info: "t"), \
                 mock.patch.object(sw, "pull", lambda today, token: {"sites": {"showrecorder.app": {"error": "x"}}}), \
-                mock.patch.object(sw.wn, "posthog", boom), mock.patch("builtins.print"):
+                mock.patch.object(sw, "posthog_query", lambda project, sql: boom(sql)), \
+                mock.patch("builtins.print"):
             path = os.path.join(d, "data.json")
             sw.main(path)
             text = open(path).read()

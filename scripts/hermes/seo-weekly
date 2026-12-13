@@ -31,11 +31,12 @@ flock -n 9 || { echo "another run holds the lock"; exit 0; }
 
 summary="$SEO_RUN/summary.md"
 OUT="$SEO_RUN/out"                                  # hermes's own copy of what the VM wrote, read only after it stops
-rm -rf "$summary" "$SEO_RUN/published.txt" "$OUT"
+rm -rf "$summary" "$SEO_RUN/published.txt" "$SEO_RUN/skipped.txt" "$OUT"
 step="starting"
 vm_up=0
 vm_ran=0
 agent_status=0
+site_repos=()                                       # filled from seo_weekly_sites.py once hermes's clone is fresh
 
 # Copies the VM's out/ files to hermes's own folder once the VM has stopped. The VM writes ~/seo-weekly on hermes's
 # disk, so a symlink there is a real one on hermes: refuse symlinks (and huge files), and read only the copy.
@@ -43,7 +44,7 @@ copy_out() {
   mkdir -p "$OUT"
   [ -d "$SEO_VM_HOME/out" ] && [ ! -L "$SEO_VM_HOME/out" ] || return 0
   local f src
-  for f in summary.md prs.json ShowRecorder.bundle SoundcheckPlayer.bundle; do
+  for f in summary.md prs.json "${site_repos[@]/%/.bundle}"; do
     src="$SEO_VM_HOME/out/$f"
     if [ -f "$src" ] && [ ! -L "$src" ] && [ "$(stat -c %s "$src")" -le 209715200 ]; then
       cp --no-dereference -- "$src" "$OUT/$f"
@@ -66,6 +67,10 @@ finish() {
     if [ -s "$SEO_RUN/published.txt" ]; then
       echo "Published by hermes:"
       cat "$SEO_RUN/published.txt"
+      echo
+    fi
+    if [ -s "$SEO_RUN/skipped.txt" ]; then
+      cat "$SEO_RUN/skipped.txt"
       echo
     fi
     if [ "$status" != 0 ]; then
@@ -100,19 +105,50 @@ rm -rf "$SEO_VM_HOME/in" "$SEO_VM_HOME/out"
 mkdir -p "$SEO_VM_HOME/in/agents" "$SEO_VM_HOME/out"
 cp "$SEO_SRC/scripts/hermes/seo-weekly-prompt.md" "$SEO_VM_HOME/in/prompt.md"
 cp "$SEO_SRC/scripts/hermes/seo-weekly-vm" "$SEO_VM_HOME/in/seo-weekly-vm"
-for agent in testing-reality-checker engineering-minimal-change-engineer; do
+for agent in testing-reality-checker engineering-minimal-change-engineer marketing-seo-specialist \
+    marketing-aeo-foundations; do
   cp "$SEO_SRC/.claude/agents/$agent.md" "$SEO_VM_HOME/in/agents/"
 done
+
+step="fetching each site's repo from GitHub"
+# hermes's own mirror of each repo's main, from GitHub. The VM gets a bundle of it (it has no GitHub login, and one
+# repo is private), and the publisher checks the agent's branches against it. A repo that can't be fetched is left out
+# this week and named in the summary.
+: > "$SEO_RUN/skipped.txt"
+mkdir -p "$SEO_HOME/mirrors" "$SEO_VM_HOME/in/repos"
+fetch_mirror() (  # owner repo public|private; a subshell, so the token's variables end with it
+  mirror="$SEO_HOME/mirrors/$2.git"
+  export GIT_TERMINAL_PROMPT=0
+  if [ "$3" = private ]; then
+    # export is a builtin, so the token never appears in a process's arguments.
+    token="$("$HOME/.local/bin/gh-app-token" "$1" --repo "$2" --permissions contents=read)" || exit 1
+    export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0="http.https://github.com/.extraheader"
+    export GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$token" | base64 -w0)"
+  fi
+  [ -d "$mirror" ] || git init -q --bare "$mirror"
+  git -C "$mirror" symbolic-ref HEAD refs/heads/main  # so clones of it, and of its bundle, check out main
+  git -C "$mirror" fetch -q --no-tags --prune "https://github.com/$1/$2.git" "+refs/heads/main:refs/heads/main"
+)
+while read -r owner repo access; do
+  if fetch_mirror "$owner" "$repo" "$access" \
+      && git -C "$SEO_HOME/mirrors/$repo.git" bundle create -q "$SEO_VM_HOME/in/repos/$repo.bundle" HEAD main; then
+    site_repos+=("$repo")
+    echo "$owner $repo" >> "$SEO_VM_HOME/in/repos.txt"
+  else
+    echo "Left out this week: $owner/$repo couldn't be fetched from GitHub." >> "$SEO_RUN/skipped.txt"
+  fi
+done < <(python3 "$SEO_SRC/scripts/seo_weekly_sites.py")
+[ "${#site_repos[@]}" -gt 0 ]
 
 step="pulling Search Console data"
 doppler run -p ericdahl-dev -c prd -- python3 "$SEO_SRC/scripts/seo_weekly_data.py" \
   "$SEO_VM_HOME/in/search-console.json"
 
 step="listing earlier seo-weekly PRs"
-for repo in ShowRecorder SoundcheckPlayer; do
-  gh pr list -R "ericdahl-dev/$repo" --label seo-weekly --state all --limit 100 \
-    --json number,url,title,state,createdAt,mergedAt,closedAt,headRefName,files,comments
-done | python3 -c '
+while read -r owner repo; do
+  gh pr list -R "$owner/$repo" --label seo-weekly --state all --limit 100 \
+    --json number,url,title,state,createdAt,mergedAt,closedAt,headRefName,files,comments || echo "[]"
+done < "$SEO_VM_HOME/in/repos.txt" | python3 -c '
 import json, sys
 prs = [p for line in sys.stdin for p in json.loads(line)]
 for p in prs:  # only Eric'"'"'s comments reach the agent: anyone can comment on a public repo
@@ -146,7 +182,7 @@ vm_up=0
 copy_out
 
 step="publishing the agent's branches"
-publish_args=("$OUT/prs.json" "$OUT" "$SEO_HOME/scratch" "$SEO_RUN/published.txt")
+publish_args=("$OUT/prs.json" "$OUT" "$SEO_HOME/mirrors" "$SEO_HOME/scratch" "$SEO_RUN/published.txt")
 [ "$DRY_RUN" = 1 ] && publish_args+=(--dry-run)
 # With the two keys the agent could have seen (and no others), so the publisher can refuse text that contains them.
 doppler run -p ericdahl-dev -c prd --only-secrets OPENAI_API_KEY --only-secrets CLAUDE_CODE_OAUTH_TOKEN -- \
