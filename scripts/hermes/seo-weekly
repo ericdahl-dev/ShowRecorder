@@ -104,7 +104,7 @@ devvm host --no-input --here < /dev/null
 step="running the agent in the VM"
 # A login shell: that's where devvm puts the placeholder tokens. In the VM, ~ is another folder; the mount keeps
 # this path.
-timeout 4h30m ssh -F "$HOME/.local/share/devvm/ssh_config" -o BatchMode=yes devvm-seo-weekly \
+timeout 270m ssh -F "$HOME/.local/share/devvm/ssh_config" -o BatchMode=yes devvm-seo-weekly \
   "SEO_DRY_RUN=$DRY_RUN bash -l '$SEO_VM_HOME/in/seo-weekly-vm'" < /dev/null
 
 step="stopping the VM"
