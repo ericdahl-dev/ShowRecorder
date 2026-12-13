@@ -342,6 +342,9 @@ export type MixerGuide = {
   short: string;
   // Its own <title>, without the " - ShowRecorder" ending, when the usual one is too long (the L-12 and L-20).
   title?: string;
+  // Its full <title> for search, used as it is with no " - ShowRecorder" ending (audit 2026-12-12): the maker, the
+  // model, "multitrack recording" and the key topic, 60 characters or fewer (tests/guideTitles.test.ts).
+  searchTitle?: string;
   // The full name, for the H1 and the article headline: "Behringer X32".
   mixer: string;
   // Its short facts in plain words, under its name in the hub's "Pick your mixer" list. From its hub rows.
@@ -380,7 +383,16 @@ export function guideHeadline(mixer: string, noMultitrack = false): string {
 
 // A guide's own headline and <title>, with its noMultitrack override or its own title applied.
 export const headlineOf = (g: MixerGuide) => guideHeadline(g.mixer, g.noMultitrack);
-export const titleOf = (g: MixerGuide) => guideTitle(g.short, g.title ?? (g.noMultitrack ? headlineOf(g) : undefined));
+export const titleOf = (g: MixerGuide) =>
+  g.searchTitle ?? guideTitle(g.short, g.title ?? (g.noMultitrack ? headlineOf(g) : undefined));
+
+// The makers of the mixers with a guide, as the start of each guide's full name (its `mixer`).
+export const MAKERS = ["Allen & Heath", "Behringer", "Mackie", "Midas", "PreSonus", "Soundcraft", "Yamaha", "Zoom"] as const;
+export function makerOf(g: MixerGuide): string {
+  const maker = MAKERS.find((m) => g.mixer.startsWith(`${m} `));
+  if (!maker) throw new Error(`No maker for the ${g.slug} guide`);
+  return maker;
+}
 
 // Home > Recording guides > the page.
 export function guideTrail(name: string, path: string): Crumb[] {
@@ -1007,6 +1019,7 @@ export const MIXER_GUIDES: readonly MixerGuide[] = [
     path: "/guides/record/x32",
     pageKey: "guideX32",
     short: "X32",
+    searchTitle: "Behringer X32 multitrack recording: X-USB, X-LIVE settings",
     mixer: "Behringer X32",
     pick: "With a USB card, up to 32 channels to a computer. With an X-LIVE card, up to 32 to SD cards, no computer needed. iPhone and iPad: not tested yet.",
     description:
@@ -1037,6 +1050,7 @@ export const MIXER_GUIDES: readonly MixerGuide[] = [
     path: "/guides/record/xr18",
     pageKey: "guideXR18",
     short: "XR18",
+    searchTitle: "Behringer XR18 multitrack recording: USB settings, routing",
     mixer: "Behringer XR18 or Midas MR18",
     pick: "18 channels over USB to a computer, iPad or iPhone. Records no multitrack by itself.",
     description:
@@ -1058,6 +1072,7 @@ export const MIXER_GUIDES: readonly MixerGuide[] = [
     path: "/guides/record/qu",
     pageKey: "guideQu",
     short: "Qu",
+    searchTitle: "Allen & Heath Qu multitrack recording: USB, SD card, drive",
     mixer: "Allen & Heath Qu",
     pick: "Up to 32 channels over USB (24 on the Qu-16). Records by itself: the new Qu to an SD card, the Qu Classic to a USB drive. iPhone and iPad: not tested yet.",
     description:
@@ -1120,6 +1135,7 @@ export const MIXER_GUIDES: readonly MixerGuide[] = [
     path: "/guides/record/mackie-dl32r",
     pageKey: "guideMackieDL32R",
     short: "DL32R",
+    searchTitle: "Mackie DL32R multitrack recording: USB and drive settings",
     mixer: "Mackie DL32R",
     pick: "32 channels over USB to a computer. Records up to 32 tracks by itself to a USB hard drive. iPad: yes, with a camera adapter. iPhone: not tested yet.",
     description:
@@ -1190,6 +1206,7 @@ export const MIXER_GUIDES: readonly MixerGuide[] = [
     path: "/guides/record/mackie-dl32s",
     pageKey: "guideMackieDL32S",
     short: "DL32S",
+    searchTitle: "Mackie DL32S multitrack recording: USB settings and routing",
     mixer: "Mackie DL32S or DL16S",
     pick: "32 channels over USB (16 on the DL16S) to a computer. Records nothing by itself. iPhone and iPad: not tested yet.",
     description:
@@ -1241,6 +1258,7 @@ export const MIXER_GUIDES: readonly MixerGuide[] = [
     path: "/guides/record/ah-cq",
     pageKey: "guideAhCq",
     short: "CQ",
+    searchTitle: "Allen & Heath CQ multitrack recording: USB and SD card",
     mixer: "Allen & Heath CQ",
     description:
       "Multitrack record an Allen & Heath CQ-12T, CQ-18T or CQ-20B to a computer, iPad or SD card: Stream Mode, the fixed USB map, playback, the Source Point.",
@@ -1273,6 +1291,7 @@ export const MIXER_GUIDES: readonly MixerGuide[] = [
     path: "/guides/record/presonus-studiolive-iii",
     pageKey: "guideStudioLive",
     short: "StudioLive",
+    searchTitle: "PreSonus StudioLive III multitrack recording: USB and SD",
     mixer: "PreSonus StudioLive Series III",
     pick: "Up to 64 channels over USB (16R: 18 or more). The consoles record 34 tracks by themselves to an SD card; the racks record stereo only. iPhone: named by PreSonus in a general statement, not tested by us.",
     description:
@@ -1304,6 +1323,7 @@ export const MIXER_GUIDES: readonly MixerGuide[] = [
     path: "/guides/record/ah-sq",
     pageKey: "guideAhSq",
     short: "SQ",
+    searchTitle: "Allen & Heath SQ multitrack recording: USB and SQ-Drive",
     mixer: "Allen & Heath SQ",
     description:
       "Multitrack record an Allen & Heath SQ-5, SQ-6 or SQ-7 over USB or to SQ-Drive: settings, patching, playback, taps. iPhone and iPad not tested yet.",
@@ -1355,6 +1375,7 @@ export const MIXER_GUIDES: readonly MixerGuide[] = [
     path: "/guides/record/xr12-xr16-mr12",
     pageKey: "guideXR12",
     short: "XR12, XR16 or MR12",
+    searchTitle: "How to record a Behringer XR12, XR16 or Midas MR12",
     mixer: "Behringer XR12, XR16 or Midas MR12",
     description:
       "The XR12, XR16 and MR12 can't multitrack: no USB audio. They record a stereo WAV to a USB stick. How to do that, and which mixer records every channel.",
@@ -1378,6 +1399,7 @@ export const MIXER_GUIDES: readonly MixerGuide[] = [
     path: "/guides/record/yamaha-tf",
     pageKey: "guideYamahaTf",
     short: "TF",
+    searchTitle: "Yamaha TF multitrack recording: USB settings and routing",
     mixer: "Yamaha TF",
     description:
       "Multitrack record a Yamaha TF1, TF3, TF5 or TF-Rack over USB: 34 tracks at 48 kHz, direct outs, playback, tap points. iPhone and iPad not tested yet.",
@@ -1428,6 +1450,7 @@ export const MIXER_GUIDES: readonly MixerGuide[] = [
     path: "/guides/record/yamaha-mgx",
     pageKey: "guideYamahaMgx",
     short: "MGX",
+    searchTitle: "Yamaha MGX multitrack recording: USB, microSD, settings",
     mixer: "Yamaha MGX",
     pick: "Up to 18 channels over USB with no driver (22 with the Yamaha driver). Records 16 tracks by itself to a microSD card. iPhone and iPad: named by Yamaha.",
     description:
@@ -1449,6 +1472,7 @@ export const MIXER_GUIDES: readonly MixerGuide[] = [
     path: "/guides/record/yamaha-mg-xu",
     pageKey: "guideYamahaMgxu",
     short: "MG XU",
+    searchTitle: "How to record a Yamaha MG XU (stereo USB only)",
     mixer: "Yamaha MG XU",
     pick: "A stereo mix (2 channels) over USB, not multitrack. Records nothing by itself. iPad: yes with a camera adapter, stereo only (Yamaha).",
     description:
@@ -1471,6 +1495,7 @@ export const MIXER_GUIDES: readonly MixerGuide[] = [
     path: "/guides/record/ah-avantis",
     pageKey: "guideAhAvantis",
     short: "Avantis",
+    searchTitle: "Allen & Heath Avantis recording: option cards, no USB audio",
     mixer: "Allen & Heath Avantis",
     description:
       "Record an Allen & Heath Avantis or Avantis Solo. No USB audio, so multitrack goes through an option card: Record Send, Direct Outs, virtual soundcheck.",

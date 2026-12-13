@@ -1503,15 +1503,16 @@ describe("the XR12, XR16 and MR12 guide's facts", () => {
   // other guide keeps "multitrack".
   it("says 'How to record' in its title and H1, not 'multitrack record', while every multitrack guide keeps it", () => {
     const headline = "How to record a Behringer XR12, XR16 or Midas MR12";
-    expect(PAGES.guideXR12.title).toBe(`${headline} - ShowRecorder`);
+    // Its search title is the headline itself, with no " - ShowRecorder" ending (tests/guideTitles.test.ts).
+    expect(PAGES.guideXR12.title).toBe(headline);
     expect(mdx).toMatch(new RegExp(`^# ${headline}$`, "m"));
     expect(PAGES.guideXR12.title).not.toMatch(/multitrack/i);
     expect(llmsTxt()).toContain(`[${headline}](`);
     for (const g of MIXER_GUIDES.filter((x) => !x.noMultitrack)) {
       const page = (PAGES as Record<string, { title: string }>)[g.pageKey];
-      // A guide with its own shorter title (the L-12 and L-20) still says "multitrack recording".
-      expect(page.title).toBe(g.title ? `${g.title} - ShowRecorder` : guideTitle(g.short));
-      expect(page.title).toMatch(g.title ? /multitrack recording/ : /USB multitrack recording/);
+      // A guide with its own shorter title (the L-12 and L-20) or search title still says "multitrack recording".
+      expect(page.title).toBe(g.searchTitle ?? (g.title ? `${g.title} - ShowRecorder` : guideTitle(g.short)));
+      expect(page.title).toMatch(g.title || g.searchTitle ? /multitrack recording/ : /USB multitrack recording/);
       expect(body(g.slug)).toMatch(new RegExp(`^# How to multitrack record `, "m"));
     }
   });
@@ -1809,7 +1810,7 @@ describe("the Yamaha MGX guide's facts", () => {
   it("is a multitrack guide: multitrack in its title and H1, no noMultitrack flag", () => {
     expect(guide.noMultitrack).toBeUndefined();
     expect(mdx).toMatch(/^# How to multitrack record a Yamaha MGX$/m);
-    expect(PAGES.guideYamahaMgx.title).toMatch(/MGX USB multitrack recording/);
+    expect(PAGES.guideYamahaMgx.title).toMatch(/MGX multitrack recording/);
   });
 
   it("is in MIXER_GUIDES with its own campaign, and the hub's MGX row links it", () => {
@@ -1929,7 +1930,7 @@ describe("the Yamaha MG XU guide's facts", () => {
   it("says 'How to record' in its title and H1, because the MG XU can't multitrack", () => {
     const headline = "How to record a Yamaha MG XU";
     expect(guide.noMultitrack).toBe(true);
-    expect(PAGES.guideYamahaMgxu.title).toBe(`${headline} - ShowRecorder`);
+    expect(PAGES.guideYamahaMgxu.title).toBe(`${headline} (stereo USB only)`);
     expect(mdx).toMatch(new RegExp(`^# ${headline}$`, "m"));
     expect(llmsTxt()).toContain(`[${headline}](`);
   });
@@ -2026,7 +2027,7 @@ describe("the Allen & Heath Avantis guide's facts", () => {
   it("says 'How to record' in its title and H1, not 'multitrack record'", () => {
     const headline = "How to record an Allen & Heath Avantis";
     expect(guide.noMultitrack).toBe(true);
-    expect(PAGES.guideAhAvantis.title).toBe(`${headline} - ShowRecorder`);
+    expect(PAGES.guideAhAvantis.title).toBe("Allen & Heath Avantis recording: option cards, no USB audio");
     expect(PAGES.guideAhAvantis.title).not.toMatch(/multitrack/i);
     expect(mdx).toMatch(new RegExp(`^# ${headline}$`, "m"));
     expect(llmsTxt()).toContain(`[${headline}](`);
