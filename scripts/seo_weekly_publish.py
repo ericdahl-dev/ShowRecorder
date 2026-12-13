@@ -1,0 +1,247 @@
+"""Publishes the weekly search job's branches (scripts/hermes/README.md, "Weekly search job"). Runs on hermes, outside
+the devvm VM where the agent worked, and is the only step with a GitHub login that can write.
+
+The agent commits to local branches, and lists them in `prs.json`:
+    [{"repo": "ShowRecorder", "branch": "seo-weekly/2026-12-14-sq-title", "title": "...", "body": "..."}]
+The VM script then bundles each repo's `seo-weekly/*` branches into `<repo>.bundle`. The wrapper copies `prs.json` and
+the bundles out of the VM's folder (refusing symlinks) after the VM has stopped, and this script treats all of it as
+untrusted. For each entry it:
+- checks the repo, branch name, title and body, and scans the text for secrets;
+- fetches the branch from the bundle into a fresh clone of its own, with git hooks off (a bundle is a plain file, so no
+  config of the agent's repo is ever read);
+- refuses anything but source files under website/app, components, lib and tests; renames, symlinks, submodules
+  and binary files; secrets in added lines; and more than a small change;
+- squashes it into one commit made on hermes (so the agent's commit history and messages never leave hermes);
+- pushes that and opens a PR labeled `seo-weekly` as the ericdahl-desk-agents GitHub App, with a token for that one
+  repo.
+It never merges, never touches `main` and never tags. At most 3 PRs a run. Each result line is written as it
+happens, so a crash still leaves the PRs already opened on record.
+
+    python3 scripts/seo_weekly_publish.py PRS_JSON BUNDLE_DIR SCRATCH_DIR RESULTS_TXT [--dry-run]
+"""
+import base64
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+
+OWNER = "ericdahl-dev"
+REPOS = ("ShowRecorder", "SoundcheckPlayer")
+MAX_PRS = 3
+MAX_COMMITS = 10
+MAX_CHANGED_LINES = 400
+BRANCH = re.compile(r"seo-weekly/\d{4}-\d{2}-\d{2}-[a-z0-9][a-z0-9-]{0,39}")
+# Page sources only. Config files, dotfiles, scripts and assets are refused even inside these folders.
+ALLOWED_PATH = re.compile(r"website/(app|components|lib|tests)/([\w@\[\]().-]+/)*[\w@\[\]().-]+\.(tsx?|mdx?|css|json)")
+# Dotfiles, *.config.*, and nested package.json / tsconfig*.json, which change how a folder's modules build.
+REFUSED_NAME = re.compile(r"(^|/)\.|\.config\.|(^|/)(package\.json|tsconfig[^/]*\.json)$")
+SECRET = re.compile(r"sk-[A-Za-z0-9_-]{20,}|gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,}"
+                    r"|-----BEGIN [A-Z ]*PRIVATE KEY-----|AKIA[0-9A-Z]{16}|xox[abposr]-[A-Za-z0-9-]{10,}")
+LABEL = "seo-weekly"
+
+
+def secret_problems(text, known=()):
+    found = [m.group(0)[:6] + "…" for m in SECRET.finditer(text or "")]
+    found += ["a known secret value" for value in known if value and len(value) >= 12 and value in (text or "")]
+    return [f"looks like a secret ({', '.join(found)})"] if found else []
+
+
+def known_secrets():
+    """Values the agent could have seen, which hermes holds at run time (doppler run)."""
+    return [os.environ.get(name, "") for name in ("OPENAI_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN")]
+
+
+def entry_problems(entry):
+    if not isinstance(entry, dict):
+        return ["entry is not an object"]
+    problems = []
+    if entry.get("repo") not in REPOS:
+        problems.append(f"repo must be one of {', '.join(REPOS)}")
+    branch = entry.get("branch")
+    if not isinstance(branch, str) or not BRANCH.fullmatch(branch):
+        problems.append("branch must look like seo-weekly/YYYY-MM-DD-short-name")
+    title = entry.get("title")
+    if not isinstance(title, str) or not title.strip() or "\n" in title or len(title) > 120:
+        problems.append("title must be one line of 1 to 120 characters")
+    body = entry.get("body")
+    if not isinstance(body, str) or not body.strip() or len(body) > 20000:
+        problems.append("body must be text of up to 20000 characters")
+    if not problems:
+        problems += secret_problems(title + "\n" + body, known_secrets())
+    return problems
+
+
+def select(entries):
+    """Returns (entries to publish, [(entry, reason)] refused), keeping the first MAX_PRS good ones."""
+    keep, refused, seen = [], [], set()
+    for entry in entries:
+        problems = entry_problems(entry)
+        if problems:
+            refused.append((entry, "; ".join(problems)))
+        elif (entry["repo"], entry["branch"]) in seen:
+            refused.append((entry, "branch listed twice"))
+        elif len(keep) >= MAX_PRS:
+            refused.append((entry, f"over the limit of {MAX_PRS} PRs a run"))
+        else:
+            seen.add((entry["repo"], entry["branch"]))
+            keep.append(entry)
+    return keep, refused
+
+
+def path_problems(paths):
+    if not paths:
+        return ["the branch changes nothing"]
+    return [f"{path} is not a page source under website/app, components, lib or tests" for path in paths
+            if not ALLOWED_PATH.fullmatch(path) or REFUSED_NAME.search(path) or "/../" in path]
+
+
+def size_problems(commits, changed_lines):
+    problems = []
+    if commits > MAX_COMMITS:
+        problems.append(f"{commits} commits (limit {MAX_COMMITS})")
+    if changed_lines > MAX_CHANGED_LINES:
+        problems.append(f"{changed_lines} changed lines (limit {MAX_CHANGED_LINES})")
+    return problems
+
+
+def read_regular(path, limit=1_000_000):
+    """Reads a file the VM wrote, refusing a symlink (which would point at hermes's own files)."""
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
+    with os.fdopen(fd) as f:
+        return f.read(limit)
+
+
+def git(repo_dir, *args, env=None, check=True):
+    # Hooks off and no fsmonitor: what we fetch came from the agent.
+    cmd = ["git", "-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false", "-C", repo_dir, *args]
+    return subprocess.run(cmd, check=check, capture_output=True, text=True, env=env).stdout
+
+
+def check_branch(clean, bundle, branch):
+    """Fetches the branch from the agent's bundle into our clean clone. Returns problems, or [] when it may go up."""
+    if os.path.islink(bundle) or not os.path.isfile(bundle):
+        return [f"{os.path.basename(bundle)} is missing or not a regular file"]
+    git(clean, "fetch", "-q", "--no-tags", bundle, f"+refs/heads/{branch}:refs/heads/{branch}")
+    base = git(clean, "merge-base", "origin/main", branch).strip()
+    if not base:
+        return ["the branch doesn't start from main"]
+    span = f"{base}..{branch}"
+    problems, paths = [], []
+    for line in git(clean, "diff", "--no-renames", "--raw", span).splitlines():
+        meta, _, path = line.partition("\t")
+        old_mode, new_mode = meta.lstrip(":").split()[:2]
+        paths.append(path)
+        if {old_mode, new_mode} & {"120000", "160000"}:
+            problems.append(f"{path} is a symlink or submodule")
+    problems += path_problems(paths)
+    changed = 0
+    for line in git(clean, "diff", "--no-renames", "--numstat", span).splitlines():
+        added, removed, path = (line.split("\t", 2) + ["", "", ""])[:3]
+        if not (added.isdigit() and removed.isdigit()):
+            problems.append(f"{path} is a binary file")
+            continue
+        changed += int(added) + int(removed)
+    added_text = "\n".join(line[1:] for line in git(clean, "diff", "--no-renames", "-U0", span).splitlines()
+                           if line.startswith("+") and not line.startswith("+++"))
+    problems += secret_problems(added_text, known_secrets())
+    commits = int(git(clean, "rev-list", "--count", span).strip() or 0)
+    return problems + size_problems(commits, changed)
+
+
+HERMES_IDENTITY = {"GIT_AUTHOR_NAME": "hermes seo-weekly", "GIT_AUTHOR_EMAIL": "seo-weekly@hermes.invalid",
+                   "GIT_COMMITTER_NAME": "hermes seo-weekly", "GIT_COMMITTER_EMAIL": "seo-weekly@hermes.invalid"}
+
+
+def squash(clean, branch, title):
+    """One commit made here from the branch's checked tree, on top of main: the agent's own commits, their messages
+    and anything it added and later removed never leave hermes."""
+    base = git(clean, "merge-base", "origin/main", branch).strip()
+    message = f"{title}\n\nMade by the weekly search job on hermes.\n\nCo-Authored-By: Claude <noreply@anthropic.com>\n"
+    env = dict(os.environ, **HERMES_IDENTITY)
+    return subprocess.run(["git", "-C", clean, "commit-tree", f"{branch}^{{tree}}", "-p", base, "-F", "-"],
+                          input=message, check=True, capture_output=True, text=True, env=env).stdout.strip()
+
+
+def app_token(repo):
+    return subprocess.run([os.path.expanduser("~/.local/bin/gh-app-token"), OWNER, "--repo", repo, "--permissions",
+                           "contents=write,pull_requests=write,issues=write"],
+                          check=True, capture_output=True, text=True).stdout.strip()
+
+
+def auth_env(token):
+    basic = base64.b64encode(f"x-access-token:{token}".encode()).decode()
+    return dict(os.environ, GIT_TERMINAL_PROMPT="0", GIT_CONFIG_COUNT="1",
+                GIT_CONFIG_KEY_0="http.https://github.com/.extraheader",
+                GIT_CONFIG_VALUE_0=f"AUTHORIZATION: basic {basic}")
+
+
+def publish(entry, clean, dry_run):
+    repo, branch = entry["repo"], entry["branch"]
+    if dry_run:
+        return f"would open: {repo} {branch}: {entry['title']}"
+    commit = squash(clean, branch, entry["title"])
+    token = app_token(repo)
+    git(clean, "push", "-q", "origin", f"{commit}:refs/heads/{branch}", env=auth_env(token))
+    gh_env = dict(os.environ, GH_TOKEN=token)
+    subprocess.run(["/usr/bin/gh", "label", "create", LABEL, "-R", f"{OWNER}/{repo}", "--color", "0E8A16",
+                    "--description", "Opened by the weekly search job on hermes"],
+                   capture_output=True, text=True, env=gh_env)  # fails harmlessly when the label exists
+    body = (entry["body"].rstrip()
+            + "\n\nOpened by the weekly search job on hermes, from an unattended agent. It never merges. Read the diff"
+              " before running anything on this branch.\n")
+    url = subprocess.run(["/usr/bin/gh", "pr", "create", "-R", f"{OWNER}/{repo}", "--base", "main", "--head", branch,
+                          "--title", entry["title"], "--body", body, "--label", LABEL],
+                         check=True, capture_output=True, text=True, env=gh_env).stdout.strip()
+    return f"opened: {url} ({entry['title']})"
+
+
+def failure_line(repo, branch, error):
+    if isinstance(error, subprocess.CalledProcessError):
+        step = " ".join(error.cmd[7:8] if error.cmd[0] == "git" and len(error.cmd) > 7 else error.cmd[:3])
+        return f"failed {repo} {branch}: {step} exited {error.returncode}: {(error.stderr or '').strip()[:300]}"
+    return f"failed {repo} {branch}: {type(error).__name__}: {str(error)[:300]}"
+
+
+def main(prs_json, bundle_dir, scratch, results_path, dry_run):
+    with open(results_path, "w") as results:
+        def note(line):
+            print(line)
+            results.write(line + "\n")
+            results.flush()
+
+        try:
+            entries = json.loads(read_regular(prs_json))
+            if not isinstance(entries, list):
+                raise ValueError("prs.json is not a list")
+        except FileNotFoundError:
+            entries = []
+        except (ValueError, OSError) as e:
+            entries = []
+            note(f"refused prs.json: {e}")
+        keep, refused = select(entries)
+        for entry, reason in refused:
+            note(f"refused {(entry.get('branch') if isinstance(entry, dict) else entry)!r}: {reason}")
+        clones = {}
+        for entry in keep:
+            repo, branch = entry["repo"], entry["branch"]
+            try:
+                if repo not in clones:
+                    clean = os.path.join(scratch, repo)
+                    shutil.rmtree(clean, ignore_errors=True)
+                    subprocess.run(["git", "clone", "-q", "--no-tags", f"https://github.com/{OWNER}/{repo}.git",
+                                    clean], check=True, capture_output=True, text=True)
+                    clones[repo] = clean
+                problems = check_branch(clones[repo], os.path.join(bundle_dir, f"{repo}.bundle"), branch)
+                note(f"refused {repo} {branch}: {'; '.join(problems)}" if problems
+                     else publish(entry, clones[repo], dry_run))
+            except Exception as e:  # one entry's failure must not hide the PRs already opened
+                note(failure_line(repo, branch, e))
+        if not entries:
+            note("the agent listed no PRs")
+
+
+if __name__ == "__main__":
+    args = [a for a in sys.argv[1:] if a != "--dry-run"]
+    main(*args, dry_run="--dry-run" in sys.argv[1:])

@@ -1,0 +1,10 @@
+[Unit]
+Description=Weekly, Monday early morning: ShowRecorder search job
+
+[Timer]
+OnCalendar=Mon *-*-* 05:40:00
+Persistent=true
+RandomizedDelaySec=10min
+
+[Install]
+WantedBy=timers.target
