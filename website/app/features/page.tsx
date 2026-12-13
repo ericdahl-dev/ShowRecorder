@@ -175,7 +175,7 @@ export default function FeaturesPage() {
           <h3 className="mixers-sub">Being looked at</h3>
           <p className="mixers-note">
             Not promised. Each one needs USB audio that an iPhone or iPad accepts without a driver, and that is being
-            checked mixer by mixer. Where a mixer has a recording guide, it shows how to record that mixer today, with any app.
+            checked mixer by mixer. Where a mixer has a recording guide, it shows how that mixer records today without ShowRecorder, such as to a computer.
           </p>
           <ul className="mixers-considering">
             {considering.map((m) => (

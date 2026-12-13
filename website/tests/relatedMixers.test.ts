@@ -36,6 +36,8 @@ describe("guide families", () => {
   it("names each guide with its maker and short name", () => {
     expect(guideName(guideBySlug("wing")!)).toBe("Behringer WING");
     expect(guideName(guideBySlug("ah-sq")!)).toBe("Allen & Heath SQ");
+    // The MR12 is a Midas, so this guide's link names both makers, as its full name does.
+    expect(guideName(guideBySlug("xr12-xr16-mr12")!)).toBe("Behringer XR12, XR16 or Midas MR12");
     for (const g of MIXER_GUIDES) expect(guideName(g).startsWith(makerOf(g))).toBe(true);
   });
 });
@@ -81,6 +83,6 @@ describe("/features links the guides of the mixers it names", () => {
     for (const s of ["wing", "qu", "ah-sq", "ah-cq", "presonus-studiolive-iii", "mackie-dl32s", "mackie-dl32r", "yamaha-tf", "yamaha-dm3", "ui24r"]) {
       expect(markup).toContain(`href="/guides/record/${s}"`);
     }
-    expect(markup).toMatch(/how to record that mixer today, with any app/);
+    expect(markup).toMatch(/how that mixer records today without ShowRecorder/);
   });
 });
