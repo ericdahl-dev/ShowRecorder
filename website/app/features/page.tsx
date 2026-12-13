@@ -1,6 +1,7 @@
 import { trackAttrs } from "@/lib/analytics";
 import { featureGroups, inBetaFeatures } from "@/lib/features";
 import { considering, inBeta, planned, worksNow } from "@/lib/mixers";
+import { guideBySlug, guideName } from "@/lib/mixerGuides";
 import { CONTACT_EMAIL, PRO_PRICE_TEXT, TESTFLIGHT_URL } from "@/lib/site";
 import { PAGES, pageMetadata } from "@/lib/metadata";
 import { Screenshot } from "@/components/Screenshot";
@@ -145,6 +146,7 @@ export default function FeaturesPage() {
               <li key={m.name} className="card">
                 <h3>{m.href ? <a href={m.href}>{m.name}</a> : m.name}</h3>
                 <p>{m.body}</p>
+                <GuideLinks slugs={m.guides} />
               </li>
             ))}
           </ul>
@@ -173,11 +175,14 @@ export default function FeaturesPage() {
           <h3 className="mixers-sub">Being looked at</h3>
           <p className="mixers-note">
             Not promised. Each one needs USB audio that an iPhone or iPad accepts without a driver, and that is being
-            checked mixer by mixer.
+            checked mixer by mixer. Where a mixer has a recording guide, it shows how to record that mixer today, with any app.
           </p>
           <ul className="mixers-considering">
-            {considering.map((name) => (
-              <li key={name}>{name}</li>
+            {considering.map((m) => (
+              <li key={m.name}>
+                {m.name}
+                <GuideLinks slugs={m.guides} />
+              </li>
             ))}
           </ul>
           <p className="mixers-ask">
@@ -193,5 +198,23 @@ export default function FeaturesPage() {
         </div>
       </section>
     </SitePage>
+  );
+}
+
+// "Recording guide: Behringer X32, Midas M32" under a mixer's name, linking the guides of the mixers it names (audit
+// 2026-12-12), each with its maker and model as the link text.
+function GuideLinks({ slugs }: { slugs?: readonly string[] }) {
+  const guides = (slugs ?? []).map((s) => guideBySlug(s)).filter((g) => g !== undefined);
+  if (!guides.length) return null;
+  return (
+    <span className="mixer-guides">
+      {guides.length > 1 ? "Recording guides: " : "Recording guide: "}
+      {guides.map((g, i) => (
+        <span key={g.slug}>
+          {i ? ", " : null}
+          <a href={g.path}>{guideName(g)}</a>
+        </span>
+      ))}
+    </span>
   );
 }

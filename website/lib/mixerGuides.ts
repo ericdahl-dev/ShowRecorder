@@ -394,6 +394,23 @@ export function makerOf(g: MixerGuide): string {
   return maker;
 }
 
+// "Behringer WING", "Allen & Heath SQ": a guide's mixer as a link to it, in the related-mixers block and on /features.
+export const guideName = (g: MixerGuide) => `${makerOf(g)} ${g.short}`;
+
+// The family a guide's mixer belongs to, for the related-mixers block: the maker, except that Behringer and Midas
+// mixers share one family (the X32 and M32, the XR18 and MR18 are the same platform under two names).
+export function familyOf(g: MixerGuide): string {
+  const maker = makerOf(g);
+  return maker === "Behringer" || maker === "Midas" ? "Behringer and Midas" : maker;
+}
+
+// Every guide, grouped by family, families and guides in MIXER_GUIDES order.
+export function guideFamilies(): { family: string; guides: MixerGuide[] }[] {
+  const families = new Map<string, MixerGuide[]>();
+  for (const g of MIXER_GUIDES) families.set(familyOf(g), [...(families.get(familyOf(g)) ?? []), g]);
+  return [...families].map(([family, guides]) => ({ family, guides }));
+}
+
 // Home > Recording guides > the page.
 export function guideTrail(name: string, path: string): Crumb[] {
   return [

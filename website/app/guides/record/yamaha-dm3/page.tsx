@@ -1,5 +1,6 @@
 import { GuideJsonLd } from "@/components/GuideJsonLd";
 import { MixerFaq } from "@/components/MixerFaq";
+import { RelatedMixers } from "@/components/RelatedMixers";
 import { PAGES, pageMetadata } from "@/lib/metadata";
 import { YAMAHA_DM3_GUIDE_FAQS } from "@/lib/mixerGuides";
 import Content from "./content.mdx";
@@ -14,6 +15,7 @@ export default function YamahaDm3GuidePage() {
       <GuideJsonLd slug="yamaha-dm3" />
       <Content />
       <MixerFaq faqs={YAMAHA_DM3_GUIDE_FAQS} />
+      <RelatedMixers slug="yamaha-dm3" />
     </>
   );
 }

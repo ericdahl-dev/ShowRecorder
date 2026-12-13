@@ -1,5 +1,6 @@
 import { GuideJsonLd } from "@/components/GuideJsonLd";
 import { MixerFaq } from "@/components/MixerFaq";
+import { RelatedMixers } from "@/components/RelatedMixers";
 import { PAGES, pageMetadata } from "@/lib/metadata";
 import { ZOOM_L12_GUIDE_FAQS } from "@/lib/mixerGuides";
 import Content from "./content.mdx";
@@ -14,6 +15,7 @@ export default function ZoomL12GuidePage() {
       <GuideJsonLd slug="zoom-l12" />
       <Content />
       <MixerFaq faqs={ZOOM_L12_GUIDE_FAQS} />
+      <RelatedMixers slug="zoom-l12" />
     </>
   );
 }

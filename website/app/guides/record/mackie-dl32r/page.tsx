@@ -1,5 +1,6 @@
 import { GuideJsonLd } from "@/components/GuideJsonLd";
 import { MixerFaq } from "@/components/MixerFaq";
+import { RelatedMixers } from "@/components/RelatedMixers";
 import { PAGES, pageMetadata } from "@/lib/metadata";
 import { DL32R_GUIDE_FAQS } from "@/lib/mixerGuides";
 import Content from "./content.mdx";
@@ -14,6 +15,7 @@ export default function MackieDL32RGuidePage() {
       <GuideJsonLd slug="mackie-dl32r" />
       <Content />
       <MixerFaq faqs={DL32R_GUIDE_FAQS} />
+      <RelatedMixers slug="mackie-dl32r" />
     </>
   );
 }
