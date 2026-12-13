@@ -123,12 +123,13 @@ fetch_mirror() {  # owner repo public|private
            GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$token" | base64 -w0)")
   fi
   [ -d "$mirror" ] || git init -q --bare "$mirror"
+  git -C "$mirror" symbolic-ref HEAD refs/heads/main  # so clones of it, and of its bundle, check out main
   env "${envs[@]}" git -C "$mirror" fetch -q --no-tags --prune "https://github.com/$1/$2.git" \
     "+refs/heads/main:refs/heads/main"
 }
 while read -r owner repo access; do
   if fetch_mirror "$owner" "$repo" "$access" \
-      && git -C "$SEO_HOME/mirrors/$repo.git" bundle create -q "$SEO_VM_HOME/in/repos/$repo.bundle" main; then
+      && git -C "$SEO_HOME/mirrors/$repo.git" bundle create -q "$SEO_VM_HOME/in/repos/$repo.bundle" HEAD main; then
     site_repos+=("$repo")
     echo "$owner $repo" >> "$SEO_VM_HOME/in/repos.txt"
   else
