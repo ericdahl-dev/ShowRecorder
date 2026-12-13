@@ -1,5 +1,6 @@
 import { GuideJsonLd } from "@/components/GuideJsonLd";
 import { MixerFaq } from "@/components/MixerFaq";
+import { RelatedMixers } from "@/components/RelatedMixers";
 import { PAGES, pageMetadata } from "@/lib/metadata";
 import { XR18_GUIDE_FAQS } from "@/lib/mixerGuides";
 import Content from "./content.mdx";
@@ -14,6 +15,7 @@ export default function XR18GuidePage() {
       <GuideJsonLd slug="xr18" />
       <Content />
       <MixerFaq faqs={XR18_GUIDE_FAQS} />
+      <RelatedMixers slug="xr18" />
     </>
   );
 }

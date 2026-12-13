@@ -1,5 +1,6 @@
 import { GuideJsonLd } from "@/components/GuideJsonLd";
 import { MixerFaq } from "@/components/MixerFaq";
+import { RelatedMixers } from "@/components/RelatedMixers";
 import { PAGES, pageMetadata } from "@/lib/metadata";
 import { X32_GUIDE_FAQS, X32_METHOD_A } from "@/lib/mixerGuides";
 import { howToJsonLd, jsonLdScript } from "@/lib/structuredData";
@@ -21,6 +22,7 @@ export default function X32GuidePage() {
       />
       <Content />
       <MixerFaq faqs={X32_GUIDE_FAQS} />
+      <RelatedMixers slug="x32" />
     </>
   );
 }

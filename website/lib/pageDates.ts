@@ -3,7 +3,7 @@
 // the page change. CI's "Page dates" check fails a pull request that leaves an edited page at its old date
 // (website/README.md, "Page dates").
 export const PAGE_DATES: Record<string, string> = {
-  "/": "2026-12-04",
+  "/": "2026-12-12",
   "/changelog": "2026-12-04",
   "/compare": "2026-12-04",
   "/docs": "2026-12-04",
@@ -20,7 +20,7 @@ export const PAGE_DATES: Record<string, string> = {
   "/docs/usb-cable-and-setup": "2026-10-29",
   "/docs/usb-drive": "2026-10-16",
   "/docs/what-gets-recorded": "2026-11-02",
-  "/features": "2026-12-04",
+  "/features": "2026-12-12",
   "/guides/best-app-record-digital-mixer-iphone": "2026-11-07",
   "/guides/record": "2026-12-12",
   "/guides/record-gig-without-laptop": "2026-12-05",

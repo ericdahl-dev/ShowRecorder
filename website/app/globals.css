@@ -795,6 +795,91 @@ main > section.doc-section > .wrap > .doc {
   margin-top: var(--s-5);
   color: var(--muted);
 }
+/* "Recording guide: ..." under a mixer on /features (audit 2026-12-12): small, after the facts. */
+.mixer-guides {
+  display: block;
+  font-size: var(--t-small);
+  color: var(--muted);
+}
+.cards > .card .mixer-guides {
+  margin-top: auto;
+  padding-top: var(--s-1);
+}
+.mixers-considering .mixer-guides {
+  margin-top: 2px;
+}
+
+/* "Related mixers" at the end of a mixer guide (audit 2026-12-12): its family as the hub's pick list, the other
+   makers one line each. */
+.related-mixers h2 {
+  margin: 0 0 var(--s-4);
+}
+/* The section sits outside .doc, so it takes the running text's link look itself. */
+.related-mixers a {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  text-decoration-color: color-mix(in oklab, currentColor 45%, transparent);
+}
+.related-mixers a:hover {
+  text-decoration-color: currentColor;
+}
+.related-mixers h3 {
+  margin: var(--s-5) 0 var(--s-2);
+  font: 500 var(--t-body) / 1.4 var(--font-text);
+  color: var(--muted);
+}
+.related-mixers-own {
+  max-width: 46rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--line);
+}
+.related-mixers-own li {
+  padding: var(--s-2) 0 var(--s-3);
+  border-bottom: 1px solid var(--line);
+}
+/* a full-width tap target at least 44px tall, as in the hub's pick list */
+.related-mixers-own a {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  font-size: 1.1rem;
+  font-weight: 500;
+}
+.related-mixers-own p {
+  margin: 0;
+  color: var(--muted);
+  line-height: 1.5;
+}
+.related-mixers-others {
+  max-width: 46rem;
+  margin: 0;
+}
+.related-mixers-others > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2px var(--s-4);
+  padding: var(--s-2) 0;
+  border-bottom: 1px solid var(--line);
+}
+@media (min-width: 640px) {
+  .related-mixers-others > div {
+    grid-template-columns: 11rem minmax(0, 1fr);
+  }
+}
+.related-mixers-others dt {
+  font-weight: 600;
+}
+.related-mixers-others dd {
+  margin: 0;
+  line-height: 1.8;
+}
+.related-mixers-hub {
+  margin: var(--s-5) 0 0;
+  font-weight: 500;
+}
 
 /* ---------- Compare page and the guides hub's table ---------- */
 .compare-scroll {

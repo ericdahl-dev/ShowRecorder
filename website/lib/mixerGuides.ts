@@ -345,6 +345,8 @@ export type MixerGuide = {
   // Its full <title> for search, used as it is with no " - ShowRecorder" ending (audit 2026-12-12): the maker, the
   // model, "multitrack recording" and the key topic, 60 characters or fewer (tests/guideTitles.test.ts).
   searchTitle?: string;
+  // Its name as a link elsewhere, when "<maker> <short>" would be wrong (the Midas MR12 is not a Behringer).
+  linkName?: string;
   // The full name, for the H1 and the article headline: "Behringer X32".
   mixer: string;
   // Its short facts in plain words, under its name in the hub's "Pick your mixer" list. From its hub rows.
@@ -392,6 +394,24 @@ export function makerOf(g: MixerGuide): string {
   const maker = MAKERS.find((m) => g.mixer.startsWith(`${m} `));
   if (!maker) throw new Error(`No maker for the ${g.slug} guide`);
   return maker;
+}
+
+// "Behringer WING", "Allen & Heath SQ": a guide's mixer as a link to it, in the related-mixers block and on /features.
+// A guide whose short name spans two makers (the XR12, XR16 and Midas MR12) gives its own linkName.
+export const guideName = (g: MixerGuide) => g.linkName ?? `${makerOf(g)} ${g.short}`;
+
+// The family a guide's mixer belongs to, for the related-mixers block: the maker, except that Behringer and Midas
+// mixers share one family (the X32 and M32, the XR18 and MR18 are the same platform under two names).
+export function familyOf(g: MixerGuide): string {
+  const maker = makerOf(g);
+  return maker === "Behringer" || maker === "Midas" ? "Behringer and Midas" : maker;
+}
+
+// Every guide, grouped by family, families and guides in MIXER_GUIDES order.
+export function guideFamilies(): { family: string; guides: MixerGuide[] }[] {
+  const families = new Map<string, MixerGuide[]>();
+  for (const g of MIXER_GUIDES) families.set(familyOf(g), [...(families.get(familyOf(g)) ?? []), g]);
+  return [...families].map(([family, guides]) => ({ family, guides }));
 }
 
 // Home > Recording guides > the page.
@@ -1380,6 +1400,7 @@ export const MIXER_GUIDES: readonly MixerGuide[] = [
     path: "/guides/record/xr12-xr16-mr12",
     pageKey: "guideXR12",
     short: "XR12, XR16 or MR12",
+    linkName: "Behringer XR12, XR16 or Midas MR12",
     searchTitle: "How to record a Behringer XR12, XR16 or Midas MR12",
     mixer: "Behringer XR12, XR16 or Midas MR12",
     description:

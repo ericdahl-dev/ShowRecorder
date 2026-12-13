@@ -1,5 +1,6 @@
 import { GuideJsonLd } from "@/components/GuideJsonLd";
 import { MixerFaq } from "@/components/MixerFaq";
+import { RelatedMixers } from "@/components/RelatedMixers";
 import { PAGES, pageMetadata } from "@/lib/metadata";
 import { YAMAHA_MGXU_GUIDE_FAQS } from "@/lib/mixerGuides";
 import Content from "./content.mdx";
@@ -14,6 +15,7 @@ export default function YamahaMgxuGuidePage() {
       <GuideJsonLd slug="yamaha-mg-xu" />
       <Content />
       <MixerFaq faqs={YAMAHA_MGXU_GUIDE_FAQS} />
+      <RelatedMixers slug="yamaha-mg-xu" />
     </>
   );
 }

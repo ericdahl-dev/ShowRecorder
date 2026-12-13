@@ -1,5 +1,6 @@
 import { GuideJsonLd } from "@/components/GuideJsonLd";
 import { MixerFaq } from "@/components/MixerFaq";
+import { RelatedMixers } from "@/components/RelatedMixers";
 import { PAGES, pageMetadata } from "@/lib/metadata";
 import { AH_SQ_GUIDE_FAQS } from "@/lib/mixerGuides";
 import Content from "./content.mdx";
@@ -14,6 +15,7 @@ export default function AhSqGuidePage() {
       <GuideJsonLd slug="ah-sq" />
       <Content />
       <MixerFaq faqs={AH_SQ_GUIDE_FAQS} />
+      <RelatedMixers slug="ah-sq" />
     </>
   );
 }
