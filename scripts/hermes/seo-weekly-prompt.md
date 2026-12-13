@@ -18,7 +18,8 @@ for Eric to review.
   docstring explains each table). The window ends 3 days before today. Its `ai_referrals` holds visits from answer
   engines per page and engine (PostHog; the last 28 days and the 28 before, ending yesterday) and per day for 90 days.
   These counts are small: read a page's trend over weeks, not one week's change. `{"error": ...}` means PostHog
-  couldn't be read this week; say so in the summary.
+  couldn't be read this week, and `"capped": true` means some rows were cut off so the counts are too low; say
+  either in the summary.
 - `$SEO_WORK/ShowRecorder` and `$SEO_WORK/SoundcheckPlayer`: fresh clones of `main`, made this run. The websites are in
   `website/` in each. Read each repo's `CLAUDE.md` first and follow its rules (verify script, page dates, spelling
   and vocabulary checks).
@@ -50,7 +51,7 @@ for Eric to review.
 5. **Small changes only:** titles (60 characters or fewer), meta descriptions (155 or fewer), an FAQ entry answering
    a query people search, a section answering a question, internal links between existing pages, structured data
    that matches visible text, and for answer engines: a page's opening paragraph rewritten to answer its main
-   question in the first two sentences, or the site's `llms.txt` brought in step with its pages (a missing page, a
+   question in the first two sentences, or the site's `llms.txt` and `llms-full.txt` brought in step with its pages (a missing page, a
    stale fact, a wrong link). No new pages, no layout or design changes, no app code, no dependency changes, no CI
    or nginx changes.
 6. **Don't undo earlier decisions.** If an earlier `seo-weekly` PR was closed without merging, don't propose the same

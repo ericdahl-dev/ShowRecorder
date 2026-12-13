@@ -10,7 +10,8 @@ before-and-after read of a changed page needs. A site Google refuses gets {"erro
 
 For answer engines (AEO), `ai_referrals` holds visits from ChatGPT, Gemini, Perplexity, Claude, Copilot and others, from
 PostHog (Owned Sites, read only, POSTHOG_PERSONAL_API_KEY): per page and engine for the last 28 days and the 28 before
-(ending yesterday, as PostHog is live), and per day for 90 days. A visit is a visitor on a day (ai_tables).
+(ending yesterday, as PostHog is live), and per day for 90 days. A visit is a visitor on a day from one referrer, so
+someone arriving twice from one engine by two routes counts twice (small). `capped` means PostHog cut rows off.
 """
 import datetime
 import json
@@ -97,6 +98,9 @@ AI_ENGINES = (
 )
 
 
+AI_ROW_LIMIT = 50000
+
+
 def ai_engine(referring_domain, utm_source):
     """The answer engine a visit came from, or None."""
     ref = (referring_domain or "").lower()
@@ -142,12 +146,17 @@ def pull_ai(today):
     end, _, _, _, daily_start = ai_windows(today)
     day = f"toDate(toTimeZone(timestamp, '{wn.TIME_ZONE}'))"
     hosts = ", ".join(f"'{site}'" for site in SITES)
+    ref = "lower(coalesce(properties.$referring_domain, ''))"
+    domains = " OR ".join(f"{ref} = '{d}' OR endsWith({ref}, '.{d}')" for _, ds, _ in AI_ENGINES for d in ds)
+    tags = ", ".join(f"'{t}'" for _, _, ts in AI_ENGINES for t in ts)
     rows = wn.posthog(f"SELECT toString({day}) d, properties.$host h, properties.$pathname p, "
                       f"properties.$referring_domain r, coalesce(properties.utm_source, '') u, "
                       f"count(DISTINCT person_id) FROM events WHERE event = '$pageview' AND properties.$host IN ({hosts}) "
                       f"AND {day} >= toDate('{daily_start}') AND {day} <= toDate('{end}') "
-                      f"GROUP BY d, h, p, r, u LIMIT 50000")
-    return ai_tables(rows, today)
+                      f"AND ({domains} OR lower(coalesce(properties.utm_source, '')) IN ({tags})) "
+                      f"GROUP BY d, h, p, r, u LIMIT {AI_ROW_LIMIT}")
+    # Only AI rows come back, so a full page means PostHog cut some off: the counts are then too low.
+    return {**ai_tables(rows, today), "capped": len(rows) >= AI_ROW_LIMIT}
 
 
 def main(path):
