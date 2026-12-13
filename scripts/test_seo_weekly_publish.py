@@ -207,6 +207,15 @@ class BranchCheckTests(unittest.TestCase):
             self.commit("website/app/page.tsx", tag + "\n")
             self.assertTrue(self.check(), tag)
 
+    def test_each_code_running_addition_is_named_on_its_own(self):
+        # The branch test above stacks its commits, so after the first refusal it can't tell the rest apart.
+        for text in ('<script src="https://x.example/a.js"></script>', '<img src=x onerror="alert(1)">',
+                     '<a href="javascript:alert(1)">x</a>', '<a href="&#106;avascript:alert(1)">x</a>',
+                     '<a href="java&#x09;script:alert(1)">x</a>', '<a href="java\tscript:alert(1)">x</a>',
+                     '<a href="javascript&colon;alert(1)">x</a>', '<a href="JAVA\nSCRIPT:alert(1)">x</a>'):
+            self.assertTrue(sp.script_problems(text), text)
+        self.assertEqual(sp.script_problems('<a href="/mixers/x32">The X32 &amp; its scripts: a guide</a>'), [])
+
     def test_a_secret_in_an_added_line_is_refused(self):
         self.commit("website/app/page.tsx", "const k = 'sk-proj-" + "a" * 40 + "'\n")
         self.assertTrue(self.check())

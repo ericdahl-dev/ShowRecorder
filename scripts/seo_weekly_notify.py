@@ -1,12 +1,15 @@
-"""Tells Eric the weekly search job's PRs are ready (scripts/hermes/README.md, "Weekly search job"): posts the
-summary to Discord #hermes-home through DISCORD_HERMES_WEBHOOK. Until that webhook is in Doppler, or when the post
-fails, it logs a todo on app.ericdahl.dev/todos instead (OPS_MCP_TOKEN, plain JSON-RPC as ericdahl-ops docs/TODOS.md
-describes), so the week's PRs never go unannounced. Never prints a secret.
+"""Tells Eric the weekly search job's PRs are ready (scripts/hermes/README.md, "Weekly search job"): emails the summary
+to SEO_WEEKLY_EMAIL_TO from hermes's own Forward Email mailbox (FORWARDEMAIL_HERMES_USERNAME and _PASSWORD; SMTP over SSL
+on port 465, like the weekly numbers email, which sends from the ShowRecorder mailbox), and posts it to Discord #hermes-home when DISCORD_HERMES_WEBHOOK exists. If neither gets
+through, it logs a todo on app.ericdahl.dev/todos instead (OPS_MCP_TOKEN, plain JSON-RPC as ericdahl-ops
+docs/TODOS.md describes), so the week's PRs never go unannounced. Never prints a secret or the address.
 
     doppler run -p ericdahl-dev -c prd -- python3 scripts/seo_weekly_notify.py SUMMARY.md
 """
 import datetime
 import json
+import smtplib
+from email.message import EmailMessage
 import os
 import re
 import sys
@@ -38,6 +41,22 @@ def post_discord(summary):
     urllib.request.urlopen(request, timeout=30).close()
 
 
+def email_message(summary, day, sender, to):
+    msg = EmailMessage()
+    msg["Subject"] = f"Weekly search job ({day})"
+    msg["From"], msg["To"] = sender, to
+    msg.set_content(summary.strip() + "\n")
+    return msg
+
+
+def send_email(summary):
+    sender = os.environ["FORWARDEMAIL_HERMES_USERNAME"]
+    msg = email_message(summary, datetime.date.today().isoformat(), sender, os.environ["SEO_WEEKLY_EMAIL_TO"])
+    with smtplib.SMTP_SSL("smtp.forwardemail.net", 465, timeout=30) as smtp:
+        smtp.login(sender, os.environ["FORWARDEMAIL_HERMES_PASSWORD"])
+        smtp.send_message(msg)
+
+
 def check_rpc(text):
     """Raises when the add_todo answer (plain JSON or one server-sent event) is an error."""
     data = [line[5:].strip() for line in text.splitlines() if line.startswith("data:")]
@@ -58,22 +77,27 @@ def add_todo(summary):
         check_rpc(response.read().decode())
 
 
-def deliver(summary, env, discord, todo):
-    """Discord when the webhook exists and works, else a todo. Returns where it went."""
-    if env.get("DISCORD_HERMES_WEBHOOK"):
-        try:
-            discord(summary)
-            return "posted to Discord"
-        except Exception as e:  # any failure: still tell Eric, through the todo list
-            print(f"Discord post failed ({type(e).__name__}); logging a todo instead")
+def deliver(summary, env, email, discord, todo):
+    """Email and Discord, each when it's set up; a todo only when neither got through. Returns where it went."""
+    went = []
+    for name, setting, send, done in (("email", "SEO_WEEKLY_EMAIL_TO", email, "emailed"),
+                                      ("Discord post", "DISCORD_HERMES_WEBHOOK", discord, "posted to Discord")):
+        if env.get(setting):
+            try:
+                send(summary)
+                went.append(done)
+            except Exception as e:  # any failure: the other channel, or the todo list, still tells Eric
+                print(f"{name} failed ({type(e).__name__})")
+    if went:
+        return "; ".join(went)
     todo(summary)
-    return "logged a todo (no working DISCORD_HERMES_WEBHOOK)"
+    return "logged a todo (no email or Discord got through)"
 
 
 def main(path):
     with open(path) as f:
         summary = f.read()
-    print(deliver(summary, os.environ, post_discord, add_todo))
+    print(deliver(summary, os.environ, send_email, post_discord, add_todo))
 
 
 if __name__ == "__main__":

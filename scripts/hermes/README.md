@@ -68,8 +68,9 @@ The job covers six sites, listed with their repos and the page sources it may ch
    leave hermes), then pushes them and opens the PRs, labeled `seo-weekly`, as the ericdahl-desk-agents GitHub
    App with a token for that one repo. The App must be installed on all six repos (`ericdahl-dev` and `Skeyelab`
    installations).
-5. `scripts/seo_weekly_notify.py` posts a summary with the PR links to Discord #hermes-home
-   (`DISCORD_HERMES_WEBHOOK`). Without a working webhook, it logs a todo on app.ericdahl.dev/todos instead
+5. `scripts/seo_weekly_notify.py` emails a summary with the PR links to Eric (`SEO_WEEKLY_EMAIL_TO`, sent from
+   hermes's own Forward Email mailbox over SMTP, as the weekly numbers email sends from the ShowRecorder one) and also posts it to Discord #hermes-home when
+   `DISCORD_HERMES_WEBHOOK` exists. If neither gets through, it logs a todo on app.ericdahl.dev/todos instead
    (`OPS_MCP_TOKEN`). A failed run still sends a notice, saying which step failed.
 
 **What the agent can reach.** The VM mounts only `~/seo-weekly` (`in/`, `work/`, `out/`), not the home folder, so it
