@@ -54,6 +54,20 @@ class SelectTests(unittest.TestCase):
         self.assertEqual(len(refused), 1)
 
 
+class FailureLineTests(unittest.TestCase):
+    def test_a_git_failure_names_only_its_subcommand(self):
+        import subprocess as sub
+        cmd = ["git", "-c", "core.hooksPath=/dev/null", "-c", "x=y", "-C", "/scratch/repo", "push", "-q",
+               "https://github.com/o/r.git", "abc:refs/heads/b"]
+        line = sp.failure_line("r", "b", sub.CalledProcessError(1, cmd, stderr="denied"))
+        self.assertEqual(line, "failed r b: push exited 1: denied")
+
+    def test_another_failure_shows_its_first_words(self):
+        import subprocess as sub
+        line = sp.failure_line("r", "b", sub.CalledProcessError(2, ["/usr/bin/gh", "pr", "create", "--body", "x"]))
+        self.assertEqual(line, "failed r b: /usr/bin/gh pr create exited 2: ")
+
+
 class SizeTests(unittest.TestCase):
     def test_small_changes_pass_and_big_ones_are_refused(self):
         self.assertEqual(sp.size_problems(commits=2, changed_lines=120), [])
@@ -70,8 +84,10 @@ class BranchCheckTests(unittest.TestCase):
         self.origin = os.path.join(root, "origin.git")
         self.vm = os.path.join(root, "vm")
         self.clean = os.path.join(root, "clean")
+        # No background gc or maintenance, which could still be writing when tearDown removes the folder.
         env = dict(os.environ, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@t", GIT_COMMITTER_NAME="t",
-                   GIT_COMMITTER_EMAIL="t@t")
+                   GIT_COMMITTER_EMAIL="t@t", GIT_CONFIG_COUNT="2", GIT_CONFIG_KEY_0="gc.auto",
+                   GIT_CONFIG_VALUE_0="0", GIT_CONFIG_KEY_1="maintenance.auto", GIT_CONFIG_VALUE_1="false")
         self.run_git = lambda *a: subprocess.run(["git", *a], check=True, capture_output=True, env=env)
         self.run_git("init", "-q", "--bare", "-b", "main", self.origin)
         self.run_git("clone", "-q", self.origin, self.vm)

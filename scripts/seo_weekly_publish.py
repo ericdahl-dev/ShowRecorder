@@ -139,8 +139,10 @@ def read_regular(path, limit=1_000_000):
 
 
 def git(repo_dir, *args, env=None, check=True):
-    # Hooks off and no fsmonitor: what we fetch came from the agent.
-    cmd = ["git", "-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false", "-C", repo_dir, *args]
+    # Hooks off and no fsmonitor: what we fetch came from the agent. No automatic gc or maintenance either: they run
+    # in the background and would still be writing when a scratch clone is removed.
+    cmd = ["git", "-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false", "-c", "gc.auto=0",
+           "-c", "maintenance.auto=false", "-C", repo_dir, *args]
     return subprocess.run(cmd, check=check, capture_output=True, text=True, env=env).stdout
 
 
@@ -227,7 +229,9 @@ def publish(entry, clean, dry_run):
 
 def failure_line(repo, branch, error):
     if isinstance(error, subprocess.CalledProcessError):
-        step = " ".join(error.cmd[7:8] if error.cmd[0] == "git" and len(error.cmd) > 7 else error.cmd[:3])
+        cmd = list(error.cmd)
+        # git's subcommand follows "-C <dir>"; never echo more than that (arguments can hold paths or URLs).
+        step = cmd[cmd.index("-C") + 2] if cmd[0] == "git" and "-C" in cmd[:-2] else " ".join(cmd[:3])
         return f"failed {repo} {branch}: {step} exited {error.returncode}: {(error.stderr or '').strip()[:300]}"
     return f"failed {repo} {branch}: {type(error).__name__}: {str(error)[:300]}"
 
