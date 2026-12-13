@@ -1099,7 +1099,7 @@ export const MIXER_GUIDES: readonly MixerGuide[] = [
     mixer: "Zoom LiveTrak L-12 or L-20",
     pick: "14 channels (L-12) or 22 (L-20) over USB. Records every channel by itself to an SD card. Zoom names the iPhone and iPad (Lightning adapter; USB-C not tested yet).",
     description:
-      "Multitrack record a Zoom LiveTrak L-12 or L-20 to a computer, an iPhone or iPad (named by Zoom) or its SD card: rear switches, USB order and tap points.",
+      "Record every channel of a Zoom L-12 (14) or L-20 (22) over USB or to SD: the rear switches, the Mac and Windows driver, iPhone and iPad (named by Zoom).",
     published: "2026-11-07",
     faqs: ZOOM_L12_GUIDE_FAQS,
     faqsName: "ZOOM_L12_GUIDE_FAQS",
@@ -1143,7 +1143,7 @@ export const MIXER_GUIDES: readonly MixerGuide[] = [
     mixer: "Behringer WING, WING Compact or WING Rack",
     pick: "Up to 48 channels over USB to a computer. With a WING-LIVE card, 64 channels to SD cards, no computer needed. iPhone and iPad: not tested yet.",
     description:
-      "Multitrack record a Behringer WING over USB or to its WING-LIVE SD cards: settings, per-slot routing, tap points, playback. iPhone not tested yet.",
+      "Record up to 48 WING channels over USB: set USB AUDIO to 48 x 48, patch each slot on ROUTING > OUTPUTS. Or 64 to WING-LIVE SD cards. USB stick, drivers.",
     published: "2026-11-07",
     faqs: WING_GUIDE_FAQS,
     faqsName: "WING_GUIDE_FAQS",
@@ -1165,7 +1165,7 @@ export const MIXER_GUIDES: readonly MixerGuide[] = [
     mixer: "Midas M32",
     pick: "With a DN32-USB card, 32 channels to a computer. With a DN32-LIVE card, records to SD cards, no computer needed. iPhone and iPad: not tested yet.",
     description:
-      "Multitrack record a Midas M32, M32R or M32C with a DN32-USB or DN32-LIVE card, to a computer or SD cards (iPhone not tested yet): settings, routing, taps.",
+      "Record 32 channels from a Midas M32, M32R or M32C over USB with a DN32-USB or DN32-LIVE card: Local blocks on card out. SD and USB stick formats, drivers.",
     published: "2026-11-07",
     productPage: "/mixers/x32",
     faqs: M32_GUIDE_FAQS,
@@ -1215,7 +1215,7 @@ export const MIXER_GUIDES: readonly MixerGuide[] = [
     mixer: "Soundcraft Ui24R",
     pick: "32 channels over USB to a computer. Records 22 channels by itself to a USB stick. iPhone and iPad: not stated by Soundcraft, not tested yet.",
     description:
-      "Multitrack record a Soundcraft Ui24R to a computer or USB drive: the fixed USB map, 48 kHz, playback, the tap point. iPhone and iPad not tested yet.",
+      "Record a Soundcraft Ui24R: 32 USB channels at 48 kHz, inputs 1-22 on USB 11-32, no Mac driver. Or 22 tracks to a FAT32 USB drive. Settings, playback.",
     published: "2026-11-07",
     faqs: UI24R_GUIDE_FAQS,
     faqsName: "UI24R_GUIDE_FAQS",
@@ -1335,7 +1335,7 @@ export const MIXER_GUIDES: readonly MixerGuide[] = [
     short: "Signature MTK",
     mixer: "Soundcraft Signature MTK",
     description:
-      "Multitrack record a Soundcraft Signature 12 MTK or 22 MTK to a computer or iPad: 44.1 or 48 kHz, the fixed USB map, USB RTN playback, the tap point.",
+      "Record a Soundcraft Signature 12 MTK (14 channels) or 22 MTK (24) over USB, 44.1 or 48 kHz: input 1 is USB 1, the mix on the last two. Drivers, iPad.",
     published: "2026-11-07",
     faqs: SIGNATURE_MTK_GUIDE_FAQS,
     faqsName: "SIGNATURE_MTK_GUIDE_FAQS",
@@ -1403,7 +1403,7 @@ export const MIXER_GUIDES: readonly MixerGuide[] = [
     short: "DM3",
     mixer: "Yamaha DM3",
     description:
-      "Multitrack record a Yamaha DM3 or DM3 Standard over USB: 18 tracks at 48 or 96 kHz, the driver, Mode1, the USB patch. iPhone and iPad not tested yet.",
+      "Record 18 tracks from a Yamaha DM3 or DM3 Standard over USB, 48 or 96 kHz: install Yamaha's driver (Mac, Windows), set Driver Mode to Mode1. USB stick too.",
     published: "2026-11-07",
     faqs: YAMAHA_DM3_GUIDE_FAQS,
     faqsName: "YAMAHA_DM3_GUIDE_FAQS",
