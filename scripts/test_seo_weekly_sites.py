@@ -4,21 +4,23 @@ import seo_weekly_sites as ss
 
 
 class SiteListTests(unittest.TestCase):
-    def test_five_sites_with_their_owners_and_domains(self):
+    def test_six_sites_with_their_owners_and_domains(self):
         self.assertEqual({repo: (s["owner"], s["domain"]) for repo, s in ss.SITES.items()}, {
             "ShowRecorder": ("ericdahl-dev", "showrecorder.app"),
             "SoundcheckPlayer": ("ericdahl-dev", "soundcheckplayer.app"),
             "deckbridge": ("ericdahl-dev", "getdeckbridge.app"),
             "glenview-ultimate": ("Skeyelab", "glenview-ultimate.org"),
-            "southbend_tech": ("ericdahl-dev", "southbend.tech")})
+            "southbend_tech": ("ericdahl-dev", "southbend.tech"),
+            "ericdahl-dev-next": ("Skeyelab", "ericdahl.dev")})
 
     def test_posthog_projects(self):
         self.assertEqual({repo: s["posthog"] for repo, s in ss.SITES.items()}, {
             "ShowRecorder": "Owned Sites", "SoundcheckPlayer": "Owned Sites", "deckbridge": "Owned Sites",
-            "glenview-ultimate": None, "southbend_tech": "southbend.tech"})
+            "glenview-ultimate": "Owned Sites", "southbend_tech": "southbend.tech",
+            "ericdahl-dev-next": "Owned Sites"})
 
-    def test_only_southbend_is_private(self):
-        self.assertEqual([r for r, s in ss.SITES.items() if s["private"]], ["southbend_tech"])
+    def test_southbend_and_ericdahl_dev_are_private(self):
+        self.assertEqual([r for r, s in ss.SITES.items() if s["private"]], ["southbend_tech", "ericdahl-dev-next"])
 
 
 class PageTests(unittest.TestCase):
@@ -72,6 +74,17 @@ class PageTests(unittest.TestCase):
                      "app/api/leads/route.ts", "lib/stripe.ts", "lib/leads-db.ts",
                      "middleware.ts", "instrumentation.ts", "sentry.server.config.ts", "next.config.ts",
                      "package.json", "config/x.ts", "public/logo.png")
+
+    def test_ericdahl_dev_allows_its_pages_posts_and_search_files_only(self):
+        self.allowed("ericdahl-dev-next", "app/page.tsx", "app/layout.tsx", "app/about/page.tsx",
+                     "app/notes/[slug]/page.tsx", "app/showrecorder/page.tsx", "app/sitemap.ts",
+                     "app/sitemap.test.ts", "content/posts/omarchy-wled-weekend-build.mdx")
+        self.refused("ericdahl-dev-next", "app/globals.css", "app/new-page/page.tsx", "app/api/x/route.ts",
+                     "components/Hero.tsx", "lib/posts.ts", "lib/projects.ts", "next.config.mjs",
+                     "next.config.test.ts", "package.json", ".github/workflows/ci.yml", ".cursor/mcp.json",
+                     "content/posts/../x.mdx", "content/posts/drafts/x.mdx", "public/me.jpg", "middleware.ts",
+                     "content/posts/brand-new-post.mdx", "app/privacy/page.tsx", "app/showrecorder/privacy/page.tsx",
+                     "app/robots.ts", "public/robots.txt")
 
 
 if __name__ == "__main__":

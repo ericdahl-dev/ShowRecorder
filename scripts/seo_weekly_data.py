@@ -1,5 +1,5 @@
 """The weekly search job's data step (scripts/hermes/README.md, "Weekly search job"): pulls Google Search Console
-tables for the five sites in seo_weekly_sites.py into one JSON file, so the agent that reads them starts from the
+tables for the six sites in seo_weekly_sites.py into one JSON file, so the agent that reads them starts from the
 same numbers every week. Read only: the service account in GSC_SERVICE_ACCOUNT_JSON (Doppler) has the readonly scope.
 
     doppler run -p ericdahl-dev -c prd -- python3 scripts/seo_weekly_data.py OUT.json
@@ -9,7 +9,7 @@ Tables per site: pages, queries and query+page for the last 28 days (ending 3 da
 before-and-after read of a changed page needs. A site Google refuses gets {"error": ...}. Never prints a secret.
 
 For answer engines (AEO), `ai_referrals` holds visits from ChatGPT, Gemini, Perplexity, Claude, Copilot and others, from
-each site's PostHog project (seo_weekly_sites.py; read only, POSTHOG_PERSONAL_API_KEY; glenview-ultimate has none): per page and engine for the last 28 days and the 28 before
+each site's PostHog project (seo_weekly_sites.py; read only, POSTHOG_PERSONAL_API_KEY): per page and engine for the last 28 days and the 28 before
 (ending yesterday, as PostHog is live), and per day for 90 days. A visit is a visitor on a day from one referrer, so
 someone arriving twice from one engine by two routes counts twice (small). `capped` means PostHog cut rows off.
 """

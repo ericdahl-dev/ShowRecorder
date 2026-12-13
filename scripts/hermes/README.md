@@ -43,19 +43,19 @@ Run one now: `systemctl --user start showrecorder-numbers-page.service`; logs: `
 `showrecorder-seo-weekly.timer` (Eric, 2026-12-13) runs every Monday around 5:40 in the morning (hermes is on New York
 time). It is the first job here that writes: it opens pull requests, and never merges them.
 
-The job covers five sites, listed with their repos and the page sources it may change in
+The job covers six sites, listed with their repos and the page sources it may change in
 `scripts/seo_weekly_sites.py` (Eric, 2026-12-13): showrecorder.app, soundcheckplayer.app, getdeckbridge.app
-(`deckbridge`), glenview-ultimate.org (`Skeyelab/glenview-ultimate`, a client's site) and southbend.tech
-(`southbend_tech`, private).
+(`deckbridge`), glenview-ultimate.org (`Skeyelab/glenview-ultimate`, a client's site), southbend.tech
+(`southbend_tech`, private), and ericdahl.dev (`Skeyelab/ericdahl-dev-next`, private; added 2026-12-13).
 
-1. The wrapper fetches each repo's `main` into hermes's own mirror (`~/.cache/seo-weekly/mirrors/`; the private one
+1. The wrapper fetches each repo's `main` into hermes's own mirror (`~/.cache/seo-weekly/mirrors/`; the private ones
    with a read-only App token) and gives the VM a git bundle of it. A repo it can't fetch is left out that week and
    named in the summary.
-2. `scripts/seo_weekly_data.py` pulls Search Console tables for the five sites (read-only
+2. `scripts/seo_weekly_data.py` pulls Search Console tables for the six sites (read-only
    service account, `GSC_SERVICE_ACCOUNT_JSON`) and, for answer engines, visits from ChatGPT, Gemini, Perplexity,
    Claude and Copilot per page from PostHog (`POSTHOG_PERSONAL_API_KEY`, read only; a PostHog failure leaves the
-   search tables in place). southbend.tech reads from its own PostHog project, the other three from Owned Sites;
-   glenview-ultimate.org uses Umami (umami.ericdahl.dev), which the job doesn't read. The wrapper also lists earlier `seo-weekly` PRs.
+   search tables in place). southbend.tech reads from its own PostHog project, the other five from Owned Sites
+   (glenview-ultimate.org since 2026-12-13; it also keeps Umami, which the job doesn't read). The wrapper also lists earlier `seo-weekly` PRs.
 3. Claude Code runs headless on `seo-weekly-prompt.md` inside the `seo-weekly` devvm VM (`seo-weekly-vm`), in fresh
    clones made from those bundles. It makes up to 3 small search changes a week (titles, descriptions, FAQs, internal links,
    structured data, answer-first openings, `llms.txt` kept in step with the pages), each on a local branch, reviewed
@@ -66,7 +66,7 @@ The job covers five sites, listed with their repos and the page sources it may c
    most 3, `seo-weekly/` names; only the page sources `seo_weekly_sites.py` allows for that repo; no renames,
    symlinks, binaries or secrets; small), squashes each into one commit made on hermes (the agent's own commits and messages never
    leave hermes), then pushes them and opens the PRs, labeled `seo-weekly`, as the ericdahl-desk-agents GitHub
-   App with a token for that one repo. The App must be installed on all five repos (`ericdahl-dev` and `Skeyelab`
+   App with a token for that one repo. The App must be installed on all six repos (`ericdahl-dev` and `Skeyelab`
    installations).
 5. `scripts/seo_weekly_notify.py` posts a summary with the PR links to Discord #hermes-home
    (`DISCORD_HERMES_WEBHOOK`). Without a working webhook, it logs a todo on app.ericdahl.dev/todos instead
@@ -74,7 +74,7 @@ The job covers five sites, listed with their repos and the page sources it may c
 
 **What the agent can reach.** The VM mounts only `~/seo-weekly` (`in/`, `work/`, `out/`), not the home folder, so it
 can't see Doppler, the GitHub App key, hermes's `gh` login or any other key. Its network is devvm's allowlist: Anthropic
-and OpenAI, GitHub (read only: it has no GitHub token), npm, PyPI, OS packages and the five sites. Claude Code's token
+and OpenAI, GitHub (read only: it has no GitHub token), npm, PyPI, OS packages and the six sites. Claude Code's token
 (`CLAUDE_CODE_OAUTH_TOKEN` from Doppler) stays on hermes in devvm's secret store; the VM gets a placeholder that devvm's
 proxy swaps for the real one on the way to Anthropic. Codex signs in with `OPENAI_API_KEY` (Eric, 2026-12-13), which
 does sit in the VM: Codex can't use the placeholder scheme. Nothing in the VM can push, merge or tag. hermes treats
@@ -96,7 +96,7 @@ vm="$(devvm limactl list -q | grep '^devvm-seo-weekly-')"
 devvm limactl shell "$vm" -- sudo apt-get update && devvm limactl shell "$vm" -- sudo apt-get install -y jq
 doppler secrets get OPENAI_API_KEY --plain -p ericdahl-dev -c prd | devvm agent login codex --api-key --stdin --no-input
 devvm network allow showrecorder.app soundcheckplayer.app getdeckbridge.app glenview-ultimate.org southbend.tech \
-  --no-input
+  ericdahl.dev --no-input
 devvm stop --no-input --here
 ```
 

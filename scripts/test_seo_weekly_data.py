@@ -7,9 +7,9 @@ D = datetime.date
 
 
 class PullPlanTests(unittest.TestCase):
-    def test_reads_all_five_sites(self):
+    def test_reads_all_six_sites(self):
         self.assertEqual(sw.SITES, ("showrecorder.app", "soundcheckplayer.app", "getdeckbridge.app",
-                                    "glenview-ultimate.org", "southbend.tech"))
+                                    "glenview-ultimate.org", "southbend.tech", "ericdahl.dev"))
 
     def test_tables_cover_the_window_the_window_before_and_90_days_by_page(self):
         plan = dict(sw.pull_plan(D(2026, 12, 14)))
@@ -122,7 +122,9 @@ class PullAiTests(unittest.TestCase):
             self.assertIn(text, seen["Owned Sites"])
         self.assertNotIn("southbend", seen["Owned Sites"])
         self.assertIn("'southbend.tech'", seen["southbend.tech"])
-        self.assertNotIn("glenview", seen["Owned Sites"] + seen["southbend.tech"])
+        for text in ("'glenview-ultimate.org'", "'ericdahl.dev'"):
+            self.assertIn(text, seen["Owned Sites"])
+            self.assertNotIn(text, seen["southbend.tech"])
         self.assertEqual(sorted(p["site"] for p in t["pages"]), ["showrecorder.app", "southbend.tech"])
         self.assertFalse(t["capped"])
 
