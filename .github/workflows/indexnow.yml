@@ -1,0 +1,49 @@
+name: IndexNow
+
+# After a merge to main deploys the site (Coolify watches main and builds website/), tells IndexNow (Bing, and the
+# search engines that share it) which pages changed, so they are crawled again soon. website/scripts/indexnow.mjs
+# takes the routes whose date this push moved in website/lib/pageDates.ts, waits until the live sitemap shows each
+# at its new date, and sends exactly those. It needs no secret: the IndexNow key is public by design
+# (website/README.md, "IndexNow"). Run it by hand (Actions, IndexNow, Run workflow) to send every page in the
+# sitemap, for example once after the key file first goes live.
+on:
+  push:
+    branches: [main]
+    paths: ['website/**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# No concurrency group: each run waits for its own push's dates, so two merges close together each send their own
+# pages, and an earlier merge's deploy never counts for a later one.
+
+jobs:
+  indexnow:
+    name: IndexNow
+    if: github.repository == 'ericdahl-dev/ShowRecorder'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: website/.nvmrc
+
+      # No page's date moved (styles, tests, a script): exits at once and sends nothing. Otherwise waits up to
+      # 15 minutes for the deploy, and fails, sending nothing, if it hasn't landed by then. A push whose before commit
+      # isn't in the clone (all zeros) sends every page.
+      - name: Send the pages this push moved
+        if: github.event_name == 'push'
+        working-directory: website
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: node scripts/indexnow.mjs --before "$BEFORE" --wait 900
+
+      - name: Send every page
+        if: github.event_name == 'workflow_dispatch'
+        working-directory: website
+        run: node scripts/indexnow.mjs --all --wait 60

@@ -100,8 +100,12 @@ else
     printf '%s\n' "$f" | grep -qE "$sim_pattern" && { echo "FAIL: CI runs the mixer-sim job for $f"; fail=1; }
   done
 fi
-grep -q "needs: \[changes, app, site, mixer-sim, scripts\]" .github/workflows/ci.yml ||
-  { echo "FAIL: the required Test and build check doesn't wait for the mixer-sim job"; fail=1; }
+# The required "Test and build" check waits for every job, each checked by name so a new job can't hide a dropped one.
+needs=$(grep -A1 "name: Test and build" .github/workflows/ci.yml | sed -n 's/^ *needs: \[\(.*\)\]$/\1/p')
+for job in changes app site page-dates mixer-sim scripts; do
+  printf '%s\n' "$needs" | tr ',' '\n' | tr -d ' ' | grep -qx -- "$job" ||
+    { echo "FAIL: the required Test and build check doesn't wait for the $job job"; fail=1; }
+done
 
 [ $fail -eq 0 ] && echo "verify.sh plan: all cases pass"
 exit $fail

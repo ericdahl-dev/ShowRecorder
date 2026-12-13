@@ -18,6 +18,10 @@ mkdir -p "$root/guides/record" "$root/images"
 echo hub >"$root/guides/record.html"
 echo x32guide >"$root/guides/record/x32.html"
 echo shot >"$root/images/shot.jpg"
+# The IndexNow key file (README, "IndexNow"): served as it is, at the root, with the sitemap it is used with.
+key_file="$(cd "$here/public" && ls | grep -E '^[0-9a-f]{32}\.txt$')"
+cp "$here/public/$key_file" "$root/"
+echo sitemap >"$root/sitemap.xml"
 # mktemp -d is 0700: on Linux (CI) nginx's worker user can't read it and every page 404s. Docker Desktop on a
 # Mac hid this.
 chmod -R a+rX "$root"
@@ -72,4 +76,13 @@ check '/guides/' 301 '/guides/record'
 check '/guides/record' 200 ''
 check '/guides/record/' 301 '/guides/record'
 check '/guides/record/x32' 200 ''
+check "/$key_file" 200 ''
+check "/$key_file?indexnow=1" 200 ''
+check '/sitemap.xml?indexnow=1' 200 ''
+if [[ "$(curl -s "http://127.0.0.1:$port/$key_file")" == "${key_file%.txt}" ]]; then
+  echo "ok   /$key_file holds the key"
+else
+  echo "FAIL /$key_file does not hold the key"
+  fail=1
+fi
 exit "$fail"
