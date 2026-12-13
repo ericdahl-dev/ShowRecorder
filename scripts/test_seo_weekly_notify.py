@@ -40,23 +40,45 @@ class RpcTests(unittest.TestCase):
         sn.check_rpc('{"jsonrpc":"2.0","id":1,"result":{"content":[]}}')
 
 
-class FallbackTests(unittest.TestCase):
-    def test_a_failed_discord_post_falls_back_to_a_todo(self):
-        calls = []
+class EmailTests(unittest.TestCase):
+    def test_email_names_the_week_and_carries_the_summary(self):
+        msg = sn.email_message("Two PRs opened.", "2026-12-14", "hermes@example.dev", "eric@example.com")
+        self.assertEqual(msg["Subject"], "Weekly search job (2026-12-14)")
+        self.assertEqual((msg["From"], msg["To"]), ("hermes@example.dev", "eric@example.com"))
+        self.assertIn("Two PRs opened.", msg.get_content())
 
-        def discord(summary):
-            calls.append("discord")
-            raise OSError("webhook gone")
 
-        sent = sn.deliver("x", {"DISCORD_HERMES_WEBHOOK": "u"}, discord, lambda s: calls.append("todo"))
-        self.assertEqual(calls, ["discord", "todo"])
+class DeliverTests(unittest.TestCase):
+    def setUp(self):
+        self.calls = []
+
+    def channel(self, name, fail=False):
+        def send(summary):
+            self.calls.append(name)
+            if fail:
+                raise OSError(f"{name} down")
+        return send
+
+    def test_email_and_discord_both_go_when_both_are_set(self):
+        sent = sn.deliver("x", {"SEO_WEEKLY_EMAIL_TO": "a", "DISCORD_HERMES_WEBHOOK": "u"}, self.channel("email"),
+                          self.channel("discord"), self.channel("todo"))
+        self.assertEqual(self.calls, ["email", "discord"])
+        self.assertEqual(sent, "emailed; posted to Discord")
+
+    def test_email_alone_is_enough_without_a_webhook(self):
+        sn.deliver("x", {"SEO_WEEKLY_EMAIL_TO": "a"}, self.channel("email"), self.channel("discord"),
+                   self.channel("todo"))
+        self.assertEqual(self.calls, ["email"])
+
+    def test_a_todo_only_when_nothing_else_got_through(self):
+        sent = sn.deliver("x", {"SEO_WEEKLY_EMAIL_TO": "a", "DISCORD_HERMES_WEBHOOK": "u"},
+                          self.channel("email", fail=True), self.channel("discord", fail=True), self.channel("todo"))
+        self.assertEqual(self.calls, ["email", "discord", "todo"])
         self.assertIn("todo", sent)
 
-    def test_without_a_webhook_it_goes_straight_to_a_todo(self):
-        calls = []
-        sn.deliver("x", {}, lambda s: calls.append("discord"), lambda s: calls.append("todo"))
-        self.assertEqual(calls, ["todo"])
-
+    def test_with_nothing_set_it_logs_a_todo(self):
+        sn.deliver("x", {}, self.channel("email"), self.channel("discord"), self.channel("todo"))
+        self.assertEqual(self.calls, ["todo"])
 
 if __name__ == "__main__":
     unittest.main()

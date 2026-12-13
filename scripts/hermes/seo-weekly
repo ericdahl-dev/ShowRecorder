@@ -1,8 +1,8 @@
 #!/bin/bash
-# Weekly on hermes, Monday morning (README.md here, "Weekly search job"). Pulls Search Console data for
-# showrecorder.app and soundcheckplayer.app, runs Claude Code headless in the seo-weekly devvm VM, then publishes up to
-# 3 of the agent's branches as PRs (never merged) and posts the summary to Discord #hermes-home, or to Eric's todo list
-# when Discord isn't set up or fails.
+# Weekly on hermes, Monday morning (README.md here, "Weekly search job"). Pulls Search Console and PostHog data for
+# the sites in scripts/seo_weekly_sites.py, runs Claude Code headless in the seo-weekly devvm VM, then publishes up to
+# 3 of the agent's branches as PRs (never merged) and emails Eric the summary (also to Discord #hermes-home when its
+# webhook exists), or logs it on his todo list when neither gets through.
 #
 # The agent works inside the VM, which mounts only ~/seo-weekly and has no GitHub login, no Doppler and none of
 # hermes's keys. Everything that needs a secret runs here, outside the VM: the data pull, the publishing (as the

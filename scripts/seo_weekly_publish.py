@@ -23,6 +23,7 @@ happens, so a crash still leaves the PRs already opened on record.
 MIRROR_DIR holds `<repo>.git`, a bare clone of each repo's main.
 """
 import base64
+import html
 import json
 import os
 import re
@@ -66,7 +67,8 @@ def script_problems(added_text):
             break
     if EVENT_HANDLER.search(added_text):
         problems.append("adds an event-handler attribute (on...=)")
-    if JAVASCRIPT_URL.search(added_text):
+    # Read as a browser reads a link: character references decoded (&#106;, &colon;), tabs and newlines dropped.
+    if JAVASCRIPT_URL.search(re.sub(r"[\t\n\r]", "", html.unescape(added_text))):
         problems.append("adds a javascript: link")
     return problems
 
