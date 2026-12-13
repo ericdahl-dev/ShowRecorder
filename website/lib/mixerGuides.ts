@@ -1109,7 +1109,7 @@ export const MIXER_GUIDES: readonly MixerGuide[] = [
     mixer: "Allen & Heath Qu",
     pick: "Up to 32 channels over USB (24 on the Qu-16). Records by itself: the new Qu to an SD card, the Qu Classic to a USB drive. iPhone and iPad: not tested yet.",
     description:
-      "Multitrack record a Qu-16, Qu-24, Qu-32, Qu-SB, Qu-Pac or Qu-5/6/7: up to 32 channels over USB, 32 to SD at 48 kHz, 18 to Qu-Drive. Routing, taps.",
+      "Multitrack record a Qu-16, Qu-24, Qu-32, Qu-SB, Qu-Pac or Qu-5/6/7: up to 32 channels over USB, 32 to SD (new Qu) or 18 to a USB drive (Classic).",
     published: "2026-11-07",
     hubRows: 2,
     faqs: QU_GUIDE_FAQS,
@@ -1328,7 +1328,7 @@ export const MIXER_GUIDES: readonly MixerGuide[] = [
     mixer: "PreSonus StudioLive Series III",
     pick: "Up to 64 channels over USB (16R: 18 or more). The consoles record 34 tracks by themselves to an SD card; the racks record stereo only. iPhone: named by PreSonus in a general statement, not tested by us.",
     description:
-      "Multitrack record a PreSonus StudioLive Series III: 64 channels over USB (34 in Compatibility Mode), or 34 tracks to SD on the consoles. Routing, taps.",
+      "Multitrack record a PreSonus StudioLive Series III: up to 64 channels over USB (34 in Compatibility Mode), or 34 tracks to SD on the consoles.",
     published: "2026-11-07",
     faqs: STUDIOLIVE_GUIDE_FAQS,
     faqsName: "STUDIOLIVE_GUIDE_FAQS",
@@ -1359,7 +1359,7 @@ export const MIXER_GUIDES: readonly MixerGuide[] = [
     searchTitle: "Allen & Heath SQ multitrack recording: USB and SQ-Drive",
     mixer: "Allen & Heath SQ",
     description:
-      "Multitrack an Allen & Heath SQ-5, SQ-6 or SQ-7: 32 channels over USB at 48 or 96 kHz, or to SQ-Drive (32 at 48 kHz, 16 at 96). Patching, playback, taps.",
+      "Multitrack record an Allen & Heath SQ-5, SQ-6 or SQ-7: 32 channels over USB at 48 or 96 kHz, or to SQ-Drive (32 at 48 kHz, 16 at 96). Patching, taps.",
     published: "2026-11-07",
     faqs: AH_SQ_GUIDE_FAQS,
     faqsName: "AH_SQ_GUIDE_FAQS",
