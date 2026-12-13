@@ -170,6 +170,14 @@ class BranchCheckTests(unittest.TestCase):
         self.assertIn("Website: a title", log)
         self.assertIn("new", log)
 
+    def test_an_added_script_tag_is_refused_but_structured_data_passes(self):
+        self.commit("website/app/page.tsx", '<script type="application/ld+json">{}</script>\n')
+        self.assertEqual(self.check(), [])
+        for tag in ('<script src="https://x.example/a.js"></script>', "<SCRIPT>alert(1)</SCRIPT>",
+                    '<Script id="x" strategy="afterInteractive">'):
+            self.commit("website/app/page.tsx", tag + "\n")
+            self.assertTrue(self.check(), tag)
+
     def test_a_secret_in_an_added_line_is_refused(self):
         self.commit("website/app/page.tsx", "const k = 'sk-proj-" + "a" * 40 + "'\n")
         self.assertTrue(self.check())

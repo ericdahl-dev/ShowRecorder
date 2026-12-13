@@ -41,19 +41,30 @@ class PageTests(unittest.TestCase):
                      "website/index.md", "website/sitemap.xml", "website/robots.txt")
         self.refused("deckbridge", "website/analytics.js", "website/site.css", "website/controllers.json",
                      "website/capture/index.html", "website/capture/prompts.json", "App/Main.swift",
-                     "website/.well-known/x.txt", "website/../README.md", "docs/x.md", "CLAUDE.md")
+                     "website/.well-known/x.txt", "website/../README.md", "docs/x.md", "CLAUDE.md",
+                     "website/fonts/Geist-OFL.txt", "website/assets/x.html", "website/img/x.xml")
 
-    def test_glenview_allows_page_code_and_tests_not_api_routes(self):
-        self.allowed("glenview-ultimate", "app/page.tsx", "app/about/page.tsx", "app/sitemap.ts",
-                     "components/Hero.tsx", "__tests__/about.test.tsx")
-        self.refused("glenview-ultimate", "app/api/register/route.ts", "lib/directus.ts", "middleware.ts",
-                     "next.config.mjs", "package.json", "scripts/smoke-directus.ts", "app/globals.css",
-                     "app/.env.local", "directus-schema.json")
+    def test_glenview_allows_public_pages_and_their_tests_only(self):
+        self.allowed("glenview-ultimate", "app/page.tsx", "app/about/page.tsx", "app/news/[slug]/page.tsx",
+                     "app/layout.tsx", "app/sitemap.ts", "app/robots.ts", "__tests__/app/about/page.test.tsx",
+                     "__tests__/app/page.test.tsx", "__tests__/app/layout-metadata.test.ts")
+        self.refused("glenview-ultimate", "app/api/register/route.ts", "app/schedule.ics/route.ts",
+                     "app/(g)/api/register/route.ts", "app/feed/route.ts", "app/register/page.tsx",
+                     "components/register/registration-form.tsx", "__tests__/app/register/page.test.tsx",
+                     "__tests__/api/register/route.test.ts", "components/home/hero-section.tsx", "lib/directus.ts",
+                     "middleware.ts", "next.config.mjs", "package.json", "scripts/smoke-directus.ts",
+                     "app/globals.css", "app/.env.local", "directus-schema.json", "app/new-page/page.tsx")
 
-    def test_southbend_allows_page_code_and_structured_data_not_api_or_back_office(self):
-        self.allowed("southbend_tech", "app/page.tsx", "app/for/[segment]/page.tsx", "app/page.test.tsx",
-                     "components/Hero.tsx", "lib/structured-data.ts", "lib/structured-data.test.ts")
-        self.refused("southbend_tech", "app/api/leads/route.ts", "lib/stripe.ts", "lib/leads-db.ts",
+    def test_southbend_allows_marketing_pages_and_structured_data_only(self):
+        self.allowed("southbend_tech", "app/page.tsx", "app/layout.tsx", "app/for/hvac/page.tsx", "app/for/page.tsx",
+                     "app/for/hvac/page.test.tsx", "app/contact/page.tsx", "app/robots.ts", "app/sitemap.ts",
+                     "lib/structured-data.ts", "lib/structured-data.test.ts", "app/for/json-ld-test-helpers.ts")
+        self.refused("southbend_tech", "app/cockpit/api/suggest/route.ts", "app/cockpit/page.tsx",
+                     "app/audit-chat/Chat.tsx", "app/app/page.tsx", "components/LeadForm.tsx",
+                     "components/__tests__/LeadForm.test.tsx", "app/foo/route.ts", "app/(x)/api/leads/route.ts",
+                     "app/actions.ts", "app/for/[segment]/page.tsx", "app/for/hvac/route.ts",
+                     "components/ForLanding.tsx", "app/globals.css",
+                     "app/api/leads/route.ts", "lib/stripe.ts", "lib/leads-db.ts",
                      "middleware.ts", "instrumentation.ts", "sentry.server.config.ts", "next.config.ts",
                      "package.json", "config/x.ts", "public/logo.png")
 

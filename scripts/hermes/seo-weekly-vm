@@ -22,7 +22,7 @@ mapfile -t repos < <(cut -d' ' -f2 "$SEO_IN/repos.txt")
 for repo in "${repos[@]}"; do
   git clone -q "$SEO_IN/repos/$repo.bundle" "$SEO_WORK/$repo"
 done
-# Claude loads subagents from the folder it starts in, which holds both clones.
+# Claude loads subagents from the folder it starts in, which holds all the clones.
 cp "$SEO_IN"/agents/*.md "$SEO_WORK/.claude/agents/"
 
 cd "$SEO_WORK"

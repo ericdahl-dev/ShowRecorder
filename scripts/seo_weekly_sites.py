@@ -1,7 +1,8 @@
 """The sites the weekly search job works on (scripts/hermes/README.md, "Weekly search job"), one per repo: its GitHub
 owner, its domain (a Search Console domain property and its PostHog host) and the page sources the publisher lets a
-branch change. Everything else in a repo (dependencies, build and server settings, API routes, scripts, assets) is
-refused, as are dotfiles, *.config.* files and nested package.json / tsconfig*.json anywhere.
+branch change. Everything else in a repo (dependencies, build and server settings, API and route handlers, forms,
+scripts, assets) is refused, as are dotfiles, *.config.* files and nested package.json / tsconfig*.json anywhere. The
+two sites with forms and back-office code list their pages one by one, so a new route or a form edit can't pass.
 
     python3 scripts/seo_weekly_sites.py    prints "owner repo private" per site, for the shell wrapper
 """
@@ -15,16 +16,22 @@ SITES = {
                      "pages": rf"website/(app|components|lib|tests)/{_BELOW}\.(tsx?|mdx?|css|json)"},
     "SoundcheckPlayer": {"owner": "ericdahl-dev", "domain": "soundcheckplayer.app", "private": False,
                          "pages": rf"website/(app|components|lib|tests)/{_BELOW}\.(tsx?|mdx?|css|json)"},
-    # A static site: pages, llms.txt, the sitemap. Not its scripts, styles, data or the capture tool.
+    # A static site: pages, llms.txt, the sitemap. Not its scripts, styles, data, assets or the capture tool.
     "deckbridge": {"owner": "ericdahl-dev", "domain": "getdeckbridge.app", "private": False,
-                   "pages": rf"website/(?!capture/){_BELOW}\.(html|md|txt|xml)"},
-    # Next.js at the root, content mostly from Directus: page code and tests, never the API routes.
+                   "pages": rf"website/(?!capture/|assets/|img/|fonts/){_BELOW}\.(html|md|txt|xml)"},
+    # A client's club site, content in Directus. Only the public pages' code (for metadata and structured data), the
+    # layout, robots and sitemap, and their tests: never the registration form (children's details), routes or API.
     "glenview-ultimate": {"owner": "Skeyelab", "domain": "glenview-ultimate.org", "private": False,
-                          "pages": rf"(app/(?!api/)|components/|__tests__/){_BELOW}\.(tsx?|mdx?)"},
-    # Next.js at the root: page code and the structured data helper, never the API routes, leads, payments or chat.
+                          "pages": r"app/((about|news|news/\[slug\]|schedule|shop|team-photos|what-is-ultimate)/)?page\.tsx"
+                                   r"|app/layout\.tsx|app/(robots|sitemap)\.ts"
+                                   r"|__tests__/app/((about|news|news/\[slug\]|schedule|shop|team-photos|what-is-ultimate)/)?"
+                                   r"page\.test\.tsx|__tests__/app/(layout-metadata|robots|sitemap)\.test\.ts"},
+    # Only the public marketing pages and the structured data helper, with their tests: never the API or route
+    # handlers, the lead form, the paid chat, the cockpit or the signed-in app.
     "southbend_tech": {"owner": "ericdahl-dev", "domain": "southbend.tech", "private": True,
-                       "pages": rf"(app/(?!api/)|components/){_BELOW}\.(tsx?|mdx?|css)"
-                                r"|lib/structured-data(\.test)?\.ts"},
+                       "pages": r"app/(page|layout)(\.test)?\.tsx|app/(robots|sitemap)\.ts"
+                                r"|app/(for|contact|privacy|terms)/([a-z0-9-]+/)?page(\.test)?\.tsx"
+                                r"|app/for/json-ld-test-helpers\.ts|lib/structured-data(\.test)?\.ts"},
 }
 
 REFUSED_NAME = re.compile(r"(^|/)\.|\.config\.|(^|/)(package\.json|tsconfig[^/]*\.json)$")

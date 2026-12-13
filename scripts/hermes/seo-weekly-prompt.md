@@ -68,7 +68,8 @@ A repo hermes couldn't fetch this week is missing from `$SEO_WORK`; `$SEO_IN/rep
    question in the first two sentences, or the site's `llms.txt` and `llms-full.txt` brought in step with its pages
    (a missing page, a stale fact, a wrong link). No new pages, no layout or design changes, no app code, no dependency
    changes, no CI or server changes. On glenview-ultimate, a client's site, change only search details (titles,
-   descriptions, structured data, `sitemap.ts`, `robots.ts`, internal links) and never the club's wording; if its
+   descriptions, structured data, `sitemap.ts`, `robots.ts`) in its public pages' code and never the club's wording
+   (hermes refuses its forms, components and routes); if its
    content itself should change, say so in the summary for Eric to raise with the club.
 6. **Don't undo earlier decisions.** If an earlier `seo-weekly` PR was closed without merging, don't propose the same
    change again; its comments in `$SEO_HISTORY` say why. Don't redo a change that is still open, either.

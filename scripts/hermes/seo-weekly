@@ -31,7 +31,7 @@ flock -n 9 || { echo "another run holds the lock"; exit 0; }
 
 summary="$SEO_RUN/summary.md"
 OUT="$SEO_RUN/out"                                  # hermes's own copy of what the VM wrote, read only after it stops
-rm -rf "$summary" "$SEO_RUN/published.txt" "$OUT"
+rm -rf "$summary" "$SEO_RUN/published.txt" "$SEO_RUN/skipped.txt" "$OUT"
 step="starting"
 vm_up=0
 vm_ran=0
@@ -116,18 +116,19 @@ step="fetching each site's repo from GitHub"
 # this week and named in the summary.
 : > "$SEO_RUN/skipped.txt"
 mkdir -p "$SEO_HOME/mirrors" "$SEO_VM_HOME/in/repos"
-fetch_mirror() {  # owner repo public|private
-  local mirror="$SEO_HOME/mirrors/$2.git" token envs=(GIT_TERMINAL_PROMPT=0)
+fetch_mirror() (  # owner repo public|private; a subshell, so the token's variables end with it
+  mirror="$SEO_HOME/mirrors/$2.git"
+  export GIT_TERMINAL_PROMPT=0
   if [ "$3" = private ]; then
-    token="$("$HOME/.local/bin/gh-app-token" "$1" --repo "$2" --permissions contents=read)" || return 1
-    envs+=(GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0="http.https://github.com/.extraheader"
-           GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$token" | base64 -w0)")
+    # export is a builtin, so the token never appears in a process's arguments.
+    token="$("$HOME/.local/bin/gh-app-token" "$1" --repo "$2" --permissions contents=read)" || exit 1
+    export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0="http.https://github.com/.extraheader"
+    export GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$token" | base64 -w0)"
   fi
   [ -d "$mirror" ] || git init -q --bare "$mirror"
   git -C "$mirror" symbolic-ref HEAD refs/heads/main  # so clones of it, and of its bundle, check out main
-  env "${envs[@]}" git -C "$mirror" fetch -q --no-tags --prune "https://github.com/$1/$2.git" \
-    "+refs/heads/main:refs/heads/main"
-}
+  git -C "$mirror" fetch -q --no-tags --prune "https://github.com/$1/$2.git" "+refs/heads/main:refs/heads/main"
+)
 while read -r owner repo access; do
   if fetch_mirror "$owner" "$repo" "$access" \
       && git -C "$SEO_HOME/mirrors/$repo.git" bundle create -q "$SEO_VM_HOME/in/repos/$repo.bundle" HEAD main; then

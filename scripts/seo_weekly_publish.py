@@ -10,7 +10,7 @@ untrusted. For each entry it:
 - fetches the branch from the bundle into a fresh clone of hermes's own mirror of the repo (made by the wrapper this
   run, from GitHub), with git hooks off (a bundle is a plain file, so no config of the agent's repo is ever read);
 - refuses anything but the page sources the repo allows (seo_weekly_sites.py); renames, symlinks, submodules and
-  binary files; secrets in added lines; and more than a small change;
+  binary files; secrets or script tags (other than structured data) in added lines; and more than a small change;
 - squashes it into one commit made on hermes (so the agent's commit history and messages never leave hermes);
 - pushes that and opens a PR labeled `seo-weekly` as the ericdahl-desk-agents GitHub App, with a token for that one
   repo.
@@ -38,6 +38,8 @@ MAX_CHANGED_LINES = 400
 BRANCH = re.compile(r"seo-weekly/\d{4}-\d{2}-\d{2}-[a-z0-9][a-z0-9-]{0,39}")
 SECRET = re.compile(r"sk-[A-Za-z0-9_-]{20,}|gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,}"
                     r"|-----BEGIN [A-Z ]*PRIVATE KEY-----|AKIA[0-9A-Z]{16}|xox[abposr]-[A-Za-z0-9-]{10,}")
+# A script tag the agent adds runs on the live site. Structured data (application/ld+json) is the only kind allowed.
+SCRIPT_TAG = re.compile(r"<script\b(?![^>]*application/ld\+json)", re.IGNORECASE)
 LABEL = "seo-weekly"
 
 
@@ -138,6 +140,8 @@ def check_branch(clean, bundle, branch, repo):
     added_text = "\n".join(line[1:] for line in git(clean, "diff", "--no-renames", "-U0", span).splitlines()
                            if line.startswith("+") and not line.startswith("+++"))
     problems += secret_problems(added_text, known_secrets())
+    if SCRIPT_TAG.search(added_text):
+        problems.append("adds a script tag other than structured data (application/ld+json)")
     commits = int(git(clean, "rev-list", "--count", span).strip() or 0)
     return problems + size_problems(commits, changed)
 
