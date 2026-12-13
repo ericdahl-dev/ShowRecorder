@@ -1,4 +1,7 @@
+import contextlib
+import io
 import unittest
+from unittest import mock
 
 import seo_weekly_notify as sn
 
@@ -79,6 +82,43 @@ class DeliverTests(unittest.TestCase):
     def test_with_nothing_set_it_logs_a_todo(self):
         sn.deliver("x", {}, self.channel("email"), self.channel("discord"), self.channel("todo"))
         self.assertEqual(self.calls, ["todo"])
+
+    def test_one_channel_getting_through_is_enough(self):
+        for email_fails in (True, False):
+            self.calls = []
+            sent = sn.deliver("x", {"SEO_WEEKLY_EMAIL_TO": "a", "DISCORD_HERMES_WEBHOOK": "u"},
+                              self.channel("email", fail=email_fails), self.channel("discord", fail=not email_fails),
+                              self.channel("todo"))
+            self.assertNotIn("todo", self.calls)
+            self.assertEqual(sent, "posted to Discord" if email_fails else "emailed")
+
+    def test_discord_alone_without_an_address(self):
+        sent = sn.deliver("x", {"DISCORD_HERMES_WEBHOOK": "u"}, self.channel("email"), self.channel("discord"),
+                          self.channel("todo"))
+        self.assertEqual((self.calls, sent), (["discord"], "posted to Discord"))
+
+    def test_a_failure_prints_only_its_type(self):
+        def leaky(summary):
+            raise OSError("auth failed for someone@example.com with password hunter2")
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            sn.deliver("x", {"SEO_WEEKLY_EMAIL_TO": "a"}, leaky, self.channel("discord"), self.channel("todo"))
+        self.assertEqual(out.getvalue(), "email failed (OSError)\n")
+
+
+class SendEmailTests(unittest.TestCase):
+    def test_signs_in_to_forward_email_over_ssl_and_sends_to_the_address(self):
+        env = {"FORWARDEMAIL_HERMES_USERNAME": "hermes@example.dev", "FORWARDEMAIL_HERMES_PASSWORD": "pw",
+               "SEO_WEEKLY_EMAIL_TO": "eric@example.com"}
+        with mock.patch.dict("os.environ", env), mock.patch("smtplib.SMTP_SSL") as ssl:
+            sn.send_email("PRs: none this week")
+        ssl.assert_called_once_with("smtp.forwardemail.net", 465, timeout=30)
+        smtp = ssl.return_value.__enter__.return_value
+        smtp.login.assert_called_once_with("hermes@example.dev", "pw")
+        msg = smtp.send_message.call_args.args[0]
+        self.assertEqual((msg["From"], msg["To"]), ("hermes@example.dev", "eric@example.com"))
+        self.assertIn("PRs: none this week", msg.get_content())
+
 
 if __name__ == "__main__":
     unittest.main()

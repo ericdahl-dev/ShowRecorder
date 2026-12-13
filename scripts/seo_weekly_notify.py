@@ -1,6 +1,6 @@
 """Tells Eric the weekly search job's PRs are ready (scripts/hermes/README.md, "Weekly search job"): emails the summary
-to SEO_WEEKLY_EMAIL_TO from hermes's Forward Email mailbox (FORWARDEMAIL_HERMES_USERNAME and _PASSWORD, SMTP, as the
-weekly numbers email does), and posts it to Discord #hermes-home when DISCORD_HERMES_WEBHOOK exists. If neither gets
+to SEO_WEEKLY_EMAIL_TO from hermes's own Forward Email mailbox (FORWARDEMAIL_HERMES_USERNAME and _PASSWORD; SMTP over SSL
+on port 465, like the weekly numbers email, which sends from the ShowRecorder mailbox), and posts it to Discord #hermes-home when DISCORD_HERMES_WEBHOOK exists. If neither gets
 through, it logs a todo on app.ericdahl.dev/todos instead (OPS_MCP_TOKEN, plain JSON-RPC as ericdahl-ops
 docs/TODOS.md describes), so the week's PRs never go unannounced. Never prints a secret or the address.
 
