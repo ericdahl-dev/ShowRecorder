@@ -155,17 +155,23 @@ def posthog_query(project_name, sql):
 
 
 def pull_ai(today):
-    rows, capped = [], False
+    rows, capped, errors = [], False, {}
     projects = {}
     for site in REPO_SITES.values():
         if site["posthog"]:
             projects.setdefault(site["posthog"], []).append(site["domain"])
     for project, domains in projects.items():
-        got = posthog_query(project, ai_sql(today, domains))
+        try:
+            got = posthog_query(project, ai_sql(today, domains))
+        except Exception as e:  # one project failing keeps the other's numbers; only the error's type is kept
+            errors[project] = type(e).__name__
+            continue
         rows += got
         # Only AI rows come back, so a full page means PostHog cut some off: the counts are then too low.
         capped = capped or len(got) >= AI_ROW_LIMIT
-    return {**ai_tables(rows, today), "capped": capped}
+    if errors and len(errors) == len(projects):
+        raise RuntimeError("no PostHog project could be read: " + ", ".join(sorted(set(errors.values()))))
+    return {**ai_tables(rows, today), "capped": capped, "errors": errors}
 
 
 def ai_sql(today, sites):

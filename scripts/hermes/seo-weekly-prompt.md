@@ -28,8 +28,8 @@ A repo hermes couldn't fetch this week is missing from `$SEO_WORK`; `$SEO_IN/rep
   engines per page and engine (PostHog; the last 28 days and the 28 before, ending yesterday) and per day for 90 days.
   These counts are small: read a page's trend over weeks, not one week's change. Four sites report to PostHog (southbend.tech
   to a project of its own); glenview-ultimate.org uses Umami, so it has no AI numbers. `{"error": ...}` means PostHog
-  couldn't be read this week, and `"capped": true` means some rows were cut off so the counts are too low; say
-  either in the summary.
+  couldn't be read this week, `errors` names a project that couldn't (the other's numbers are still there), and
+  `"capped": true` means some rows were cut off so the counts are too low; say any of these in the summary.
 - `$SEO_WORK/<repo>`: a fresh clone of each repo's `main`, made this run from hermes's copy (`origin/main` is that
   main). Before changing a repo, read its `CLAUDE.md` or `AGENTS.md` and follow its rules (checks, page dates,
   spelling and vocabulary). Install dependencies the way the repo says (npm or yarn; the package registries are

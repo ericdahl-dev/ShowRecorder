@@ -172,6 +172,8 @@ class BranchCheckTests(unittest.TestCase):
 
     def test_an_added_script_tag_is_refused_but_structured_data_passes(self):
         for ok in ('<script type="application/ld+json">{}</script>', "<script type='application/ld+json'>",
+                   '<script type=application/ld+json>{}</script>', '<p>Turn it on = done.</p>',
+                   '<script key="faq" type="application/ld+json" dangerouslySetInnerHTML={{ __html: x }} />',
                    '<script\n  type="application/ld+json"\n  dangerouslySetInnerHTML={{ __html: x }}\n/>'):
             self.commit("website/app/page.tsx", ok + "\n")
             self.assertEqual(self.check(), [], ok)
@@ -180,7 +182,12 @@ class BranchCheckTests(unittest.TestCase):
                     '<script src="https://evil.example/a.js" data-x="application/ld+json"></script>',
                     '<script type="module" class="application/ld+json">x</script>',
                     '<script data-type="application/ld+json">x</script>',
-                    '<script type="application/ld+json" src="https://evil.example/a.js"></script>'):
+                    '<script type="application/ld+json" src="https://evil.example/a.js"></script>',
+                    '<script title="type=application/ld+json">alert(1)</script>',
+                    """<script type="text/javascript" x='type="application/ld+json"'>alert(1)</script>""",
+                    '<script type="text/javascript" type="application/ld+json">x</script>',
+                    '<img src=x onerror="alert(1)">', '<button onClick={() => go()}>Go</button>',
+                    '<a href="javascript:alert(1)">x</a>'):
             self.commit("website/app/page.tsx", tag + "\n")
             self.assertTrue(self.check(), tag)
 

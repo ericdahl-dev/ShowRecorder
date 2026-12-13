@@ -10,7 +10,8 @@ untrusted. For each entry it:
 - fetches the branch from the bundle into a fresh clone of hermes's own mirror of the repo (made by the wrapper this
   run, from GitHub), with git hooks off (a bundle is a plain file, so no config of the agent's repo is ever read);
 - refuses anything but the page sources the repo allows (seo_weekly_sites.py); renames, symlinks, submodules and
-  binary files; secrets or script tags (other than structured data) in added lines; and more than a small change;
+  binary files; secrets, script tags (other than structured data), event handlers or javascript: links in added
+  lines; and more than a small change;
 - squashes it into one commit made on hermes (so the agent's commit history and messages never leave hermes);
 - pushes that and opens a PR labeled `seo-weekly` as the ericdahl-desk-agents GitHub App, with a token for that one
   repo.
@@ -41,16 +42,33 @@ SECRET = re.compile(r"sk-[A-Za-z0-9_-]{20,}|gh[pousr]_[A-Za-z0-9]{30,}|github_pa
 # A script tag the agent adds runs on the live site. Structured data is the only kind allowed: a tag whose own type
 # attribute is application/ld+json, with no src. A text check of added lines, so it backs up review, not replaces it
 # (a script made with createElement or dangerouslySetInnerHTML has no tag to find).
-SCRIPT_OPEN = re.compile(r"<script\b[^>]*", re.IGNORECASE)
-LD_JSON_TYPE = re.compile(r"(?<![\w-])type\s*=\s*[\"']?application/ld\+json[\"'\s>]", re.IGNORECASE)
-SCRIPT_SRC = re.compile(r"(?<![\w-])src\s*=", re.IGNORECASE)
+# Event-handler attributes (onerror=, onClick=) and javascript: links run code too, so added lines may hold none.
+SCRIPT_OPEN = re.compile(r"<script\b([^>]*)", re.IGNORECASE)
+ATTRIBUTE = re.compile(r"""([^\s"'>/=]+)(?:\s*=\s*("[^"]*"|'[^']*'|[^\s"'>]+))?""")
+EVENT_HANDLER = re.compile(r"(?<![\w-])on[a-z]+\s*=", re.IGNORECASE)
+JAVASCRIPT_URL = re.compile(r"javascript\s*:", re.IGNORECASE)
+
+
+def attributes(tag_text):
+    """A tag's attributes as a browser reads them: name -> unquoted value, keeping the first of a repeated name."""
+    found = {}
+    for name, value in ATTRIBUTE.findall(tag_text):
+        found.setdefault(name.lower(), value[1:-1] if value[:1] in "\"'" and len(value) > 1 else value)
+    return found
 
 
 def script_problems(added_text):
-    for tag in SCRIPT_OPEN.findall(added_text):
-        if not LD_JSON_TYPE.search(tag + ">") or SCRIPT_SRC.search(tag):
-            return ["adds a script tag other than structured data (type application/ld+json, no src)"]
-    return []
+    problems = []
+    for tag_text in SCRIPT_OPEN.findall(added_text):
+        attrs = attributes(tag_text)
+        if attrs.get("type", "").strip().lower() != "application/ld+json" or "src" in attrs:
+            problems.append("adds a script tag other than structured data (type application/ld+json, no src)")
+            break
+    if EVENT_HANDLER.search(added_text):
+        problems.append("adds an event-handler attribute (on...=)")
+    if JAVASCRIPT_URL.search(added_text):
+        problems.append("adds a javascript: link")
+    return problems
 
 
 LABEL = "seo-weekly"

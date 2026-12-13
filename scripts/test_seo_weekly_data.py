@@ -126,6 +126,16 @@ class PullAiTests(unittest.TestCase):
         self.assertEqual(sorted(p["site"] for p in t["pages"]), ["showrecorder.app", "southbend.tech"])
         self.assertFalse(t["capped"])
 
+    def test_one_project_failing_keeps_the_others_numbers_and_names_it(self):
+        def fake(project, sql):
+            if project == "southbend.tech":
+                raise StopIteration
+            return [["2026-12-10", "showrecorder.app", "/", "chatgpt.com", "", 2]]
+        sw.posthog_query = fake
+        t = sw.pull_ai(D(2026, 12, 14))
+        self.assertEqual(t["errors"], {"southbend.tech": "StopIteration"})
+        self.assertEqual(t["pages"][0]["visits"], 2)
+
     def test_a_full_page_from_any_project_is_flagged_capped(self):
         sw.posthog_query = lambda project, sql: ([["2026-12-10", "southbend.tech", "/", "chatgpt.com", "", 1]]
                                                  * (sw.AI_ROW_LIMIT if project == "southbend.tech" else 1))
