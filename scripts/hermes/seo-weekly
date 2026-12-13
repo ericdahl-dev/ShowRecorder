@@ -10,6 +10,12 @@
 # Secrets come from Doppler (ericdahl-dev/prd) at run time and are never printed.
 set -uo pipefail
 
+# devvm needs /dev/kvm. A systemd user manager started before the user joined the kvm group doesn't have it until
+# hermes restarts; sg gives this run the group meanwhile.
+if [ ! -w /dev/kvm ] && [ -z "${SEO_SG:-}" ] && id -nG "$(id -un)" | grep -qw kvm; then
+  SEO_SG=1 exec sg kvm -c "$(printf '%q' "$0")"
+fi
+
 SEO_VM_HOME="$HOME/seo-weekly"                      # mounted in the VM: in/, work/, out/
 : "${SEO_HOME:=$HOME/.cache/seo-weekly}"            # hermes only: our own clone, logs, lock
 SEO_SRC="$SEO_HOME/src/ShowRecorder"
