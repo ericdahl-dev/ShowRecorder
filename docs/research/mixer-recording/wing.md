@@ -45,6 +45,7 @@ Source labels: [B-x] = Behringer document (maker). [S-x] = secondary.
   - Sample rate: the manual says "48 kHz / 32-bit" [B-1]. The remote protocol document lists the card's read-only sample rate status as "44.1, 48" [B-5]. So a 44.1 kHz session may exist when the console runs at 44.1 kHz, but no maker text says so. Treat WING-LIVE at 44.1 kHz as unknown.
 - **USB stick recorder (front Type A port):** "4 tracks can be recorded and played back to/from a USB stick". It "supports recording 2- or 4-track WAV files at 16- or 24-bit resolution. The sample rate is determined in the SETUP → AUDIO screen" [B-1].
   - SETUP → GENERAL → USB HOST SPEED must be **HS** for 4 tracks and 24-bit. On **FS**, "USB recording on the front port is restricted to 2 channels and 16 bits" [B-1].
+- **USB stick file system (search check, 2026-12-12):** the WING manual (firmware 3.1, section 8.2) names no file system for the 4-track USB recorder. Its firmware update steps say "Copy the firmware file to a FAT32-formatted USB flash drive" [B-1]. So FAT32 is our advice for the recorder, not a maker statement. The SD card rule (FAT32, 32 kB cluster, up to 32 GB formatted on the console) is in section 8.1 [B-1].
 
 ## 4. Recording settings
 
