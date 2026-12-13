@@ -30,14 +30,32 @@ exec 9>"$SEO_HOME/lock"
 flock -n 9 || { echo "another run holds the lock"; exit 0; }
 
 summary="$SEO_RUN/summary.md"
-rm -f "$summary" "$SEO_RUN/published.txt"
+OUT="$SEO_RUN/out"                                  # hermes's own copy of what the VM wrote, read only after it stops
+rm -rf "$summary" "$SEO_RUN/published.txt" "$OUT"
 step="starting"
 vm_up=0
+vm_ran=0
+agent_status=0
+
+# Copies the VM's out/ files to hermes's own folder once the VM has stopped. The VM writes ~/seo-weekly on hermes's
+# disk, so a symlink there is a real one on hermes: refuse symlinks (and huge files), and read only the copy.
+copy_out() {
+  mkdir -p "$OUT"
+  [ -d "$SEO_VM_HOME/out" ] && [ ! -L "$SEO_VM_HOME/out" ] || return 0
+  local f src
+  for f in summary.md prs.json ShowRecorder.bundle SoundcheckPlayer.bundle; do
+    src="$SEO_VM_HOME/out/$f"
+    if [ -f "$src" ] && [ ! -L "$src" ] && [ "$(stat -c %s "$src")" -le 209715200 ]; then
+      cp --no-dereference -- "$src" "$OUT/$f"
+    fi
+  done
+}
 
 finish() {
   local status=$?
   set +e
   [ "$vm_up" = 1 ] && (cd "$SEO_VM_HOME" && devvm stop --no-input --here)
+  [ "$vm_ran" = 1 ] && [ ! -d "$OUT" ] && copy_out
   {
     [ "$DRY_RUN" = 1 ] && echo "TEST RUN: nothing was pushed or opened."
     if [ -s "$SEO_RUN/published.txt" ]; then
@@ -49,14 +67,13 @@ finish() {
       echo "The run failed at: $step (exit $status). Log: $SEO_RUN/run.log on hermes."
       echo
     fi
-    if [ -s "$SEO_VM_HOME/out/summary.md" ]; then
+    if [ -s "$OUT/summary.md" ]; then
       echo "The agent's summary:"
-      head -c 1500 "$SEO_VM_HOME/out/summary.md"
+      head -c 1500 "$OUT/summary.md"
     else
       echo "The agent wrote no summary."
     fi
   } > "$summary"
-  [ -s "$SEO_VM_HOME/out/summary.md" ] && cp "$SEO_VM_HOME/out/summary.md" "$SEO_RUN/agent-summary.md"
   if [ "${SEO_NOTIFY:-1}" = 0 ]; then  # tests of this job: print instead of telling Eric
     cat "$summary"
   else
@@ -90,7 +107,13 @@ step="listing earlier seo-weekly PRs"
 for repo in ShowRecorder SoundcheckPlayer; do
   gh pr list -R "ericdahl-dev/$repo" --label seo-weekly --state all --limit 100 \
     --json number,url,title,state,createdAt,mergedAt,closedAt,headRefName,files,comments
-done | python3 -c 'import json,sys; print(json.dumps([p for line in sys.stdin for p in json.loads(line)], indent=1))' \
+done | python3 -c '
+import json, sys
+prs = [p for line in sys.stdin for p in json.loads(line)]
+for p in prs:  # only Eric'"'"'s comments reach the agent: anyone can comment on a public repo
+    p["comments"] = [{"body": c["body"], "createdAt": c["createdAt"]} for c in p["comments"]
+                     if c.get("author", {}).get("login") == "Skeyelab"]
+print(json.dumps(prs, indent=1))' \
   > "$SEO_VM_HOME/in/seo-weekly-prs.json"
 
 step="giving devvm Claude Code's token (it stays on hermes; the VM gets a placeholder)"
@@ -99,20 +122,28 @@ doppler secrets get CLAUDE_CODE_OAUTH_TOKEN --plain -p ericdahl-dev -c prd | dev
 
 step="starting the VM"
 vm_up=1
+vm_ran=1
 devvm host --no-input --here < /dev/null
 
 step="running the agent in the VM"
-# A login shell: that's where devvm puts the placeholder tokens. In the VM, ~ is another folder; the mount keeps
-# this path.
+# A login shell, because that's where devvm sets the placeholder tokens; then exec, so the login shell's logout file
+# (whose last test fails under set -e) never turns the script's exit 0 into 1. In the VM, ~ is another folder; the
+# mount keeps this path.
 timeout 270m ssh -F "$HOME/.local/share/devvm/ssh_config" -o BatchMode=yes devvm-seo-weekly \
-  "SEO_DRY_RUN=$DRY_RUN bash -l '$SEO_VM_HOME/in/seo-weekly-vm'" < /dev/null
+  "SEO_DRY_RUN=$DRY_RUN bash -lc 'exec bash $SEO_VM_HOME/in/seo-weekly-vm'" < /dev/null || agent_status=$?
 
 step="stopping the VM"
 devvm stop --no-input --here
 vm_up=0
+copy_out
 
 step="publishing the agent's branches"
-publish_args=("$SEO_VM_HOME/out/prs.json" "$SEO_VM_HOME/work" "$SEO_HOME/scratch" "$SEO_RUN/published.txt")
+publish_args=("$OUT/prs.json" "$OUT" "$SEO_HOME/scratch" "$SEO_RUN/published.txt")
 [ "$DRY_RUN" = 1 ] && publish_args+=(--dry-run)
-python3 "$SEO_SRC/scripts/seo_weekly_publish.py" "${publish_args[@]}"
+# Under doppler run so the publisher can refuse PR text or lines that contain a key the agent could have seen.
+doppler run -p ericdahl-dev -c prd -- python3 "$SEO_SRC/scripts/seo_weekly_publish.py" "${publish_args[@]}"
+if [ "$agent_status" != 0 ]; then
+  step="the agent itself (exit $agent_status; branches it had finished were still checked)"
+  exit "$agent_status"
+fi
 step="done"

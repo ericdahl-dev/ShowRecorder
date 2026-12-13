@@ -51,8 +51,9 @@ time). It is the first job here that writes: it opens pull requests, and never m
    (`.claude/agents/testing-reality-checker.md`) and then by Codex. It leaves alone any page changed in the last 14
    days, and reports how earlier merged changes did.
 3. `scripts/seo_weekly_publish.py`, back on hermes, checks the branches the agent lists (at most 3, `seo-weekly/`
-   names, website sources only, small), then pushes them and opens the PRs, labeled `seo-weekly`, as the
-   ericdahl-desk-agents GitHub App with a token for that one repo. The App must be installed on ShowRecorder and
+   names; only page sources under `website/app`, `components`, `lib` and `tests`; no renames, symlinks, binaries
+   or secrets; small), then pushes them and opens the PRs, labeled `seo-weekly`, as the ericdahl-desk-agents GitHub
+   App with a token for that one repo. The App must be installed on ShowRecorder and
    SoundcheckPlayer.
 4. `scripts/seo_weekly_notify.py` posts a summary with the PR links to Discord #hermes-home
    (`DISCORD_HERMES_WEBHOOK`). Without a working webhook, it logs a todo on app.ericdahl.dev/todos instead
@@ -63,11 +64,13 @@ can't see Doppler, the GitHub App key, hermes's `gh` login or any other key. Its
 and OpenAI, GitHub (read only: it has no GitHub token), npm, PyPI, OS packages and the two sites. Claude Code's token
 (`CLAUDE_CODE_OAUTH_TOKEN` from Doppler) stays on hermes in devvm's secret store; the VM gets a placeholder that devvm's
 proxy swaps for the real one on the way to Anthropic. Codex signs in with `OPENAI_API_KEY` (Eric, 2026-12-13), which
-does sit in the VM: Codex can't use the placeholder scheme. Nothing in the VM can push, merge or tag, and hermes treats
-what comes back (branches, `prs.json`, the summary) as data: git hooks are off when it fetches the branches.
+does sit in the VM: Codex can't use the placeholder scheme. Nothing in the VM can push, merge or tag. hermes treats
+what comes back as data: once the VM has stopped, it copies `out/summary.md`, `out/prs.json` and the branches' git
+bundles into its own run folder, refusing symlinks (the VM writes hermes's disk, so a symlink there would point at
+hermes's files), and reads only that copy. It fetches branches from the bundles with git hooks off, never from the
+VM's clones. Only Eric's comments on earlier PRs reach the agent.
 
-Each run's log and summaries are in `~/.cache/seo-weekly/runs/YYYY-MM-DD/`; the agent's own output is in
-`~/seo-weekly/out/` until the next run.
+Each run's log, summary and copy of the agent's output are in `~/.cache/seo-weekly/runs/YYYY-MM-DD/`.
 
 One-time setup (done 2026-12-13; repeat if the VM is ever deleted):
 

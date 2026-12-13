@@ -57,7 +57,8 @@ class SelectTests(unittest.TestCase):
 class PathTests(unittest.TestCase):
     def test_website_sources_are_allowed(self):
         self.assertEqual(sp.path_problems(["website/app/mixers/[slug]/page.tsx", "website/lib/pageDates.ts",
-                                           "website/lib/faq.test.ts"]), [])
+                                           "website/tests/faq.test.ts", "website/components/Faq.tsx",
+                                           "website/app/guides/x/page.mdx", "website/app/globals.css"]), [])
 
     def test_anything_outside_the_website_is_refused(self):
         for path in ["App/ShowRecorderApp.swift", ".github/workflows/ci.yml", "scripts/verify.sh", "CLAUDE.md",
@@ -67,7 +68,10 @@ class PathTests(unittest.TestCase):
     def test_dependencies_build_and_server_files_in_the_website_are_refused(self):
         for path in ["website/package.json", "website/package-lock.json", "website/nginx.conf",
                      "website/nginx/redirects.conf", "website/Dockerfile", "website/next.config.ts",
-                     "website/.npmrc", "website/.github/x.yml"]:
+                     "website/.npmrc", "website/.github/x.yml", "website/.yarnrc.yml", "website/vitest.config.mts",
+                     "website/eslint.config.mjs", "website/scripts/page-dates.mjs", "website/lib/run.sh",
+                     "website/app/.env", "website/lib/x.config.ts", "website/app/../package.json",
+                     "website/public/logo.png", "website/mdx-components.tsx"]:
             self.assertTrue(sp.path_problems([path]), path)
 
     def test_an_empty_change_is_refused(self):
@@ -95,7 +99,7 @@ class BranchCheckTests(unittest.TestCase):
         self.run_git = lambda *a: subprocess.run(["git", *a], check=True, capture_output=True, env=env)
         self.run_git("init", "-q", "--bare", "-b", "main", self.origin)
         self.run_git("clone", "-q", self.origin, self.vm)
-        self.write("website/page.tsx", "old\n")
+        self.write("website/app/page.tsx", "old\n")
         self.run_git("-C", self.vm, "add", "-A")
         self.run_git("-C", self.vm, "commit", "-qm", "base")
         self.run_git("-C", self.vm, "push", "-q", "origin", "main")
@@ -116,13 +120,47 @@ class BranchCheckTests(unittest.TestCase):
         self.run_git("-C", self.vm, "add", "-A")
         self.run_git("-C", self.vm, "commit", "-qm", "change")
 
+    def bundle(self):
+        path = os.path.join(self.tmp.name, "out.bundle")
+        self.run_git("-C", self.vm, "bundle", "create", path, "--branches=seo-weekly/*", "--not", "origin/main")
+        return path
+
+    def check(self):
+        return sp.check_branch(self.clean, self.bundle(), "seo-weekly/2026-12-14-x")
+
     def test_a_small_website_change_passes(self):
-        self.commit("website/page.tsx", "new\n")
-        self.assertEqual(sp.check_branch(self.clean, self.vm, "seo-weekly/2026-12-14-x"), [])
+        self.commit("website/app/page.tsx", "new\n")
+        self.assertEqual(self.check(), [])
+
+    def test_a_file_renamed_into_the_website_is_refused(self):
+        self.commit("scripts/verify.sh", "x\n" * 50)
+        self.run_git("-C", self.vm, "push", "-q", "origin", "HEAD:main")
+        self.run_git("-C", self.clean, "pull", "-q")
+        self.run_git("-C", self.vm, "fetch", "-q")
+        self.run_git("-C", self.vm, "mv", "scripts/verify.sh", "website/app/verify.ts")
+        self.run_git("-C", self.vm, "commit", "-qm", "move")
+        self.assertTrue(self.check())
+
+    def test_a_symlink_is_refused(self):
+        os.symlink("/etc/passwd", os.path.join(self.vm, "website", "app", "leak.ts"))
+        self.run_git("-C", self.vm, "add", "-A")
+        self.run_git("-C", self.vm, "commit", "-qm", "link")
+        self.assertTrue(self.check())
+
+    def test_a_binary_file_is_refused(self):
+        with open(os.path.join(self.vm, "website", "app", "x.json"), "wb") as f:
+            f.write(bytes(range(256)) * 4)
+        self.run_git("-C", self.vm, "add", "-A")
+        self.run_git("-C", self.vm, "commit", "-qm", "bin")
+        self.assertTrue(self.check())
+
+    def test_a_secret_in_an_added_line_is_refused(self):
+        self.commit("website/app/page.tsx", "const k = 'sk-proj-" + "a" * 40 + "'\n")
+        self.assertTrue(self.check())
 
     def test_a_change_outside_the_website_is_refused(self):
         self.commit("scripts/verify.sh", "evil\n")
-        self.assertTrue(sp.check_branch(self.clean, self.vm, "seo-weekly/2026-12-14-x"))
+        self.assertTrue(self.check())
 
     def test_a_hook_in_the_agents_clone_never_runs_here(self):
         marker = os.path.join(self.tmp.name, "ran")
@@ -131,9 +169,46 @@ class BranchCheckTests(unittest.TestCase):
             with open(os.path.join(hooks, name), "w") as f:
                 f.write(f"#!/bin/sh\ntouch {marker}\n")
             os.chmod(os.path.join(hooks, name), 0o755)
-        self.commit("website/page.tsx", "new\n")
-        sp.check_branch(self.clean, self.vm, "seo-weekly/2026-12-14-x")
+        self.commit("website/app/page.tsx", "new\n")
+        self.check()
         self.assertFalse(os.path.exists(marker))
+
+
+class SecretTests(unittest.TestCase):
+    def test_key_shapes_are_found(self):
+        for text in ["sk-proj-" + "A" * 30, "sk-ant-oat01-" + "b" * 30, "ghp_" + "c" * 36, "github_pat_" + "d" * 40,
+                     "-----BEGIN RSA PRIVATE KEY-----", "AKIA" + "E" * 16, "xoxb-1234-5678-abcdefghij"]:
+            self.assertTrue(sp.secret_problems(text), text)
+
+    def test_a_known_value_is_found_even_without_a_known_shape(self):
+        self.assertTrue(sp.secret_problems("hello plainvalue123456 there", known=["plainvalue123456"]))
+
+    def test_ordinary_text_passes(self):
+        self.assertEqual(sp.secret_problems("The X32 records 32 channels over USB at 48 kHz."), [])
+
+    def test_an_entry_with_a_secret_in_its_body_is_refused(self):
+        keep, refused = sp.select([{**GOOD, "body": "key: sk-proj-" + "a" * 40}])
+        self.assertEqual(keep, [])
+        self.assertEqual(len(refused), 1)
+
+
+class SafeReadTests(unittest.TestCase):
+    def test_a_symlinked_file_is_not_read(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            secret = os.path.join(tmp, "secret")
+            with open(secret, "w") as f:
+                f.write("[]")
+            link = os.path.join(tmp, "prs.json")
+            os.symlink(secret, link)
+            with self.assertRaises(OSError):
+                sp.read_regular(link)
+
+    def test_a_regular_file_is_read(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "prs.json")
+            with open(path, "w") as f:
+                f.write("[]")
+            self.assertEqual(sp.read_regular(path), "[]")
 
 
 if __name__ == "__main__":
