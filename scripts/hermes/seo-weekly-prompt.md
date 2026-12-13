@@ -26,8 +26,8 @@ A repo hermes couldn't fetch this week is missing from `$SEO_WORK`; `$SEO_IN/rep
 - `$SEO_DATA`: this week's Search Console tables for each site, keyed by domain (made by `scripts/seo_weekly_data.py`; its
   docstring explains each table). The window ends 3 days before today. Its `ai_referrals` holds visits from answer
   engines per page and engine (PostHog; the last 28 days and the 28 before, ending yesterday) and per day for 90 days.
-  These counts are small: read a page's trend over weeks, not one week's change. Only showrecorder.app, soundcheckplayer.app
-  and getdeckbridge.app report to this PostHog project; the other two have no AI numbers. `{"error": ...}` means PostHog
+  These counts are small: read a page's trend over weeks, not one week's change. Four sites report to PostHog (southbend.tech
+  to a project of its own); glenview-ultimate.org uses Umami, so it has no AI numbers. `{"error": ...}` means PostHog
   couldn't be read this week, and `"capped": true` means some rows were cut off so the counts are too low; say
   either in the summary.
 - `$SEO_WORK/<repo>`: a fresh clone of each repo's `main`, made this run from hermes's copy (`origin/main` is that

@@ -38,8 +38,21 @@ MAX_CHANGED_LINES = 400
 BRANCH = re.compile(r"seo-weekly/\d{4}-\d{2}-\d{2}-[a-z0-9][a-z0-9-]{0,39}")
 SECRET = re.compile(r"sk-[A-Za-z0-9_-]{20,}|gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,}"
                     r"|-----BEGIN [A-Z ]*PRIVATE KEY-----|AKIA[0-9A-Z]{16}|xox[abposr]-[A-Za-z0-9-]{10,}")
-# A script tag the agent adds runs on the live site. Structured data (application/ld+json) is the only kind allowed.
-SCRIPT_TAG = re.compile(r"<script\b(?![^>]*application/ld\+json)", re.IGNORECASE)
+# A script tag the agent adds runs on the live site. Structured data is the only kind allowed: a tag whose own type
+# attribute is application/ld+json, with no src. A text check of added lines, so it backs up review, not replaces it
+# (a script made with createElement or dangerouslySetInnerHTML has no tag to find).
+SCRIPT_OPEN = re.compile(r"<script\b[^>]*", re.IGNORECASE)
+LD_JSON_TYPE = re.compile(r"(?<![\w-])type\s*=\s*[\"']?application/ld\+json[\"'\s>]", re.IGNORECASE)
+SCRIPT_SRC = re.compile(r"(?<![\w-])src\s*=", re.IGNORECASE)
+
+
+def script_problems(added_text):
+    for tag in SCRIPT_OPEN.findall(added_text):
+        if not LD_JSON_TYPE.search(tag + ">") or SCRIPT_SRC.search(tag):
+            return ["adds a script tag other than structured data (type application/ld+json, no src)"]
+    return []
+
+
 LABEL = "seo-weekly"
 
 
@@ -140,8 +153,7 @@ def check_branch(clean, bundle, branch, repo):
     added_text = "\n".join(line[1:] for line in git(clean, "diff", "--no-renames", "-U0", span).splitlines()
                            if line.startswith("+") and not line.startswith("+++"))
     problems += secret_problems(added_text, known_secrets())
-    if SCRIPT_TAG.search(added_text):
-        problems.append("adds a script tag other than structured data (application/ld+json)")
+    problems += script_problems(added_text)
     commits = int(git(clean, "rev-list", "--count", span).strip() or 0)
     return problems + size_problems(commits, changed)
 

@@ -12,6 +12,11 @@ class SiteListTests(unittest.TestCase):
             "glenview-ultimate": ("Skeyelab", "glenview-ultimate.org"),
             "southbend_tech": ("ericdahl-dev", "southbend.tech")})
 
+    def test_posthog_projects(self):
+        self.assertEqual({repo: s["posthog"] for repo, s in ss.SITES.items()}, {
+            "ShowRecorder": "Owned Sites", "SoundcheckPlayer": "Owned Sites", "deckbridge": "Owned Sites",
+            "glenview-ultimate": None, "southbend_tech": "southbend.tech"})
+
     def test_only_southbend_is_private(self):
         self.assertEqual([r for r, s in ss.SITES.items() if s["private"]], ["southbend_tech"])
 
@@ -57,13 +62,13 @@ class PageTests(unittest.TestCase):
 
     def test_southbend_allows_marketing_pages_and_structured_data_only(self):
         self.allowed("southbend_tech", "app/page.tsx", "app/layout.tsx", "app/for/hvac/page.tsx", "app/for/page.tsx",
-                     "app/for/hvac/page.test.tsx", "app/contact/page.tsx", "app/robots.ts", "app/sitemap.ts",
+                     "app/for/hvac/page.test.tsx", "app/robots.ts", "app/sitemap.ts",
                      "lib/structured-data.ts", "lib/structured-data.test.ts", "app/for/json-ld-test-helpers.ts")
         self.refused("southbend_tech", "app/cockpit/api/suggest/route.ts", "app/cockpit/page.tsx",
                      "app/audit-chat/Chat.tsx", "app/app/page.tsx", "components/LeadForm.tsx",
                      "components/__tests__/LeadForm.test.tsx", "app/foo/route.ts", "app/(x)/api/leads/route.ts",
                      "app/actions.ts", "app/for/[segment]/page.tsx", "app/for/hvac/route.ts",
-                     "components/ForLanding.tsx", "app/globals.css",
+                     "components/ForLanding.tsx", "app/globals.css", "app/contact/page.tsx",
                      "app/api/leads/route.ts", "lib/stripe.ts", "lib/leads-db.ts",
                      "middleware.ts", "instrumentation.ts", "sentry.server.config.ts", "next.config.ts",
                      "package.json", "config/x.ts", "public/logo.png")

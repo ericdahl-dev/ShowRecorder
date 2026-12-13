@@ -9,7 +9,7 @@ Tables per site: pages, queries and query+page for the last 28 days (ending 3 da
 before-and-after read of a changed page needs. A site Google refuses gets {"error": ...}. Never prints a secret.
 
 For answer engines (AEO), `ai_referrals` holds visits from ChatGPT, Gemini, Perplexity, Claude, Copilot and others, from
-PostHog (Owned Sites, read only, POSTHOG_PERSONAL_API_KEY): per page and engine for the last 28 days and the 28 before
+each site's PostHog project (seo_weekly_sites.py; read only, POSTHOG_PERSONAL_API_KEY; glenview-ultimate has none): per page and engine for the last 28 days and the 28 before
 (ending yesterday, as PostHog is live), and per day for 90 days. A visit is a visitor on a day from one referrer, so
 someone arriving twice from one engine by two routes counts twice (small). `capped` means PostHog cut rows off.
 """
@@ -145,21 +145,43 @@ def ai_tables(rows, today):
             "pages": listed(pages), "pages_before": listed(before), "daily": daily}
 
 
+def posthog_query(project_name, sql):
+    """A HogQL query in the PostHog project named `project_name` (weekly_numbers.posthog reads only Owned Sites)."""
+    headers = {"Authorization": "Bearer " + os.environ["POSTHOG_PERSONAL_API_KEY"]}
+    projects = wn.http_json(f"{wn.POSTHOG}/api/projects/", headers=headers)["results"]
+    project = next(p["id"] for p in projects if p["name"] == project_name)
+    return wn.http_json(f"{wn.POSTHOG}/api/projects/{project}/query/",
+                        {"query": {"kind": "HogQLQuery", "query": sql}}, headers)["results"]
+
+
 def pull_ai(today):
+    rows, capped = [], False
+    projects = {}
+    for site in REPO_SITES.values():
+        if site["posthog"]:
+            projects.setdefault(site["posthog"], []).append(site["domain"])
+    for project, domains in projects.items():
+        got = posthog_query(project, ai_sql(today, domains))
+        rows += got
+        # Only AI rows come back, so a full page means PostHog cut some off: the counts are then too low.
+        capped = capped or len(got) >= AI_ROW_LIMIT
+    return {**ai_tables(rows, today), "capped": capped}
+
+
+def ai_sql(today, sites):
+    """HogQL for AI-engine visits to `sites` (domains, with their www hosts) over the 90 days ending yesterday."""
     end, _, _, _, daily_start = ai_windows(today)
     day = f"toDate(toTimeZone(timestamp, '{wn.TIME_ZONE}'))"
-    hosts = ", ".join(f"'{host}'" for site in SITES for host in (site, f"www.{site}"))
+    hosts = ", ".join(f"'{host}'" for site in sites for host in (site, f"www.{site}"))
     ref = "lower(coalesce(properties.$referring_domain, ''))"
-    domains = " OR ".join(f"{ref} = '{d}' OR endsWith({ref}, '.{d}')" for _, ds, _ in AI_ENGINES for d in ds)
+    engine_refs = " OR ".join(f"{ref} = '{d}' OR endsWith({ref}, '.{d}')" for _, ds, _ in AI_ENGINES for d in ds)
     tags = ", ".join(f"'{t}'" for _, _, ts in AI_ENGINES for t in ts)
-    rows = wn.posthog(f"SELECT toString({day}) d, properties.$host h, properties.$pathname p, "
-                      f"properties.$referring_domain r, coalesce(properties.utm_source, '') u, "
-                      f"count(DISTINCT person_id) FROM events WHERE event = '$pageview' AND properties.$host IN ({hosts}) "
-                      f"AND {day} >= toDate('{daily_start}') AND {day} <= toDate('{end}') "
-                      f"AND ({domains} OR lower(coalesce(properties.utm_source, '')) IN ({tags})) "
-                      f"GROUP BY d, h, p, r, u LIMIT {AI_ROW_LIMIT}")
-    # Only AI rows come back, so a full page means PostHog cut some off: the counts are then too low.
-    return {**ai_tables(rows, today), "capped": len(rows) >= AI_ROW_LIMIT}
+    return (f"SELECT toString({day}) d, properties.$host h, properties.$pathname p, "
+            f"properties.$referring_domain r, coalesce(properties.utm_source, '') u, "
+            f"count(DISTINCT person_id) FROM events WHERE event = '$pageview' AND properties.$host IN ({hosts}) "
+            f"AND {day} >= toDate('{daily_start}') AND {day} <= toDate('{end}') "
+            f"AND ({engine_refs} OR lower(coalesce(properties.utm_source, '')) IN ({tags})) "
+            f"GROUP BY d, h, p, r, u LIMIT {AI_ROW_LIMIT}")
 
 
 def main(path):

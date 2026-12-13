@@ -171,10 +171,16 @@ class BranchCheckTests(unittest.TestCase):
         self.assertIn("new", log)
 
     def test_an_added_script_tag_is_refused_but_structured_data_passes(self):
-        self.commit("website/app/page.tsx", '<script type="application/ld+json">{}</script>\n')
-        self.assertEqual(self.check(), [])
+        for ok in ('<script type="application/ld+json">{}</script>', "<script type='application/ld+json'>",
+                   '<script\n  type="application/ld+json"\n  dangerouslySetInnerHTML={{ __html: x }}\n/>'):
+            self.commit("website/app/page.tsx", ok + "\n")
+            self.assertEqual(self.check(), [], ok)
         for tag in ('<script src="https://x.example/a.js"></script>', "<SCRIPT>alert(1)</SCRIPT>",
-                    '<Script id="x" strategy="afterInteractive">'):
+                    '<Script id="x" strategy="afterInteractive">',
+                    '<script src="https://evil.example/a.js" data-x="application/ld+json"></script>',
+                    '<script type="module" class="application/ld+json">x</script>',
+                    '<script data-type="application/ld+json">x</script>',
+                    '<script type="application/ld+json" src="https://evil.example/a.js"></script>'):
             self.commit("website/app/page.tsx", tag + "\n")
             self.assertTrue(self.check(), tag)
 

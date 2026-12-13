@@ -54,8 +54,8 @@ The job covers five sites, listed with their repos and the page sources it may c
 2. `scripts/seo_weekly_data.py` pulls Search Console tables for the five sites (read-only
    service account, `GSC_SERVICE_ACCOUNT_JSON`) and, for answer engines, visits from ChatGPT, Gemini, Perplexity,
    Claude and Copilot per page from PostHog (`POSTHOG_PERSONAL_API_KEY`, read only; a PostHog failure leaves the
-   search tables in place; only showrecorder.app, soundcheckplayer.app and getdeckbridge.app report to that PostHog
-   project). The wrapper also lists earlier `seo-weekly` PRs.
+   search tables in place). southbend.tech reads from its own PostHog project, the other three from Owned Sites;
+   glenview-ultimate.org uses Umami (umami.ericdahl.dev), which the job doesn't read. The wrapper also lists earlier `seo-weekly` PRs.
 3. Claude Code runs headless on `seo-weekly-prompt.md` inside the `seo-weekly` devvm VM (`seo-weekly-vm`), in fresh
    clones made from those bundles. It makes up to 3 small search changes a week (titles, descriptions, FAQs, internal links,
    structured data, answer-first openings, `llms.txt` kept in step with the pages), each on a local branch, reviewed
