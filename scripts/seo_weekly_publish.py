@@ -196,9 +196,11 @@ def squash(clean, branch, title):
 
 
 def app_token(repo):
+    """A token for one repo. Only Contents and Pull requests: the App has no Issues access (GitHub refuses a token that
+    asks for it), and Pull requests write is enough to create and add the seo-weekly label."""
     return subprocess.run([os.path.expanduser("~/.local/bin/gh-app-token"), SITES[repo]["owner"], "--repo", repo,
                            "--permissions",
-                           "contents=write,pull_requests=write,issues=write"],
+                           "contents=write,pull_requests=write"],
                           check=True, capture_output=True, text=True).stdout.strip()
 
 

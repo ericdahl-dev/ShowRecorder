@@ -2,6 +2,7 @@ import os
 import subprocess
 import tempfile
 import unittest
+from unittest import mock
 
 import seo_weekly_publish as sp
 
@@ -92,6 +93,19 @@ class PublishTests(unittest.TestCase):
 
     def test_skeyelab_prs_go_to_master(self):
         self.assertEqual(self.opened_base("skeyelab.com_static"), "master")
+
+
+class AppTokenTests(unittest.TestCase):
+    def test_the_token_asks_only_for_what_the_app_has(self):
+        # The ericdahl-desk-agents App has Contents and Pull requests access but no Issues access, so GitHub refuses a
+        # token that asks for issues (it did for every repo on 2026-12-13). Pull requests write covers the label.
+        calls = []
+        run = lambda args, **k: calls.append(args) or subprocess.CompletedProcess(args, 0, "tok\n", "")
+        with mock.patch.object(sp.subprocess, "run", run):
+            self.assertEqual(sp.app_token("skeyelab.com_static"), "tok")
+        perms = calls[0][calls[0].index("--permissions") + 1]
+        self.assertEqual(perms, "contents=write,pull_requests=write")
+        self.assertEqual(calls[0][1:4], ["Skeyelab", "--repo", "skeyelab.com_static"])
 
 
 class SizeTests(unittest.TestCase):
