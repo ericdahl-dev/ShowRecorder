@@ -17,7 +17,7 @@ export const PAGE_DATES: Record<string, string> = {
   "/docs/pricing": "2026-11-07",
   "/docs/templates": "2026-11-08",
   "/docs/troubleshooting": "2026-12-05",
-  "/docs/usb-cable-and-setup": "2026-10-29",
+  "/docs/usb-cable-and-setup": "2026-12-14",
   "/docs/usb-drive": "2026-10-16",
   "/docs/what-gets-recorded": "2026-11-02",
   "/features": "2026-12-12",
