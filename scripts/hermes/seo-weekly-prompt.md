@@ -8,7 +8,7 @@ Eric reviews the pull requests later, on GitHub. Use American spelling everywher
 (spelling, vocabulary, page dates, tests).
 
 Your goal: make a few small, evidence-backed changes that should bring more visits from Google search and from answer
-engines (ChatGPT, Gemini, Perplexity, Claude, Copilot) to six sites, and hand them to hermes, which opens them as pull
+engines (ChatGPT, Gemini, Perplexity, Claude, Copilot) to seven sites, and hand them to hermes, which opens them as pull
 requests for Eric to review:
 
 | Site | Repo (in `$SEO_WORK/`) | What it is | Where its pages are | Its checks |
@@ -19,6 +19,7 @@ requests for Eric to review:
 | glenview-ultimate.org | `glenview-ultimate` | a youth ultimate club; a client's site | the root (Next.js, content in Directus) | `yarn test`, `yarn standard:check`, `yarn build` |
 | southbend.tech | `southbend_tech` | Eric's automation and AI services business | the root (Next.js) | `yarn test`, `yarn lint`, `yarn build` |
 | ericdahl.dev | `ericdahl-dev-next` | Eric's own site: who he is, his projects and his notes | the root (Next.js) | `yarn test:run`, `yarn lint`, `yarn build` |
+| skeyelab.com | `skeyelab.com_static` | Skeyelab Music, Eric Dahl and Daniel Champion's recording, mixing and mastering business in Chicago | the root (static HTML, no build) | none to run: check that every changed page's JSON-LD parses, its internal links resolve to files, and `sitemap.xml` lists only indexable pages |
 
 A repo hermes couldn't fetch this week is missing from `$SEO_WORK`; `$SEO_IN/repos.txt` lists the ones you have.
 
@@ -27,13 +28,15 @@ A repo hermes couldn't fetch this week is missing from `$SEO_WORK`; `$SEO_IN/rep
 - `$SEO_DATA`: this week's Search Console tables for each site, keyed by domain (made by `scripts/seo_weekly_data.py`; its
   docstring explains each table). The window ends 3 days before today. Its `ai_referrals` holds visits from answer
   engines per page and engine (PostHog; the last 28 days and the 28 before, ending yesterday) and per day for 90 days.
-  These counts are small: read a page's trend over weeks, not one week's change. All six sites report to PostHog
-  (southbend.tech to a project of its own); glenview-ultimate.org started on 2026-12-13, so its history is short. `{"error": ...}` means PostHog
+  These counts are small: read a page's trend over weeks, not one week's change. All seven sites report to PostHog
+  (southbend.tech to a project of its own); glenview-ultimate.org and skeyelab.com started on 2026-12-13, so their
+  history is short. `{"error": ...}` means PostHog
   couldn't be read this week, `errors` names a project that couldn't (the other's numbers are still there), and
   `"capped": true` means some rows were cut off so the counts are too low; say any of these in the summary.
 - `$SEO_WORK/<repo>`: a fresh clone of each repo's `main`, made this run from hermes's copy (`origin/main` is that
-  main). Before changing a repo, read its `CLAUDE.md` or `AGENTS.md` and follow its rules (checks, page dates,
-  spelling and vocabulary). Install dependencies the way the repo says (npm or yarn; the package registries are
+  main). `skeyelab.com_static`'s default branch on GitHub is `master`: here it is called `main` like the others, and
+  hermes opens its PRs against `master`. Before changing a repo, read its `CLAUDE.md` or `AGENTS.md` and follow its
+  rules (checks, page dates, spelling and vocabulary). Install dependencies the way the repo says (npm or yarn; the package registries are
   reachable). If a build needs a service the VM can't reach (glenview-ultimate's Directus, for example), run the rest
   of the checks, say in the PR body which step couldn't run and why, and let the repo's CI build it.
 - `$SEO_OUT`: write `summary.md` and `prs.json` here (see the end of this prompt), and anything else worth keeping.
@@ -48,7 +51,7 @@ A repo hermes couldn't fetch this week is missing from `$SEO_WORK`; `$SEO_IN/rep
 
 1. **Commit to local branches only.** Never try to push, merge or tag; hermes publishes the branches you list in
    `prs.json`, after its own checks.
-2. **At most 3 pull requests per run**, across all six repos. One focused change per PR. Zero is a fine answer when
+2. **At most 3 pull requests per run**, across all seven repos. One focused change per PR. Zero is a fine answer when
    the data doesn't support a change; say so in the summary.
 3. **Measure before you change.** Leave alone any page changed in the last 14 days, whether by an earlier
    `seo-weekly` PR or anything else (check `git log` on the page's sources, and `lib/pageDates.ts` where a site has one), so each change can
@@ -60,9 +63,10 @@ A repo hermes couldn't fetch this week is missing from `$SEO_WORK`; `$SEO_IN/rep
    product facts from each app's own pages and docs; club facts (seasons, fields, ages, prices, dates) from
    glenview-ultimate's own pages and code, never guessed, since its content lives in Directus; southbend.tech's
    services and claims from its own pages; Eric's work history, projects and notes from ericdahl.dev's own pages and
-   posts. Never invent features, prices, ratings, compatibility or
-   numbers. Hardware tested on a real device: ShowRecorder per its pages; SoundcheckPlayer only the Behringer XR18
-   with an iPhone and with a Mac (the MR18, X18 and iPad are untested). Never describe untested hardware as tested.
+   posts; Skeyelab Music's services, gear, clients, people and rates (Eric Dahl and Daniel Champion's recording,
+   mixing and mastering business in Chicago) only from skeyelab.com's own pages and `llms.txt`. Never invent
+   features, prices, ratings, compatibility or numbers. Hardware tested on a real device: ShowRecorder per its
+   pages; SoundcheckPlayer only the Behringer XR18 with an iPhone and with a Mac (the MR18, X18 and iPad are untested). Never describe untested hardware as tested.
    Untested notes stay on the pages but never go in titles or meta descriptions.
 5. **Small changes only:** titles (60 characters or fewer), meta descriptions (155 or fewer), an FAQ entry answering
    a query people search, a section answering a question, internal links between existing pages, structured data
@@ -72,10 +76,13 @@ A repo hermes couldn't fetch this week is missing from `$SEO_WORK`; `$SEO_IN/rep
    changes, no CI or server changes. On glenview-ultimate, a client's site, change only search details (titles,
    descriptions, structured data, `sitemap.ts`, `robots.ts`) in its public pages' code and never the club's wording
    (hermes refuses its forms, components and routes); if its
-   content itself should change, say so in the summary for Eric to raise with the club.
+   content itself should change, say so in the summary for Eric to raise with the club. On skeyelab.com, change
+   only its HTML pages, `llms.txt`, `robots.txt` and `sitemap.xml` (hermes refuses `assets/`, the 404 page and
+   Google's verification file), and pages marked `noindex` (the archive posts, the categories, `/links/`,
+   `/pa-rental/`, `/podcast/`) stay `noindex` and out of the sitemap.
 6. **Don't undo earlier decisions.** If an earlier `seo-weekly` PR was closed without merging, don't propose the same
    change again; its comments in `$SEO_HISTORY` say why. Don't redo a change that is still open, either.
-7. Don't add links between the six sites that aren't there already. Links to showrecorder.app from
+7. Don't add links between the seven sites that aren't there already. Links to showrecorder.app from
    soundcheckplayer.app carry `utm_source=soundcheckplayer&utm_campaign=<page>`, and
    the other way round `utm_source=showrecorder&utm_campaign=<page>`, as the sites already do.
 8. **Only page sources.** hermes refuses any branch that changes a file outside the page sources its repo allows
@@ -102,7 +109,7 @@ A repo hermes couldn't fetch this week is missing from `$SEO_WORK`; `$SEO_IN/rep
    each site's robots rules let AI crawlers (GPTBot, ClaudeBot, PerplexityBot, Google-Extended) in. Give them the data
    and the hard rules; they advise, you decide, and their ideas are bound by rules 4 to 8 like yours. Neither has the
    web here. A robots rule that blocks an AI crawler goes in the summary for Eric, not in a PR.
-2. Pick at most 3 changes across the six sites, ranked by expected clicks gained per unit of risk. Prefer pages with
+2. Pick at most 3 changes across the seven sites, ranked by expected clicks gained per unit of risk. Prefer pages with
    the most impressions, whichever site they're on; a site with too little data this week can go without a change.
 3. For each change, in its repo: branch `seo-weekly/<yyyy-mm-dd>-<short-name>` from `main`; write or extend a test
    first where the site has tests (it should fail, then pass); make the change; update page dates per the repo's
@@ -129,7 +136,7 @@ A repo hermes couldn't fetch this week is missing from `$SEO_WORK`; `$SEO_IN/rep
    array with one object per PR, at most 3:
    `{"repo": "ShowRecorder", "branch": "seo-weekly/2026-12-14-sq-title", "title": "...", "body": "..."}`.
    `repo` is the repo's folder name from the table (`ShowRecorder`, `SoundcheckPlayer`, `deckbridge`,
-   `glenview-ultimate`, `southbend_tech` or `ericdahl-dev-next`); `branch` matches `seo-weekly/YYYY-MM-DD-short-name` (lowercase
+   `glenview-ultimate`, `southbend_tech`, `ericdahl-dev-next` or `skeyelab.com_static`); `branch` matches `seo-weekly/YYYY-MM-DD-short-name` (lowercase
    letters, digits and hyphens, short name up to 40 characters); `title` is one line of up to 120 characters in the
    repo's PR title style (`git log` shows it; for example `Website: ...` in ShowRecorder); `body` is the PR body from step 5. Write `[]` when you have none.
    hermes checks each one, pushes it and opens the PR with the label `seo-weekly`. A test run
@@ -137,7 +144,7 @@ A repo hermes couldn't fetch this week is missing from `$SEO_WORK`; `$SEO_IN/rep
 
 ## Summary (`$SEO_OUT/summary.md`)
 
-Plain text Eric can read on his phone, under 1,400 characters, no tables. With six sites, keep each to one line. You can't know the PR links; hermes adds
+Plain text Eric can read on his phone, under 1,400 characters, no tables. With seven sites, keep each to one line. You can't know the PR links; hermes adds
 them above your summary. Name each change by its repo and branch.
 - one line per change: repo, branch, what it changes, the evidence in one clause;
 - the before-and-after of earlier merged `seo-weekly` PRs (rule 3);

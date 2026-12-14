@@ -111,12 +111,14 @@ for agent in testing-reality-checker engineering-minimal-change-engineer marketi
 done
 
 step="fetching each site's repo from GitHub"
-# hermes's own mirror of each repo's main, from GitHub. The VM gets a bundle of it (it has no GitHub login, and two
-# repos are private), and the publisher checks the agent's branches against it. A repo that can't be fetched is left out
-# this week and named in the summary.
+# hermes's own mirror of each repo's default branch, from GitHub. The VM gets a bundle of it (it has no GitHub login,
+# and three repos are private), and the publisher checks the agent's branches against it. A repo that can't be fetched
+# is left out this week and named in the summary. The mirror always calls that branch main, also for a repo whose
+# GitHub default is master (skeyelab.com_static): the VM's clones, its bundles and the publisher's checks all read
+# origin/main, and only the publisher's PRs use the real name.
 : > "$SEO_RUN/skipped.txt"
 mkdir -p "$SEO_HOME/mirrors" "$SEO_VM_HOME/in/repos"
-fetch_mirror() (  # owner repo public|private; a subshell, so the token's variables end with it
+fetch_mirror() (  # owner repo public|private branch; a subshell, so the token's variables end with it
   mirror="$SEO_HOME/mirrors/$2.git"
   export GIT_TERMINAL_PROMPT=0
   if [ "$3" = private ]; then
@@ -127,10 +129,10 @@ fetch_mirror() (  # owner repo public|private; a subshell, so the token's variab
   fi
   [ -d "$mirror" ] || git init -q --bare "$mirror"
   git -C "$mirror" symbolic-ref HEAD refs/heads/main  # so clones of it, and of its bundle, check out main
-  git -C "$mirror" fetch -q --no-tags --prune "https://github.com/$1/$2.git" "+refs/heads/main:refs/heads/main"
+  git -C "$mirror" fetch -q --no-tags --prune "https://github.com/$1/$2.git" "+refs/heads/${4:-main}:refs/heads/main"
 )
-while read -r owner repo access; do
-  if fetch_mirror "$owner" "$repo" "$access" \
+while read -r owner repo access branch; do
+  if fetch_mirror "$owner" "$repo" "$access" "$branch" \
       && git -C "$SEO_HOME/mirrors/$repo.git" bundle create -q "$SEO_VM_HOME/in/repos/$repo.bundle" HEAD main; then
     site_repos+=("$repo")
     echo "$owner $repo" >> "$SEO_VM_HOME/in/repos.txt"

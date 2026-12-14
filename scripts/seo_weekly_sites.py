@@ -1,12 +1,12 @@
 """The sites the weekly search job works on (scripts/hermes/README.md, "Weekly search job"), one per repo: its GitHub
-owner, its domain (a Search Console domain property and its host in analytics), the PostHog project it reports to
-(all but southbend.tech report to Owned Sites) and the page sources the publisher lets a
-branch change. Everything else in a repo (dependencies, build and server settings, API and route handlers, forms,
+owner, its domain (its host in analytics, and a Search Console domain property unless `search_console` names another
+property), the PostHog project it reports to (all but southbend.tech report to Owned Sites), its default branch
+(`branch`, when it isn't main) and the page sources the publisher lets a branch change. Everything else in a repo (dependencies, build and server settings, API and route handlers, forms,
 scripts, assets) is refused, as are dotfiles, *.config.* files and nested package.json / tsconfig*.json anywhere. The
 sites with forms, back-office code or a client's content list their pages one by one, so a new route or a form edit
 can't pass.
 
-    python3 scripts/seo_weekly_sites.py    prints "owner repo private" per site, for the shell wrapper
+    python3 scripts/seo_weekly_sites.py    prints "owner repo public|private branch" per site, for the shell wrapper
 """
 import re
 
@@ -42,7 +42,24 @@ SITES = {
                           "pages": r"app/((about|beyond-code|notes|notes/\[slug\]|projects|showrecorder)/)?page\.tsx"
                                    r"|app/layout\.tsx|app/sitemap(\.test)?\.ts"
                                    r"|content/posts/(live-spend-technical-architecture|omarchy-wled-weekend-build)\.mdx"},
+    # Skeyelab Music's static site, served from the repo root: its HTML pages (index.html at any depth, for the
+    # archive posts), llms.txt, robots.txt and the sitemap. Never assets/ (styles, analytics, images), the 404 page or
+    # Google's verification file (deleting it would unverify the site). Its default branch is master, and its Search
+    # Console property is a URL prefix, not a domain.
+    "skeyelab.com_static": {"owner": "Skeyelab", "domain": "skeyelab.com", "private": True, "posthog": "Owned Sites",
+                            "branch": "master", "search_console": "https://skeyelab.com/",
+                            "pages": r"(?!assets/)([a-z0-9-]+/)*index\.html|llms\.txt|robots\.txt|sitemap\.xml"},
 }
+
+def base_branch(repo):
+    """The branch the job reads a repo from and opens its PRs against."""
+    return SITES[repo].get("branch", "main")
+
+
+def search_property(repo):
+    """The repo's Search Console property: its domain property unless the site names another."""
+    return SITES[repo].get("search_console", f"sc-domain:{SITES[repo]['domain']}")
+
 
 REFUSED_NAME = re.compile(r"(^|/)\.|\.config\.|(^|/)(package\.json|tsconfig[^/]*\.json)$")
 
@@ -58,4 +75,4 @@ def page_problems(repo, paths):
 
 if __name__ == "__main__":
     for repo, site in SITES.items():
-        print(site["owner"], repo, "private" if site["private"] else "public")
+        print(site["owner"], repo, "private" if site["private"] else "public", base_branch(repo))

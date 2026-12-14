@@ -4,23 +4,46 @@ import seo_weekly_sites as ss
 
 
 class SiteListTests(unittest.TestCase):
-    def test_six_sites_with_their_owners_and_domains(self):
+    def test_seven_sites_with_their_owners_and_domains(self):
         self.assertEqual({repo: (s["owner"], s["domain"]) for repo, s in ss.SITES.items()}, {
             "ShowRecorder": ("ericdahl-dev", "showrecorder.app"),
             "SoundcheckPlayer": ("ericdahl-dev", "soundcheckplayer.app"),
             "deckbridge": ("ericdahl-dev", "getdeckbridge.app"),
             "glenview-ultimate": ("Skeyelab", "glenview-ultimate.org"),
             "southbend_tech": ("ericdahl-dev", "southbend.tech"),
-            "ericdahl-dev-next": ("Skeyelab", "ericdahl.dev")})
+            "ericdahl-dev-next": ("Skeyelab", "ericdahl.dev"),
+            "skeyelab.com_static": ("Skeyelab", "skeyelab.com")})
 
     def test_posthog_projects(self):
         self.assertEqual({repo: s["posthog"] for repo, s in ss.SITES.items()}, {
             "ShowRecorder": "Owned Sites", "SoundcheckPlayer": "Owned Sites", "deckbridge": "Owned Sites",
             "glenview-ultimate": "Owned Sites", "southbend_tech": "southbend.tech",
-            "ericdahl-dev-next": "Owned Sites"})
+            "ericdahl-dev-next": "Owned Sites", "skeyelab.com_static": "Owned Sites"})
 
-    def test_southbend_and_ericdahl_dev_are_private(self):
-        self.assertEqual([r for r, s in ss.SITES.items() if s["private"]], ["southbend_tech", "ericdahl-dev-next"])
+    def test_southbend_ericdahl_dev_and_skeyelab_are_private(self):
+        self.assertEqual([r for r, s in ss.SITES.items() if s["private"]],
+                         ["southbend_tech", "ericdahl-dev-next", "skeyelab.com_static"])
+
+    def test_each_repo_publishes_to_main_but_skeyelab_to_master(self):
+        self.assertEqual({repo: ss.base_branch(repo) for repo in ss.SITES},
+                         {**{repo: "main" for repo in ss.SITES}, "skeyelab.com_static": "master"})
+
+    def test_search_console_properties_are_domain_properties_but_skeyelab_a_url_prefix(self):
+        self.assertEqual({repo: ss.search_property(repo) for repo in ss.SITES}, {
+            "ShowRecorder": "sc-domain:showrecorder.app", "SoundcheckPlayer": "sc-domain:soundcheckplayer.app",
+            "deckbridge": "sc-domain:getdeckbridge.app", "glenview-ultimate": "sc-domain:glenview-ultimate.org",
+            "southbend_tech": "sc-domain:southbend.tech", "ericdahl-dev-next": "sc-domain:ericdahl.dev",
+            "skeyelab.com_static": "https://skeyelab.com/"})
+
+    def test_the_wrapper_reads_owner_repo_access_and_branch(self):
+        import contextlib, io, runpy
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            runpy.run_path(ss.__file__, run_name="__main__")
+        lines = out.getvalue().splitlines()
+        self.assertIn("ericdahl-dev ShowRecorder public main", lines)
+        self.assertIn("Skeyelab skeyelab.com_static private master", lines)
+        self.assertEqual(len(lines), len(ss.SITES))
 
 
 class PageTests(unittest.TestCase):
@@ -85,6 +108,17 @@ class PageTests(unittest.TestCase):
                      "content/posts/../x.mdx", "content/posts/drafts/x.mdx", "public/me.jpg", "middleware.ts",
                      "content/posts/brand-new-post.mdx", "app/privacy/page.tsx", "app/showrecorder/privacy/page.tsx",
                      "app/robots.ts", "public/robots.txt")
+
+    def test_skeyelab_allows_its_html_pages_llms_robots_and_sitemap_only(self):
+        self.allowed("skeyelab.com_static", "index.html", "chicago-mastering/index.html", "archive/index.html",
+                     "podcast/eric-dahl-five-alive-mix/index.html", "category/events/radio-shows/index.html",
+                     "events/radio-shows/the-kuhls-on-skeyelab-radio-on-050813-8pm/index.html",
+                     "llms.txt", "robots.txt", "sitemap.xml")
+        self.refused("skeyelab.com_static", "assets/site.css", "assets/analytics.js", "assets/og.png",
+                     "assets/index.html", "assets/x/index.html", "404.html", "googlee236977f9e6a5a2b.html", "foo.js",
+                     "favicon.svg", "apple-touch-icon.png", "about.html", "chicago-mastering/page.html",
+                     "podcast/llms.txt", "podcast/sitemap.xml", ".github/workflows/x.yml", ".do/app.yaml",
+                     "CLAUDE.md", "x/../assets/index.html", "Chicago/index.html")
 
 
 if __name__ == "__main__":

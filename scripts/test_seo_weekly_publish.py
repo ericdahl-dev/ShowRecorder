@@ -13,8 +13,9 @@ class EntryTests(unittest.TestCase):
     def test_a_well_formed_entry_passes(self):
         self.assertEqual(sp.entry_problems(GOOD), [])
 
-    def test_only_the_five_site_repos_are_allowed(self):
+    def test_only_the_seven_site_repos_are_allowed(self):
         self.assertIn("repo", " ".join(sp.entry_problems({**GOOD, "repo": "ops"})))
+        self.assertEqual(sp.entry_problems({**GOOD, "repo": "skeyelab.com_static"}), [])
 
     def test_branch_must_be_a_seo_weekly_branch(self):
         for branch in ["main", "seo-weekly/x", "seo-weekly/2026-12-14-a b", "seo-weekly/2026-12-14-x/../main",
@@ -66,6 +67,31 @@ class FailureLineTests(unittest.TestCase):
         import subprocess as sub
         line = sp.failure_line("r", "b", sub.CalledProcessError(2, ["/usr/bin/gh", "pr", "create", "--body", "x"]))
         self.assertEqual(line, "failed r b: /usr/bin/gh pr create exited 2: ")
+
+
+class PublishTests(unittest.TestCase):
+    """publish() with git, the token and gh replaced: which base branch each repo's PR goes to."""
+
+    def opened_base(self, repo):
+        from unittest import mock
+        calls = []
+
+        def run(cmd, **kwargs):
+            calls.append(cmd)
+            return subprocess.CompletedProcess(cmd, 0, stdout="https://github.com/o/r/pull/1\n", stderr="")
+        with mock.patch.object(sp, "squash", lambda clean, branch, title: "abc"), \
+                mock.patch.object(sp, "app_token", lambda r: "token"), \
+                mock.patch.object(sp, "git", lambda *a, **k: ""), \
+                mock.patch.object(sp.subprocess, "run", run):
+            sp.publish({**GOOD, "repo": repo}, "/scratch/clean", dry_run=False)
+        create = next(cmd for cmd in calls if cmd[1:3] == ["pr", "create"])
+        return create[create.index("--base") + 1]
+
+    def test_prs_go_to_main(self):
+        self.assertEqual(self.opened_base("ShowRecorder"), "main")
+
+    def test_skeyelab_prs_go_to_master(self):
+        self.assertEqual(self.opened_base("skeyelab.com_static"), "master")
 
 
 class SizeTests(unittest.TestCase):

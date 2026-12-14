@@ -7,9 +7,9 @@ D = datetime.date
 
 
 class PullPlanTests(unittest.TestCase):
-    def test_reads_all_six_sites(self):
+    def test_reads_all_seven_sites(self):
         self.assertEqual(sw.SITES, ("showrecorder.app", "soundcheckplayer.app", "getdeckbridge.app",
-                                    "glenview-ultimate.org", "southbend.tech", "ericdahl.dev"))
+                                    "glenview-ultimate.org", "southbend.tech", "ericdahl.dev", "skeyelab.com"))
 
     def test_tables_cover_the_window_the_window_before_and_90_days_by_page(self):
         plan = dict(sw.pull_plan(D(2026, 12, 14)))
@@ -30,6 +30,11 @@ class PullPlanTests(unittest.TestCase):
     def test_property_name_is_url_encoded(self):
         self.assertEqual(sw.query_url("showrecorder.app"),
                          "https://www.googleapis.com/webmasters/v3/sites/sc-domain%3Ashowrecorder.app"
+                         "/searchAnalytics/query")
+
+    def test_a_url_prefix_property_is_url_encoded_whole(self):
+        self.assertEqual(sw.query_url("skeyelab.com"),
+                         "https://www.googleapis.com/webmasters/v3/sites/https%3A%2F%2Fskeyelab.com%2F"
                          "/searchAnalytics/query")
 
 
@@ -122,7 +127,7 @@ class PullAiTests(unittest.TestCase):
             self.assertIn(text, seen["Owned Sites"])
         self.assertNotIn("southbend", seen["Owned Sites"])
         self.assertIn("'southbend.tech'", seen["southbend.tech"])
-        for text in ("'glenview-ultimate.org'", "'ericdahl.dev'"):
+        for text in ("'glenview-ultimate.org'", "'ericdahl.dev'", "'skeyelab.com'", "'www.skeyelab.com'"):
             self.assertIn(text, seen["Owned Sites"])
             self.assertNotIn(text, seen["southbend.tech"])
         self.assertEqual(sorted(p["site"] for p in t["pages"]), ["showrecorder.app", "southbend.tech"])

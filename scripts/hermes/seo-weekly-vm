@@ -14,8 +14,9 @@ export SHOWRECORDER_BUILD_LOCK_HELD=1  # one job, one VM: no build slots to shar
 export GIT_AUTHOR_NAME="hermes seo-weekly" GIT_AUTHOR_EMAIL="seo-weekly@hermes.invalid"
 export GIT_COMMITTER_NAME="$GIT_AUTHOR_NAME" GIT_COMMITTER_EMAIL="$GIT_AUTHOR_EMAIL"
 
-# Fresh clones every week, from the bundles of each repo's main that hermes fetched this run (in/repos.txt lists them;
-# one repo is private, and the VM has no GitHub login). origin/main is that main.
+# Fresh clones every week, from the bundles of each repo's default branch that hermes fetched this run (in/repos.txt
+# lists them; three repos are private, and the VM has no GitHub login). hermes's mirror names that branch main even
+# where GitHub calls it master (skeyelab.com_static), so origin/main is always it.
 rm -rf "$SEO_WORK"
 mkdir -p "$SEO_WORK/.claude/agents" "$SEO_OUT"
 mapfile -t repos < <(cut -d' ' -f2 "$SEO_IN/repos.txt")
