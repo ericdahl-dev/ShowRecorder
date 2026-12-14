@@ -109,11 +109,17 @@ class PageTests(unittest.TestCase):
                      "content/posts/brand-new-post.mdx", "app/privacy/page.tsx", "app/showrecorder/privacy/page.tsx",
                      "app/robots.ts", "public/robots.txt")
 
-    def test_skeyelab_allows_its_html_pages_llms_robots_and_sitemap_only(self):
-        self.allowed("skeyelab.com_static", "index.html", "chicago-mastering/index.html", "archive/index.html",
-                     "podcast/eric-dahl-five-alive-mix/index.html", "category/events/radio-shows/index.html",
-                     "events/radio-shows/the-kuhls-on-skeyelab-radio-on-050813-8pm/index.html",
+    def test_skeyelab_allows_its_indexable_pages_llms_robots_and_sitemap_only(self):
+        self.allowed("skeyelab.com_static", "index.html", "archive/index.html", "chicago-dj-equipment-rental/index.html",
+                     "chicago-mastering/index.html", "chicago-mobile-recording/index.html",
+                     "chicago-studio-recording/index.html", "contact-us/index.html", "format-conversion/index.html",
+                     "rental-services/index.html", "who-is-skeyelab-music/index.html",
                      "llms.txt", "robots.txt", "sitemap.xml")
+        # A new page, and the noindex archive pages (thin 2013-2014 posts kept out of search).
+        self.refused("skeyelab.com_static", "chicago-podcast-recording/index.html", "mastering/index.html",
+                     "podcast/eric-dahl-five-alive-mix/index.html", "category/events/radio-shows/index.html",
+                     "events/radio-shows/the-kuhls-on-skeyelab-radio-on-050813-8pm/index.html", "pa-rental/index.html",
+                     "links/index.html", "chicago-mobile-recording-and-studio-recording-service/index.html")
         self.refused("skeyelab.com_static", "assets/site.css", "assets/analytics.js", "assets/og.png",
                      "assets/index.html", "assets/x/index.html", "404.html", "googlee236977f9e6a5a2b.html", "foo.js",
                      "favicon.svg", "apple-touch-icon.png", "about.html", "chicago-mastering/page.html",

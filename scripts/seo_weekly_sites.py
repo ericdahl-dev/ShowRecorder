@@ -42,13 +42,15 @@ SITES = {
                           "pages": r"app/((about|beyond-code|notes|notes/\[slug\]|projects|showrecorder)/)?page\.tsx"
                                    r"|app/layout\.tsx|app/sitemap(\.test)?\.ts"
                                    r"|content/posts/(live-spend-technical-architecture|omarchy-wled-weekend-build)\.mdx"},
-    # Skeyelab Music's static site, served from the repo root: its HTML pages (index.html at any depth, for the
-    # archive posts), llms.txt, robots.txt and the sitemap. Never assets/ (styles, analytics, images), the 404 page or
-    # Google's verification file (deleting it would unverify the site). Its default branch is master, and its Search
-    # Console property is a URL prefix, not a domain.
+    # Skeyelab Music's static site, served from the repo root: its indexable pages (the ones in sitemap.xml), named one
+    # by one so a new page can't pass, plus llms.txt, robots.txt and the sitemap. Not the noindex archive posts, assets/
+    # (styles, analytics, images), the 404 page or Google's verification file (deleting it would unverify the site).
+    # Its default branch is master, and its Search Console property is a URL prefix, not a domain.
     "skeyelab.com_static": {"owner": "Skeyelab", "domain": "skeyelab.com", "private": True, "posthog": "Owned Sites",
                             "branch": "master", "search_console": "https://skeyelab.com/",
-                            "pages": r"(?!assets/)([a-z0-9-]+/)*index\.html|llms\.txt|robots\.txt|sitemap\.xml"},
+                            "pages": r"((archive|chicago-dj-equipment-rental|chicago-mastering|chicago-mobile-recording"
+                                     r"|chicago-studio-recording|contact-us|format-conversion|rental-services"
+                                     r"|who-is-skeyelab-music)/)?index\.html|llms\.txt|robots\.txt|sitemap\.xml"},
 }
 
 def base_branch(repo):

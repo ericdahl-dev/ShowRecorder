@@ -77,9 +77,9 @@ A repo hermes couldn't fetch this week is missing from `$SEO_WORK`; `$SEO_IN/rep
    descriptions, structured data, `sitemap.ts`, `robots.ts`) in its public pages' code and never the club's wording
    (hermes refuses its forms, components and routes); if its
    content itself should change, say so in the summary for Eric to raise with the club. On skeyelab.com, change
-   only its HTML pages, `llms.txt`, `robots.txt` and `sitemap.xml` (hermes refuses `assets/`, the 404 page and
-   Google's verification file), and pages marked `noindex` (the archive posts, the categories, `/links/`,
-   `/pa-rental/`, `/podcast/`) stay `noindex` and out of the sitemap.
+   only the pages listed in its `sitemap.xml`, plus `llms.txt`, `robots.txt` and `sitemap.xml` (hermes refuses every
+   other file, including new pages, `assets/`, the 404 page and Google's verification file). Pages marked `noindex`
+   (the archive posts, the categories, `/links/`, `/pa-rental/`, `/podcast/`) stay `noindex` and out of the sitemap.
 6. **Don't undo earlier decisions.** If an earlier `seo-weekly` PR was closed without merging, don't propose the same
    change again; its comments in `$SEO_HISTORY` say why. Don't redo a change that is still open, either.
 7. Don't add links between the seven sites that aren't there already. Links to showrecorder.app from
