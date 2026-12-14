@@ -15,12 +15,13 @@ untrusted. For each entry it:
 - squashes it into one commit made on hermes (so the agent's commit history and messages never leave hermes);
 - pushes that and opens a PR labeled `seo-weekly` as the ericdahl-desk-agents GitHub App, with a token for that one
   repo.
-It never merges, never touches `main` and never tags. At most 3 PRs a run. Each result line is written as it
+It never merges, never touches a repo's default branch and never tags. At most 3 PRs a run. Each result line is written as it
 happens, so a crash still leaves the PRs already opened on record.
 
     python3 scripts/seo_weekly_publish.py PRS_JSON BUNDLE_DIR MIRROR_DIR SCRATCH_DIR RESULTS_TXT [--dry-run]
 
-MIRROR_DIR holds `<repo>.git`, a bare clone of each repo's main.
+MIRROR_DIR holds `<repo>.git`, a bare clone of each repo's default branch, kept there as `main` whatever GitHub calls
+it (the wrapper's fetch_mirror), so `origin/main` below is that branch. PRs go to its real name (base_branch).
 """
 import base64
 import html
@@ -31,7 +32,7 @@ import shutil
 import subprocess
 import sys
 
-from seo_weekly_sites import SITES, page_problems
+from seo_weekly_sites import SITES, base_branch, page_problems
 
 REPOS = tuple(SITES)
 MAX_PRS = 3
@@ -223,7 +224,8 @@ def publish(entry, clean, dry_run):
     body = (entry["body"].rstrip()
             + "\n\nOpened by the weekly search job on hermes, from an unattended agent. It never merges. Read the diff"
               " before running anything on this branch.\n")
-    url = subprocess.run(["/usr/bin/gh", "pr", "create", "-R", slug, "--base", "main", "--head", branch,
+    url = subprocess.run(["/usr/bin/gh", "pr", "create", "-R", slug, "--base", base_branch(repo),
+                          "--head", branch,
                           "--title", entry["title"], "--body", body, "--label", LABEL],
                          check=True, capture_output=True, text=True, env=gh_env).stdout.strip()
     return f"opened: {url} ({entry['title']})"

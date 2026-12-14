@@ -1,5 +1,5 @@
 """The weekly search job's data step (scripts/hermes/README.md, "Weekly search job"): pulls Google Search Console
-tables for the six sites in seo_weekly_sites.py into one JSON file, so the agent that reads them starts from the
+tables for the seven sites in seo_weekly_sites.py into one JSON file, so the agent that reads them starts from the
 same numbers every week. Read only: the service account in GSC_SERVICE_ACCOUNT_JSON (Doppler) has the readonly scope.
 
     doppler run -p ericdahl-dev -c prd -- python3 scripts/seo_weekly_data.py OUT.json
@@ -24,9 +24,10 @@ import urllib.request
 from numbers_report import gsc_token
 import weekly_numbers as wn
 
-from seo_weekly_sites import SITES as REPO_SITES
+from seo_weekly_sites import SITES as REPO_SITES, search_property
 
 SITES = tuple(site["domain"] for site in REPO_SITES.values())
+PROPERTIES = {site["domain"]: search_property(repo) for repo, site in REPO_SITES.items()}
 
 
 def pull_plan(today):
@@ -52,7 +53,8 @@ def pull_plan(today):
 
 
 def query_url(site):
-    return ("https://www.googleapis.com/webmasters/v3/sites/" + urllib.parse.quote(f"sc-domain:{site}", safe="")
+    """The searchAnalytics URL for a site's domain, through its property (sc-domain:, or a URL prefix)."""
+    return ("https://www.googleapis.com/webmasters/v3/sites/" + urllib.parse.quote(PROPERTIES[site], safe="")
             + "/searchAnalytics/query")
 
 
