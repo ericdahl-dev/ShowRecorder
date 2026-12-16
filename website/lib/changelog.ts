@@ -20,7 +20,7 @@ export const RELEASES: readonly Release[] = [
     summary: "Built with Apple's iOS 27 tools. No new features.",
     changes: [
       "The whole app is built with Xcode 27. Nothing should look or behave differently.",
-      "Crash reports can be read in full when the crash is inside the crash reporting library.",
+      "Apple's crash reports now include details from the crash reporting library.",
     ],
   },
   {
