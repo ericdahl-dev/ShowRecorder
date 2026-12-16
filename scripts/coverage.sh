@@ -4,7 +4,7 @@
 # earlier run's profiles count). Report only: no floor, nothing fails on a low number, nothing is uploaded.
 # With COVERAGE_JSON=<path>, also writes llvm-cov's per-file summary there (CI keeps it as the run's coverage artifact).
 # `swift test --show-codecov-path` covers only the last bundle, so this takes only the folder from it and merges every
-# profile there. Toolchains differ (#576): one bundle beside that folder on CI's Xcode, one per test target locally.
+# profile there. Toolchains differ (#576): one bundle beside that folder on Xcode 26, one per test target on Xcode 27.
 set -euo pipefail
 scripts=$(cd "$(dirname "$0")" && pwd)
 cd "$scripts/../Packages/ShowRecorderKit"
