@@ -14,6 +14,16 @@ export type Release = {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "1.3.3",
+    date: "2026-12-16",
+    channel: "TestFlight beta",
+    summary: "Built with Apple's iOS 27 tools. No new features.",
+    changes: [
+      "The whole app is built with Xcode 27. Nothing should look or behave differently.",
+      "Crash reports can be read in full when the crash is inside the crash reporting library.",
+    ],
+  },
+  {
     version: "1.3.2",
     date: "2026-12-04",
     channel: "TestFlight beta",
