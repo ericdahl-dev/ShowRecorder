@@ -14,6 +14,15 @@ export type Release = {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "1.3.4",
+    date: "2026-12-16",
+    channel: "TestFlight beta",
+    summary: "Channel labels you can read on a light screen.",
+    changes: [
+      "A channel whose color is reversed white on the mixer no longer shows as a solid black box on a light screen. Its name is now white on black.",
+    ],
+  },
+  {
     version: "1.3.3",
     date: "2026-12-16",
     channel: "TestFlight beta",
