@@ -62,7 +62,7 @@ class CoverageTableTests(unittest.TestCase):
 
 class InputsTests(unittest.TestCase):
     """Where `swift test --enable-code-coverage` left its profiles and test bundles. It differs between toolchains:
-    CI's Xcode 26.6 has one bundle in .build/debug; Swift 6.4 has one per test target in .build/out/Products/Debug."""
+    Xcode 26's Swift 6.3 has one bundle in .build/debug; Swift 6.4 (Xcode 27, as on CI) has one per test target in .build/out/Products/Debug."""
 
     def layout(self, products, bundles):
         root = tempfile.mkdtemp()

@@ -66,7 +66,8 @@ jobs:
     needs: changes
     if: needs.changes.outputs.app == 'true'
     # Standard GitHub-hosted runner: free for public repositories. Avoid -large/-xlarge (always billed).
-    runs-on: macos-26
+    # xcode-27, not macos-26 (Xcode 26.6): from April 2027 Apple takes only builds made with the iOS 27 SDK (#1353).
+    runs-on: xcode-27
     timeout-minutes: 40
     # The three checks run side by side on their own runners. Each compiles from scratch anyway (a fresh
     # checkout defeats incremental builds, and Xcode's compilation cache saved only about 10% when measured),
@@ -92,8 +93,8 @@ jobs:
             Packages/ShowRecorderKit/.build/artifacts
             Packages/ShowRecorderKit/.build/workspace-state.json
             build/dd/SourcePackages
-          key: swiftpm-v2-${{ runner.os }}-${{ matrix.check }}-${{ hashFiles('Packages/ShowRecorderKit/Package.swift') }}
-          restore-keys: swiftpm-v2-${{ runner.os }}-${{ matrix.check }}-
+          key: swiftpm-v3-${{ runner.os }}-${{ matrix.check }}-${{ hashFiles('Packages/ShowRecorderKit/Package.swift') }}
+          restore-keys: swiftpm-v3-${{ runner.os }}-${{ matrix.check }}-
 
       - name: Show toolchain
         run: |

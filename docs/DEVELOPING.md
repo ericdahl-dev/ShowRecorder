@@ -4,7 +4,7 @@ For contributors and agents. The [README](../README.md) is for people using the 
 
 ## Building
 
-Requirements: Xcode 26 and [XcodeGen](https://github.com/yonaskolb/XcodeGen) (only needed if you change `project.yml`).
+Requirements: Xcode 27 and [XcodeGen](https://github.com/yonaskolb/XcodeGen) (only needed if you change `project.yml`).
 
 ```sh
 # Domain logic and tests, no hardware needed
