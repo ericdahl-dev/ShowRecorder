@@ -4,7 +4,7 @@
 // (website/README.md, "Page dates").
 export const PAGE_DATES: Record<string, string> = {
   "/": "2026-12-12",
-  "/changelog": "2026-12-04",
+  "/changelog": "2026-12-16",
   "/compare": "2026-12-04",
   "/docs": "2026-12-04",
   "/docs/apple-watch": "2026-12-03",
