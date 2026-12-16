@@ -28,9 +28,11 @@ describe("choosing which channels record", () => {
     expect(read("app", "docs", "page.mdx")).toContain("(/docs/arming-channels)");
   });
 
-  it("does not say on the page that it is only in the beta", () => {
-    expect(page()).not.toMatch(/not yet in the App Store version/);
-    expect(page()).not.toContain("(/features#beta)");
+  it("is not called a beta feature anywhere in the docs, as it is in the App Store version", () => {
+    const line = (doc: string) => read("app", "docs", ...doc.split("/")).split("\n").filter((l) => l.includes("(/docs/arming-channels)"));
+    const mentions = [page(), DOCS.find((d) => d.slug === "arming-channels")!.description, ...line("page.mdx"), ...line("templates/page.mdx")];
+    expect(mentions).toHaveLength(4);
+    for (const text of mentions) expect(text).not.toMatch(/\bbeta\b|not yet in the App Store version/i);
   });
 
   it("uses the app's own words for the menu and the header", () => {
