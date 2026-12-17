@@ -18,7 +18,9 @@ PostHog dashboard "Facebook posts" (project Owned Sites), which stays live on it
 App Store links on the site and in posts carry a campaign tag (`ct=site-xr18`, `ct=fbad-xr18`, ...) with
 provider token `pt=117729664`. `scripts/asc_campaigns.py` reads Apple's "App Downloads Detailed" analytics
 report, the only downloads report with a Campaign column, and prints first-time downloads and redownloads by
-day and campaign. Downloads with no tag (App Store search, browse) are listed as `(no tag)`.
+day and campaign. Downloads with no tag (App Store search, browse) are listed as `(no tag)`. The same rows give
+first-time downloads by day and Source Type (App Store search, App Store browse, App referrer, Web referrer),
+printed after the campaigns and shown on the numbers page as "Where downloads came from".
 
 ```
 doppler run -p ericdahl-dev -c prd -- python3 scripts/asc_campaigns.py

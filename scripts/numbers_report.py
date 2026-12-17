@@ -4,6 +4,8 @@ errors, support and engineering on one HTML page, and the site and App Store for
 SoundcheckPlayer, the sister app on TestFlight only, has its site (soundcheckplayer.app) and TestFlight beta as their
 own sections, its Chatwoot inboxes in Support, and its repository and ShowKit's in Engineering. Google Search shows
 both sites' Search Console clicks, impressions and top queries (GSC_SERVICE_ACCOUNT_JSON, a read-only service account).
+"Where downloads came from" shows first-time downloads per Source Type from Apple's App Downloads Detailed analytics
+report (asc_campaigns.py; numbers.json "download_sources": [{"date", "source", "first"}]).
 
   doppler run -p ericdahl-dev -c prd -- python3 scripts/numbers_report.py collect   # writes numbers.json
   python3 scripts/numbers_report.py render                                          # writes showrecorder-numbers.html
@@ -512,6 +514,37 @@ def search_section(search, collected_at):
                    points(notes), *tables)
 
 
+def download_sources_section(rows, today, collected_at):
+    """First-time downloads per Source Type over the last DAYS complete days, from Apple's analytics report
+    (asc_campaigns.py), with the biggest days split by source."""
+    title = "Where downloads came from"
+    if rows is None:
+        return section(title, f"App Store Connect analytics · {title} not read")
+    end = datetime.date.fromisoformat(today)
+    start = (end - datetime.timedelta(days=DAYS)).isoformat()
+    last = (end - datetime.timedelta(days=1)).isoformat()
+    shown = [r for r in rows if start <= r["date"] <= last]
+    src = f"App Store Connect analytics, App Downloads Detailed, {long_day(start)} – {long_day(last)} · {read_at(collected_at)}"
+    note = ("App Store search and browse are people who found ShowRecorder in the App Store; App referrer is a link in "
+            "another app, such as Facebook or Messages; Web referrer is a link on a website. Apple publishes this "
+            "report a day or two late and leaves out rows below its privacy threshold, so it can add up to less than "
+            "the downloads above.")
+    if not shown:
+        return section(title, src, "<p>No first-time downloads in Apple's report for these days yet.</p>", points([note]))
+    by_source, by_day = collections.Counter(), collections.defaultdict(list)
+    for r in shown:
+        by_source[r["source"]] += r["first"]
+        by_day[r["date"]].append(r)
+    source_rows = [[esc(s), n] for s, n in sorted(by_source.items(), key=lambda kv: (-kv[1], kv[0]))]
+    source_rows.append(["<strong>Total</strong>", f"<strong>{sum(by_source.values())}</strong>"])
+    biggest = sorted(by_day.items(), key=lambda kv: (-sum(r["first"] for r in kv[1]), kv[0]))[:3]
+    days = "; ".join(f'{long_day(day)}, {sum(r["first"] for r in day_rows)} ('
+                     + ", ".join(f'{esc(r["source"])} {r["first"]}' for r in sorted(day_rows, key=lambda r: -r["first"]))
+                     + ")" for day, day_rows in biggest)
+    return section(title, src, table(["Source", "First-time downloads"], source_rows, right=(1,)),
+                   points([f'{"Biggest days" if len(biggest) > 1 else "Day"}: {days}.', note]))
+
+
 def repos_table(repos):
     rows = []
     for r in repos:
@@ -735,6 +768,10 @@ def render(n, ads=None, glitchtip=None, notes=None, apple_ads=None):
     if "sp_testflight" in n:
         sp_html += sp_testflight_section(n["sp_testflight"], n["collected_at"])
 
+    # Where downloads came from. Left out for a numbers.json from before it was collected.
+    sources_html = (download_sources_section(n["download_sources"], n["today"], n["collected_at"])
+                    if "download_sources" in n else "")
+
     # Google Search. Left out for a numbers.json from before it was collected.
     search_html = search_section(n["search"], n["collected_at"]) if "search" in n else ""
 
@@ -885,7 +922,7 @@ def render(n, ads=None, glitchtip=None, notes=None, apple_ads=None):
     return (PAGE_HEAD + f'<main><header><div class="eyebrow">ShowRecorder · updated {esc(updated)}</div>'
             "<h1>ShowRecorder numbers</h1><p class=\"lede\">The last two weeks of website traffic, Facebook ads, App "
             "Store sales, TestFlight, app usage and errors, SoundcheckPlayer's site and TestFlight beta, Google Search, and every week since launch. Each section says when its numbers were read.</p>"
-            f"</header>{strip}{website}{ads_html}{apple_html}{app_store}{weeks_html}{testflight}{usage}{sp_html}{search_html}{errors}{support_html}{eng_html}"
+            f"</header>{strip}{website}{ads_html}{apple_html}{app_store}{sources_html}{weeks_html}{testflight}{usage}{sp_html}{search_html}{errors}{support_html}{eng_html}"
             f"{extra_sections}{needs}<footer>Built by scripts/numbers_report.py from PostHog (Owned Sites), App Store "
             "Connect, Google Search Console, Chatwoot, GitHub, "
             "and hand-read Apple Ads, "
@@ -1117,6 +1154,16 @@ def sales_reports(start, end):
     return reports
 
 
+def fetch_download_sources(start):
+    """First-time downloads per day and Source Type from `start` (ISO) on: asc_campaigns.py's read of Apple's App
+    Downloads Detailed report, through its ONGOING request (never made here). Inside asc_stats.asc_key()."""
+    import asc_campaigns as ac
+    request_id = ac.ongoing_request(create=False)
+    if request_id is None:
+        raise LookupError("no ONGOING analytics report request")
+    return [r for r in ac.source_rows(ac.first_by_source(ac.report_texts(request_id))) if r["date"] >= start]
+
+
 CHATWOOT = "https://chatwoot.ericdahl.dev"
 
 
@@ -1314,6 +1361,11 @@ def collect(today):
                         "last": shown[-1] if shown else None,
                         "redownloads": summary.units["redownloads"], "updates": summary.units["updates"],
                         "countries": dict(summary.downloads_by_country.most_common(8))}
+        try:
+            out["download_sources"] = fetch_download_sources(store_span[0].isoformat())
+        except Exception as e:
+            print(f"Download sources not read: {type(e).__name__}", file=sys.stderr)
+            out["download_sources"] = None
 
         versions = get(f"/apps/{app_id}/appStoreVersions", {"limit": 8}) or {"data": []}
         store_versions = [{"platform": v["attributes"]["platform"], "version": v["attributes"]["versionString"],
