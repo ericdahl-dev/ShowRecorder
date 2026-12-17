@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
-"""App Store downloads per campaign tag (the ct= on our App Store links).
+"""App Store downloads per campaign tag (the ct= on our App Store links), and first-time downloads per source.
 
 Reads Apple's "App Downloads Detailed" analytics report, the only downloads report with a Campaign column. It comes
 from the app's ONGOING analytics report request, which Apple fills with one report instance per processing day.
 Apple leaves out rows below its privacy threshold, so the totals can be lower than the sales reports (asc_stats.py).
+The same rows also give first-time downloads per Source Type (App Store search, App Store browse, App referrer,
+Web referrer, ...), which numbers_report.py shows as "Where downloads came from".
 
   doppler run -p ericdahl-dev -c prd -- python3 scripts/asc_campaigns.py              # print by day and campaign
   ... python3 scripts/asc_campaigns.py --json DIR                                     # also write campaign_downloads.json
@@ -18,6 +20,7 @@ REPORT = "App Downloads Detailed"
 
 KINDS = {"First-time download": "first", "Redownload": "redownloads"}  # updates and restores are left out
 NO_TAG = "(no tag)"  # App Store search, browse, or a link without ct=
+NO_SOURCE = "Unavailable"  # Apple's own name for a download it can't place
 
 
 def downloads_by_day(texts):
@@ -31,6 +34,22 @@ def downloads_by_day(texts):
     return dict(days)
 
 
+def first_by_source(texts):
+    """{(day, source type): first-time downloads} from report texts."""
+    sources = collections.Counter()
+    for text in texts:
+        for row in csv.DictReader(io.StringIO(text), delimiter="\t"):
+            if row["Download Type"] == "First-time download":
+                sources[(row["Date"], row["Source Type"].strip() or NO_SOURCE)] += int(row["Counts"])
+    return dict(sources)
+
+
+def source_rows(sources):
+    """[{"date", "source", "first"}] in date order, the most first-time downloads first within a day."""
+    return [{"date": day, "source": source, "first": n}
+            for (day, source), n in sorted(sources.items(), key=lambda kv: (kv[0][0], -kv[1], kv[0][1]))]
+
+
 def totals(days):
     """[{"campaign", "first", "redownloads"}] over all days, the most first-time downloads first."""
     sums = collections.defaultdict(lambda: {"first": 0, "redownloads": 0})
@@ -41,8 +60,8 @@ def totals(days):
     return sorted(rows, key=lambda r: (-r["first"], -r["redownloads"], r["campaign"]))
 
 
-def render(days):
-    """The printed report."""
+def render(days, sources=None):
+    """The printed report: by campaign, then first-time downloads by source."""
     if not days:
         return ("No campaign downloads yet. Apple publishes the report a day or two after a download, and leaves out "
                 "rows below its privacy threshold.")
@@ -54,13 +73,20 @@ def render(days):
     lines = ["Downloads by day and campaign (first-time downloads, redownloads):"]
     lines += [f"{day}  {line(campaign, n)}" for (day, campaign), n in sorted(days.items())]
     lines += ["", "Totals:"] + ["  " + line(r["campaign"], r) for r in totals(days)]
+    if sources:
+        rows = source_rows(sources)
+        source_width = max(len(r["source"]) for r in rows)
+        number_width = max(len(str(r["first"])) for r in rows)
+        lines += ["", "First-time downloads by day and source:"]
+        lines += [f'{r["date"]}  {r["source"]:{source_width}}  {r["first"]:>{number_width}}' for r in rows]
     return "\n".join(lines)
 
 
-def as_json(days):
-    """campaign_downloads.json: one row per day and campaign in date order, and the totals."""
+def as_json(days, sources=None):
+    """campaign_downloads.json: one row per day and campaign in date order, the totals, and first-time downloads per
+    day and source."""
     rows = [{"date": day, "campaign": campaign, **n} for (day, campaign), n in sorted(days.items())]
-    return {"days": rows, "totals": totals(days)}
+    return {"days": rows, "totals": totals(days), "sources": source_rows(sources or {})}
 
 
 # Network: everything below talks to App Store Connect.
@@ -117,12 +143,13 @@ def main():
         request_id = ongoing_request(a.create_request)
         if request_id is None:
             sys.exit("ShowRecorder has no ONGOING analytics report request. Run again with --create-request.")
-        days = downloads_by_day(report_texts(request_id))
-    print(render(days))
+        texts = report_texts(request_id)
+    days, sources = downloads_by_day(texts), first_by_source(texts)
+    print(render(days, sources))
     if a.json:
         os.makedirs(a.json, exist_ok=True)
         with open(os.path.join(a.json, "campaign_downloads.json"), "w") as f:
-            json.dump(as_json(days), f, indent=1)
+            json.dump(as_json(days, sources), f, indent=1)
 
 
 if __name__ == "__main__":

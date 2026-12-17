@@ -613,6 +613,67 @@ class SearchRenderTests(unittest.TestCase):
         self.assertIn("Not read", page)
 
 
+DOWNLOAD_SOURCES = [  # first-time downloads per day and Source Type, as asc_campaigns.source_rows gives them
+    {"date": "2026-11-03", "source": "Web referrer", "first": 40},  # before the 14 days: left out
+    {"date": "2026-11-09", "source": "App Store search", "first": 3},
+    {"date": "2026-11-12", "source": "App Store search", "first": 11},
+    {"date": "2026-11-12", "source": "App referrer", "first": 2},
+    {"date": "2026-11-12", "source": "<Web referrer>", "first": 2},
+    {"date": "2026-11-14", "source": "App Store browse", "first": 1},
+    {"date": "2026-11-18", "source": "App referrer", "first": 9}]  # today, a part day: left out
+
+
+class DownloadSourcesReadTests(unittest.TestCase):
+    def test_an_app_store_connect_error_leaves_the_sources_not_read(self):
+        def refused(start):
+            sys.exit("App Store Connect said 403")  # what ci_profile.call does on an HTTP error
+
+        def broken(start):
+            raise LookupError("no ONGOING analytics report request")
+
+        self.assertIsNone(nr.read_download_sources("2026-11-04", refused))
+        self.assertIsNone(nr.read_download_sources("2026-11-04", broken))
+        self.assertEqual(nr.read_download_sources("2026-11-04", lambda start: DOWNLOAD_SOURCES), DOWNLOAD_SOURCES)
+
+
+class DownloadSourcesRenderTests(unittest.TestCase):
+    def test_shows_first_time_downloads_per_source_over_the_14_days_with_the_biggest_days(self):
+        n = numbers()
+        n["download_sources"] = DOWNLOAD_SOURCES
+        page = nr.render(n)
+        self.assertIn("<h2>Where downloads came from</h2>", page)
+        self.assertIn("App Downloads Detailed, Nov 4 – Nov 17", page)
+        for row in ("<td>App Store search</td><td class=\"r\">14</td>", "<td>App referrer</td><td class=\"r\">2</td>",
+                    "<td>&lt;Web referrer&gt;</td><td class=\"r\">2</td>", "<td>App Store browse</td><td class=\"r\">1</td>",
+                    "<td><strong>Total</strong></td><td class=\"r\"><strong>19</strong></td>"):
+            self.assertIn(row, page)
+        self.assertLess(page.index("<td>App Store search</td>"), page.index("<td>App Store browse</td>"))
+        self.assertIn("Biggest days: Nov 12, 15 (App Store search 11, App referrer 2, &lt;Web referrer&gt; 2); "
+                      "Nov 9, 3 (App Store search 3); Nov 14, 1 (App Store browse 1).", page)
+        self.assertIn("privacy threshold", page)
+        self.assertLess(page.index("<h2>App Store</h2>"), page.index("<h2>Where downloads came from</h2>"))
+
+    def test_a_single_day_is_not_called_the_biggest(self):
+        n = numbers()
+        n["download_sources"] = DOWNLOAD_SOURCES[2:4]
+        page = nr.render(n)
+        self.assertIn("Day: Nov 12, 13 (App Store search 11, App referrer 2).", page)
+        self.assertNotIn("Biggest days", page)
+
+    def test_says_when_the_14_days_have_none_yet(self):
+        n = numbers()
+        n["download_sources"] = DOWNLOAD_SOURCES[:1]
+        page = nr.render(n)
+        self.assertIn("<h2>Where downloads came from</h2>", page)
+        self.assertIn("No first-time downloads in Apple's report for these days yet", page)
+
+    def test_says_when_not_read_and_leaves_it_out_for_an_old_numbers_json(self):
+        n = numbers()
+        n["download_sources"] = None
+        self.assertIn("Where downloads came from not read", nr.render(n))
+        self.assertNotIn("Where downloads came from", nr.render(numbers()))
+
+
 class BundleTests(unittest.TestCase):
     def test_holds_every_part_and_null_for_a_missing_file(self):
         now = datetime.datetime(2026, 11, 28, 21, 30, tzinfo=datetime.timezone.utc)
