@@ -623,6 +623,19 @@ DOWNLOAD_SOURCES = [  # first-time downloads per day and Source Type, as asc_cam
     {"date": "2026-11-18", "source": "App referrer", "first": 9}]  # today, a part day: left out
 
 
+class DownloadSourcesReadTests(unittest.TestCase):
+    def test_an_app_store_connect_error_leaves_the_sources_not_read(self):
+        def refused(start):
+            sys.exit("App Store Connect said 403")  # what ci_profile.call does on an HTTP error
+
+        def broken(start):
+            raise LookupError("no ONGOING analytics report request")
+
+        self.assertIsNone(nr.read_download_sources("2026-11-04", refused))
+        self.assertIsNone(nr.read_download_sources("2026-11-04", broken))
+        self.assertEqual(nr.read_download_sources("2026-11-04", lambda start: DOWNLOAD_SOURCES), DOWNLOAD_SOURCES)
+
+
 class DownloadSourcesRenderTests(unittest.TestCase):
     def test_shows_first_time_downloads_per_source_over_the_14_days_with_the_biggest_days(self):
         n = numbers()

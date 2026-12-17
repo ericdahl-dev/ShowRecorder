@@ -526,7 +526,7 @@ def download_sources_section(rows, today, collected_at):
     shown = [r for r in rows if start <= r["date"] <= last]
     src = f"App Store Connect analytics, App Downloads Detailed, {long_day(start)} – {long_day(last)} · {read_at(collected_at)}"
     note = ("App Store search and browse are people who found ShowRecorder in the App Store; App referrer is a link in "
-            "another app, such as Facebook or Messages; Web referrer is a link on a website. Apple publishes this "
+            "another app, such as Facebook or Messages; Web referrer is a link on a website; Unavailable is one Apple can't place. Apple publishes this "
             "report a day or two late and leaves out rows below its privacy threshold, so it can add up to less than "
             "the downloads above.")
     if not shown:
@@ -1164,6 +1164,16 @@ def fetch_download_sources(start):
     return [r for r in ac.source_rows(ac.first_by_source(ac.report_texts(request_id))) if r["date"] >= start]
 
 
+def read_download_sources(start, fetch=None):
+    """fetch_download_sources, or None when it fails, so the section says "not read" and collect carries on. An HTTP
+    error from App Store Connect is a SystemExit (ci_profile.call), so that is caught too."""
+    try:
+        return (fetch or fetch_download_sources)(start)
+    except (Exception, SystemExit) as e:
+        print(f"Download sources not read: {type(e).__name__}", file=sys.stderr)
+        return None
+
+
 CHATWOOT = "https://chatwoot.ericdahl.dev"
 
 
@@ -1361,11 +1371,7 @@ def collect(today):
                         "last": shown[-1] if shown else None,
                         "redownloads": summary.units["redownloads"], "updates": summary.units["updates"],
                         "countries": dict(summary.downloads_by_country.most_common(8))}
-        try:
-            out["download_sources"] = fetch_download_sources(store_span[0].isoformat())
-        except Exception as e:
-            print(f"Download sources not read: {type(e).__name__}", file=sys.stderr)
-            out["download_sources"] = None
+        out["download_sources"] = read_download_sources(store_span[0].isoformat())
 
         versions = get(f"/apps/{app_id}/appStoreVersions", {"limit": 8}) or {"data": []}
         store_versions = [{"platform": v["attributes"]["platform"], "version": v["attributes"]["versionString"],
