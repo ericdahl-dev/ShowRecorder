@@ -57,7 +57,7 @@ public final class RoutingFix {
     }
 
     /// The changes in plain words, shown before anything is written: "USB 3: Bus 1 → Ch 3", "USB 5: Ch 5 (POST) → Ch 5
-    /// (AIN)" (the tap as X AIR Edit names it, only when it changes), "USB 25-32: Nothing → Input 25-32" (an X32 block).
+    /// (AIN)" (the tap as X AIR Edit names it, only when it changes), "USB 25-32: Nothing → Local In 25-32" (an X32 block).
     nonisolated public static func changeLines(_ changes: USBSendRouting, from current: USBSendRouting) -> [String] {
         let before = Dictionary(uniqueKeysWithValues: current.channels.map { ($0.usbChannel, $0) })
         switch (changes, current) {
@@ -89,7 +89,7 @@ public final class RoutingFix {
         return names.indices.contains(tap) ? names[tap] : "tap \(tap)"
     }
 
-    /// Eight sources as one: "Nothing", "Input 25-32", or the first and last.
+    /// Eight sources as one: "Nothing", "Local In 25-32", or the first and last.
     nonisolated static func span(_ names: [String]) -> String {
         guard let first = names.first, let last = names.last else { return "" }
         if names.allSatisfy({ $0 == first }) { return first }

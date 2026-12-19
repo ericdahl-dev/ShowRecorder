@@ -71,10 +71,10 @@ struct RoutingFixTests {
                                                         userOuts: Dictionary(uniqueKeysWithValues: (25...32).map { ($0, 0) })))
         let changes = try #require(RoutingFix.changes(to: current, lastTwo: .mainMix))
         #expect(changes == .x32(X32CardRouting(cardBlocks: [3: 3])))
-        #expect(RoutingFix.changeLines(changes, from: current) == ["USB 25-32: Nothing → Input 25-32"])
+        #expect(RoutingFix.changeLines(changes, from: current) == ["USB 25-32: Nothing → Local In 25-32"])
         let outputs = USBSendRouting.x32(X32CardRouting(cardBlocks: [0: 20, 1: 1, 2: 2, 3: 3]))
         #expect(RoutingFix.changeLines(try #require(RoutingFix.changes(to: outputs, lastTwo: .inputs)), from: outputs)
-            == ["USB 1-8: Output 1-8 → Input 1-8"])
+            == ["USB 1-8: Output 1-8 → Local In 1-8"])
     }
 
     @Test("A routing that is already the standard has nothing to change, so nothing is offered")
