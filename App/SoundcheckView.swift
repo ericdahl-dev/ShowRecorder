@@ -167,7 +167,7 @@ struct RoutingCheckView: View {
         #endif
         .task { if outcome == nil { outcome = await model.routingCheckNow() } }
         .sheet(item: $confirming) { confirming in
-            RoutingFixConfirmSheet(lines: confirming.lines, mixer: confirming.mixer) {
+            RoutingFixConfirmSheet(lines: confirming.lines, mixer: confirming.mixer, undoNote: RoutingFix.undoNote(canUndo: fix.canUndo)) {
                 self.confirming = nil
                 Task {
                     await fix.setUp(confirming, lastTwo: model.routingLastTwo)
@@ -269,6 +269,8 @@ private struct FindingLabelStyle: LabelStyle {
 private struct RoutingFixConfirmSheet: View {
     let lines: [String]
     let mixer: String?
+    /// What Undo will put back (`RoutingFix.undoNote`).
+    let undoNote: String
     let confirm: () -> Void
     @Environment(\.dismiss) private var dismiss
 
@@ -280,7 +282,7 @@ private struct RoutingFixConfirmSheet: View {
                 } header: {
                     Text(mixer.map { "Changes on \($0)" } ?? "Changes on the Mixer")
                 } footer: {
-                    Text("Undo puts the routing back as it is now.")
+                    Text(undoNote)
                 }
             }
             .navigationTitle("Set Up for Recording")

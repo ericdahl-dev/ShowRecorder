@@ -77,6 +77,11 @@ public final class RoutingFix {
     /// Why a Take can't start now: the routing is being read or written. Nil when it can.
     public var refusesTakeStart: String? { isWriting ? Self.busy : nil }
 
+    /// The confirm sheet's note on Undo: with an earlier snapshot held, Undo puts back that one, not the routing now.
+    nonisolated public static func undoNote(canUndo: Bool) -> String {
+        canUndo ? "Undo puts back the routing from before the first set-up." : "Undo puts the routing back as it is now."
+    }
+
     nonisolated public static let busy = "Setting up the Mixer's USB routing. Try again in a moment."
     nonisolated static let takeRunning = "Not during a Take. Stop the Take first."
     nonisolated static let takeStartedDuringWrite = "A Take started while the routing was being written. Check that Take's Stems: some USB Channels may have changed partway through."
