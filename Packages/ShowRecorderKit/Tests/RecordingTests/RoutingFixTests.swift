@@ -348,6 +348,12 @@ struct RoutingFixTests {
         #expect(fix.message == "A Take started while the routing was being written. Check that Take's Stems: some USB Channels may have changed partway through. Couldn't confirm USB 9: the Mixer didn't read it back as written. Check it on the Mixer, or try again.")
     }
 
+    @Test("The confirm sheet says what Undo will put back: the routing as it is now, or the one from before the first set up")
+    func confirmSheetUndoNote() {
+        #expect(RoutingFix.undoNote(canUndo: false) == "Undo puts the routing back as it is now.")
+        #expect(RoutingFix.undoNote(canUndo: true) == "Undo puts back the routing from before the first set-up.")
+    }
+
     @Test("A Take that started during the read writes nothing")
     func takeStartedDuringRead() async {
         let mixer = FakeMixer(Self.mainMix)
