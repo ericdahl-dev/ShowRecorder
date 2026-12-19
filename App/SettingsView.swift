@@ -242,6 +242,11 @@ struct SettingsView: View {
                 .secondaryText()
         case .available(let drive):
             Label("Drive: \(drive.name) · \(drive.availableBytes.formatted(.byteCount(style: .file))) free", systemImage: "externaldrive.fill.badge.checkmark")
+            // A folder on this iPhone or iPad itself (#992): allowed, and said plainly.
+            if model.drive.sharesDeviceVolume, showsDrive {
+                Text(SharedVolumeNote.text(deviceWord: ThisHardware.word, bothCopies: copiesOnDeviceVolume == 2))
+                    .font(.footnote).secondaryText()
+            }
         case .unavailable(let problem):
             if showsDrive {
                 Label(problem.message, systemImage: "externaldrive.badge.exclamationmark")
@@ -255,14 +260,22 @@ struct SettingsView: View {
         model.recordTo.settingsShowsDrive(isOffered: RecordToAvailability.isAvailableInThisBuild, driveAllowed: model.pro.license().allowsDrive)
     }
 
-    /// Time left on each Destination for the USB Channels a Take would record.
+    /// Copies a Take pressed now writes to the Device's volume (#992): two with the Drive folder on it and both chosen.
+    private var copiesOnDeviceVolume: Int {
+        SharedVolumeNote.copiesOnDeviceVolume(
+            sharesDeviceVolume: model.drive.sharesDeviceVolume, recordTo: model.recordTo, isOffered: RecordToAvailability.isAvailableInThisBuild,
+            driveAllowed: model.pro.license().allowsDrive, driveAvailable: model.drive.status.isAvailable)
+    }
+
+    /// Time left on each Destination for the USB Channels a Take would record. Both Copies on one volume fill it together.
     @ViewBuilder private var timeLeft: some View {
         let count = model.recordedChannelCount
         if count > 0 {
             let rate = model.recorder.sampleRate ?? 48_000
-            let device = TimeLeft(availableBytes: model.drive.deviceAvailableBytes, usbChannelCount: count, sampleRate: rate)
+            let copies = copiesOnDeviceVolume
+            let device = TimeLeft(availableBytes: model.drive.deviceAvailableBytes, usbChannelCount: count, sampleRate: rate, copiesOnVolume: copies)
             let drive: TimeLeft? = if showsDrive, case .available(let d) = model.drive.status {
-                TimeLeft(availableBytes: d.availableBytes, usbChannelCount: count, sampleRate: rate)
+                TimeLeft(availableBytes: d.availableBytes, usbChannelCount: count, sampleRate: rate, copiesOnVolume: copies)
             } else { nil }
             Text("Time left · Device: \(device.description)" + (drive.map { " · Drive: \($0.description)" } ?? ""))
                 .monospacedDigit()
