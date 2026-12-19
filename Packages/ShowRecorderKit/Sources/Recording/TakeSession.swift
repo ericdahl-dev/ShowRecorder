@@ -208,6 +208,9 @@ final class TakeSession {
     private let info: StemWriter.Info
     private let makeStem: (URL, StemWriter.Info, _ resumingAt: UInt64?) throws -> any StemSink
     private let freeSpace: (URL) -> Int64
+    /// Which volume a folder is on (#992), so Copies on one volume count against its free space together. Nil for every
+    /// folder (`SharedVolumeAvailability` off) counts each Copy alone.
+    private let volume: (URL) -> VolumeID?
 
     /// Opens the Stems in each of `folders` (one per Copy, keyed by its kind), writes `Take.json` there
     /// and starts capturing. `drive` is the access held for the Drive Copy, when there is one.
@@ -216,7 +219,7 @@ final class TakeSession {
         info: StemWriter.Info, capture: Capture, preRollFrames: Int = 0,
         makeStem: @escaping (URL, StemWriter.Info, _ resumingAt: UInt64?) throws -> any StemSink,
         freeSpace: @escaping (URL) -> Int64, driveOnly: Bool = false, deviceOnly: Bool = false, preparedDrive: PreparedDrive? = nil,
-        pressPosition: Int? = nil
+        pressPosition: Int? = nil, volume: @escaping (URL) -> VolumeID? = { _ in nil }
     ) throws {
         // A prepared Drive is the one source of the Drive's folder and access (#914).
         precondition(preparedDrive == nil || !deviceOnly, "a prepared Drive for a Take kept off the Drive")
@@ -237,6 +240,7 @@ final class TakeSession {
         self.capture = capture
         self.makeStem = makeStem
         self.freeSpace = freeSpace
+        self.volume = volume
         self.driveOnly = driveOnly
         self.deviceOnly = deviceOnly
 
@@ -470,16 +474,28 @@ final class TakeSession {
     ///
     /// `freeSpace` replaces the session's own free-space reads with ones taken beforehand (off the main thread, #814);
     /// a folder it doesn't know falls back to the session's.
-    func checkDestinations(drive: () -> DriveAccess?, freeSpace readFree: ((URL) -> Int64)? = nil) -> Check {
+    func checkDestinations(
+        drive: () -> DriveAccess?, freeSpace readFree: ((URL) -> Int64)? = nil, volume readVolume: ((URL) -> VolumeID?)? = nil
+    ) -> Check {
         let freeSpace = readFree ?? self.freeSpace
         // Keep 60 s of audio free on each Destination. A Copy that's short stops cleanly while another
         // has room; when the last healthy one is short the Take finalizes, before anything fills.
         let reserve = SpaceReserve(channelCount: metadata.recordedChannelCount, sampleRate: info.sampleRate)
+        // Copies on one volume (#992), a Drive folder on the Device itself, drain it together: each keeps its reserve there.
+        let writers = SharedVolume.writers(spaceFolders, volume: readVolume ?? volume)
+        func isLow(_ folder: URL) -> Bool { reserve.isLow(free: freeSpace(folder), writers: writers[folder] ?? 1) }
         let healthy = copies.filter { !$0.writer.hasFailed }
-        let low = healthy.filter { reserve.isLow(free: freeSpace($0.folder)) }
+        let low = healthy.filter { isLow($0.folder) }
         if !low.isEmpty {
-            if low.count == healthy.count { return .outOfSpace }
-            for copy in low {
+            var retiring = low
+            if low.count == healthy.count {
+                // All short only because they share a volume: one of them alone still has room for its own reserve. The
+                // first such (the Device) records on and the rest retire, so the volume drains at one Copy's rate. Where
+                // none has room alone, the Take ends, as before.
+                guard let keep = healthy.first(where: { !reserve.isLow(free: freeSpace($0.folder)) }) else { return .outOfSpace }
+                retiring = low.filter { $0.kind != keep.kind }
+            }
+            for copy in retiring {
                 capture.stopFeeding(copy.feed)
                 copy.writer.retire()
             }
@@ -487,7 +503,7 @@ final class TakeSession {
         if let standby {
             // A stand-in keeps the Device's space reserve like a Copy: short of it, it stops cleanly; when the Drive
             // is gone too, the Take ends.
-            if standby.start != nil, !standby.writer.hasFailed, reserve.isLow(free: freeSpace(standby.folder)) {
+            if standby.start != nil, !standby.writer.hasFailed, isLow(standby.folder) {
                 if healthy.isEmpty { return .outOfSpace }
                 capture.stopFeeding(standby.feed)
                 standby.writer.retire()
@@ -663,8 +679,18 @@ final class TakeSession {
         let freeSpace: (URL) -> Int64
         let reserve: SpaceReserve
         let cancel: AttachCancel
+        /// Which volume a folder is on, and the folders of the Copies already writing (#992): a Drive on their volume joins
+        /// only with room for all of their reserves.
+        var volume: (URL) -> VolumeID? = { _ in nil }
+        var alongside: [URL] = []
         /// False for the job that starts a Take (#914): it never writes the Device's `Show.json`.
         var writesDeviceShow = true
+
+        /// Whether the Drive at `folder` lacks room for the reserve: its own, and that of each Copy already writing to its
+        /// volume (#992), so a Drive folder on the Device joins only with room for both.
+        func isShort(_ folder: URL) -> Bool {
+            reserve.isLow(free: freeSpace(folder), writers: SharedVolume.writers(joining: folder, alongside: alongside, volume: volume))
+        }
     }
 
     /// What the file work made, for the wiring on the main actor to take up.
@@ -681,7 +707,8 @@ final class TakeSession {
     private func attachJob(replacing old: CopyRecord?, cancel: AttachCancel) -> DriveAttachJob {
         DriveAttachJob(
             old: old, show: show, metadata: metadata, stems: stems, info: info, makeStem: makeStem, freeSpace: freeSpace,
-            reserve: SpaceReserve(channelCount: metadata.recordedChannelCount, sampleRate: info.sampleRate), cancel: cancel)
+            reserve: SpaceReserve(channelCount: metadata.recordedChannelCount, sampleRate: info.sampleRate), cancel: cancel,
+            volume: volume, alongside: spaceFolders)
     }
 
     /// Starts the Drive Copy, or restarts it over `old`, all on this thread (the check that tests and the
@@ -744,7 +771,7 @@ final class TakeSession {
             let folder: URL
             if job.old == nil {
                 guard !job.cancel.isCanceled else { throw AttachCanceled() }
-                guard !job.reserve.isLow(free: job.freeSpace(access.folder)) else { access.end(); return nil }
+                guard !job.isShort(access.folder) else { access.end(); return nil }
                 // A cancel that came while the stick was answering stops the job before it writes anything.
                 guard !job.cancel.isCanceled else { throw AttachCanceled() }
                 folder = try show.joinDrive(access.folder, writingDevice: job.writesDeviceShow)
@@ -755,7 +782,7 @@ final class TakeSession {
                 folder = access.folder
                     .appending(path: show.name, directoryHint: .isDirectory)
                     .appending(path: TakeMetadata.name(take: show.takeCount), directoryHint: .isDirectory)
-                guard FileManager.default.fileExists(atPath: folder.path), !job.reserve.isLow(free: job.freeSpace(folder)) else {
+                guard FileManager.default.fileExists(atPath: folder.path), !job.isShort(folder) else {
                     access.end()
                     return nil
                 }
@@ -804,13 +831,14 @@ final class TakeSession {
     nonisolated static func prepareDriveStart(
         show: Show, metadata: TakeMetadata, stems: [StemSpec], info: StemWriter.Info,
         makeStem: @escaping (URL, StemWriter.Info, _ resumingAt: UInt64?) throws -> any StemSink,
-        freeSpace: @escaping @Sendable (URL) -> Int64, drive: @Sendable () -> DriveAccess?, cancel: AttachCancel
+        freeSpace: @escaping @Sendable (URL) -> Int64, drive: @Sendable () -> DriveAccess?, cancel: AttachCancel,
+        alongside: [URL] = [], volume: @escaping @Sendable (URL) -> VolumeID? = { _ in nil }
     ) -> PreparedDrive? {
         guard !cancel.isCanceled, let access = drive() else { return nil }
         let job = DriveAttachJob(
             old: nil, show: show, metadata: metadata, stems: stems, info: info, makeStem: makeStem, freeSpace: freeSpace,
             reserve: SpaceReserve(channelCount: metadata.recordedChannelCount, sampleRate: info.sampleRate), cancel: cancel,
-            writesDeviceShow: false)
+            volume: volume, alongside: alongside, writesDeviceShow: false)
         return prepareDrive(job, access: access)
     }
 

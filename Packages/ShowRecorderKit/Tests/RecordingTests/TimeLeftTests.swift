@@ -24,4 +24,13 @@ struct TimeLeftTests {
     func noChannelsNoEstimate() {
         #expect(TimeLeft(availableBytes: 1_000_000, usbChannelCount: 0, sampleRate: 48_000).seconds == nil)
     }
+
+    @Test("Two Copies on one volume (#992) fill it in half the time", arguments: [44_100, 48_000, 88_200, 96_000])
+    func twoCopiesOnOneVolume(sampleRate: Int) {
+        // An hour of 18 channels for one Copy at this rate.
+        let oneHour = Int64(18 * sampleRate * 3) * 3600
+        #expect(TimeLeft(availableBytes: oneHour, usbChannelCount: 18, sampleRate: sampleRate).seconds == 3600)
+        #expect(TimeLeft(availableBytes: oneHour, usbChannelCount: 18, sampleRate: sampleRate, copiesOnVolume: 1).seconds == 3600)
+        #expect(TimeLeft(availableBytes: oneHour, usbChannelCount: 18, sampleRate: sampleRate, copiesOnVolume: 2).seconds == 1800)
+    }
 }

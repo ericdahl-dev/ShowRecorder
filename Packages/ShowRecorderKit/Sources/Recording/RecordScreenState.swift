@@ -52,6 +52,8 @@ public struct RecordScreenSnapshot: Equatable, Sendable {
     var noChannelArmed: Bool { recordedChannelCount == 0 && usbChannelCount > 0 }
     /// Free space on the Device (the part the Take writes to).
     public var deviceAvailableBytes: Int64 = 1 << 40
+    /// The Drive folder is on the Device's own volume (#992); false when the rule is off.
+    public var driveSharesDeviceVolume = false
     public var driveStatus = DriveStatus.notChosen
     public var mixerState: MixerLinkState?
     /// The Mixer Link was up and has gone down (the watch's "Mixer Link lost").
@@ -147,7 +149,8 @@ public struct RecordScreenState: Equatable, Sendable {
     public func chips(_ s: RecordScreenSnapshot) -> [StatusChip] {
         StatusChip.make(
             usbChannelCount: s.recordedChannelCount ?? s.usbChannelCount, deviceAvailableBytes: s.deviceAvailableBytes, drive: s.driveStatus,
-            mixer: s.mixerState, copies: s.copies, sampleRate: s.sampleRate, recordTo: s.recordTo, driveAllowed: s.driveAllowed)
+            mixer: s.mixerState, copies: s.copies, sampleRate: s.sampleRate, recordTo: s.recordTo, driveAllowed: s.driveAllowed,
+            driveSharesDeviceVolume: s.driveSharesDeviceVolume)
     }
 
     /// What the Apple Watch shows (#100): its state and the problems that need attention. The Live Activity shows the same problems.

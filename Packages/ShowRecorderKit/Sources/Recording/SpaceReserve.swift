@@ -12,8 +12,9 @@ struct SpaceReserve {
         bytes = Int64(Self.seconds * channelCount * sampleRate * StemWriter.bytesPerSample)
     }
 
-    /// Whether `free` bytes leaves less than the reserve.
-    func isLow(free: Int64) -> Bool { free < bytes }
+    /// Whether `free` bytes leaves less than the reserve. `writers` Copies sharing the volume (#992) drain it together, so
+    /// 60 s of audio there is the reserve of each.
+    func isLow(free: Int64, writers: Int = 1) -> Bool { free < bytes * Int64(max(writers, 1)) }
 
     /// Whether writing `extra` more bytes into `free` would take the Destination below the reserve.
     /// Writing nothing never breaches it.

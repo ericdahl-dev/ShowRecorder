@@ -1074,6 +1074,7 @@ final class RecordScreenModel {
         s.usbChannelCount = recorder.usbChannelCount
         s.recordedChannelCount = recordedChannelCount
         s.deviceAvailableBytes = drive.deviceAvailableBytes
+        s.driveSharesDeviceVolume = drive.sharesDeviceVolume
         s.driveStatus = drive.status
         s.mixerState = mixer.state
         s.mixerDown = if case .down = mixer.status { true } else { false }
@@ -1176,7 +1177,10 @@ final class RecordScreenModel {
             store.beginAccess()
         }, driveProblem: {
             store.problemDescription()
-        }, preRollSeconds: PreRollSetting.load(), stereoPairAvailable: { StereoPairAvailability.isAvailableInThisBuild })
+        }, preRollSeconds: PreRollSetting.load(), stereoPairAvailable: { StereoPairAvailability.isAvailableInThisBuild },
+        // A Drive folder on the Device's own volume counts both Copies against its free space (#992), where the rule offers it.
+        // Only local-only storage ("On My iPad"): an iCloud Drive or File Provider folder counts alone, as before.
+        volume: { SharedVolumeAvailability.isAvailableInThisBuild ? VolumeID.ofLocalOnly($0) : nil })
         self.recorder = recorder
         self.pro = pro
         // The screenshot build Gets ready only demo inputs, never a microphone or USB interface (#374).

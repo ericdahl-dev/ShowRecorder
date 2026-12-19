@@ -6,8 +6,9 @@ public struct TimeLeft: Equatable, Sendable, CustomStringConvertible {
     /// Whole seconds, or nil when there's nothing to record.
     public let seconds: Int64?
 
-    public init(availableBytes: Int64, usbChannelCount: Int, sampleRate: Int) {
-        let bytesPerSecond = Int64(usbChannelCount) * Int64(sampleRate) * Int64(StemWriter.bytesPerSample)
+    /// `copiesOnVolume` Copies written to this one volume (#992), a Drive folder on the Device itself, fill it together.
+    public init(availableBytes: Int64, usbChannelCount: Int, sampleRate: Int, copiesOnVolume: Int = 1) {
+        let bytesPerSecond = Int64(usbChannelCount) * Int64(sampleRate) * Int64(StemWriter.bytesPerSample) * Int64(max(copiesOnVolume, 1))
         seconds = bytesPerSecond > 0 ? max(availableBytes, 0) / bytesPerSecond : nil
     }
 

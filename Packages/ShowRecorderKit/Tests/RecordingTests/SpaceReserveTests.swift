@@ -30,4 +30,16 @@ struct SpaceReserveTests {
         #expect(reserve.wouldBreach(free: reserve.bytes + 100, adding: 101))
         #expect(!reserve.wouldBreach(free: 0, adding: 0))
     }
+
+    @Test("Copies sharing one volume (#992) keep a reserve each: it drains at their combined rate", arguments: [44_100, 48_000, 88_200, 96_000])
+    func sharedVolume(sampleRate: Int) {
+        let reserve = SpaceReserve(channelCount: 18, sampleRate: sampleRate)
+        // 60 s for both Copies: twice the bytes one Copy needs.
+        #expect(reserve.isLow(free: reserve.bytes, writers: 2))
+        #expect(reserve.isLow(free: 2 * reserve.bytes - 1, writers: 2))
+        #expect(!reserve.isLow(free: 2 * reserve.bytes, writers: 2))
+        // One writer is the reserve as before.
+        #expect(reserve.isLow(free: reserve.bytes - 1, writers: 1))
+        #expect(!reserve.isLow(free: reserve.bytes, writers: 1))
+    }
 }

@@ -60,6 +60,7 @@ struct AvailabilityLevelTests {
         .init(name: "Record to", expected: .debugAndTestFlight, level: RecordToAvailability.level, isAvailable: { RecordToAvailability.isAvailable(isDebugBuild: $0, environment: $1) }),
         .init(name: "Asynchronous Stop", expected: .debugAndTestFlight, level: AsyncStopAvailability.level, isAvailable: { AsyncStopAvailability.isAvailable(isDebugBuild: $0, environment: $1) }),
         .init(name: "Mixer packs", expected: .debugOnly, level: PackAvailability.level, isAvailable: { isDebug, _ in PackAvailability.isAvailable(isDebugBuild: isDebug) }),
+        .init(name: "Drive folder on the Device's volume", expected: .debugOnly, level: SharedVolumeAvailability.level, isAvailable: { SharedVolumeAvailability.isAvailable(isDebugBuild: $0, environment: $1) }),
         .init(name: "Drive speed test", expected: .debugOnly, level: DriveSpeedTestAvailability.level, isAvailable: { isDebug, _ in DriveSpeedTestAvailability.isAvailable(isDebugBuild: isDebug) }),
         .init(name: "WING Mixer Link", expected: .debugAndTestFlight, level: WingAvailability.level, isAvailable: { WingAvailability.isAvailable(isDebugBuild: $0, environment: $1) })
     ]
