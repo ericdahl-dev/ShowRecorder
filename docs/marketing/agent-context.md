@@ -8,7 +8,7 @@ Every marketing agent in `.claude/agents/` reads this file before a ShowRecorder
 
 **Audience.** Live sound engineers and FOH techs, gigging bands, church and worship tech teams, rehearsal recorders. They live in Facebook groups (X Air, XR18, X32 user groups), Reddit (r/livesound, r/audioengineering, r/WeAreTheMusicMakers) and forums. They are technical and allergic to hype: lead with what it does and what you need, show the files and the rig, answer questions plainly.
 
-**Status.** On the App Store (app id 6820213310) for iPhone and iPad; 1.2 with X32/M32 is in TestFlight; the Mac app is in TestFlight. ShowRecorder is built by one developer, Eric; posts go out as him, a person in the group, not as a brand.
+**Status.** On the App Store (app id 6820213310) for iPhone and iPad: 1.2, with X32/M32, since 2026-11-23. 1.3 is in TestFlight, and so is the Mac app. ShowRecorder is built by one developer, Eric; posts go out as him, a person in the group, not as a brand.
 
 **Voice for anything Eric posts.** Plain, specific, first person. No em dashes (use a spaced hyphen), no emoji, no exclamation points, no "let me know if you need anything" closers. American spelling. Group posts that read like ads get removed: be a useful member first.
 
