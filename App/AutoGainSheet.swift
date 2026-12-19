@@ -12,6 +12,14 @@ struct AutoGainSheet: View {
     private var autoGain: MixerGain { model.mixerGain }
     /// The `-autoGainDemo` screenshot flag shows sample results with no Mixer: there's nothing to Undo for real.
     private let isDemo = launchFlag("-autoGainDemo")
+    /// The routing check, opened from a channel auto-gain stopped on (#1400).
+    @State private var showingRouting = false
+
+    /// A channel whose level didn't follow its gain says "Check the Mixer's USB routing": offer the routing check
+    /// there, where it is on.
+    private var offersRoutingCheck: Bool {
+        !isDemo && model.offersRoutingCheck && autoGain.results.values.contains { if case .stopped = $0 { true } else { false } }
+    }
 
     var body: some View {
         NavigationStack {
@@ -39,7 +47,13 @@ struct AutoGainSheet: View {
                 #if os(iOS)
                 .navigationBarTitleDisplayMode(.inline)
                 #endif
-                .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+                .toolbar {
+                    ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+                    if offersRoutingCheck {
+                        ToolbarItem(placement: .primaryAction) { Button("Check USB Routing") { showingRouting = true } }
+                    }
+                }
+                .navigationDestination(isPresented: $showingRouting) { RoutingCheckView(model: model, outcome: nil) }
         }
         // A List has no size of its own; without this a Mac sheet shows it empty. Mac only: on an iPhone (402 pt wide on
         // a 17 Pro, 375 with Display Zoom) a 480 pt minimum made the sheet wider than the screen and cut off both

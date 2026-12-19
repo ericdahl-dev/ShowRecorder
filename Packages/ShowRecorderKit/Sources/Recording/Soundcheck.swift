@@ -61,18 +61,27 @@ public enum Soundcheck {
     /// - Parameters:
     ///   - expected: how many USB Channels the linked Mixer sends, when known.
     ///   - signal: what the test Take carried; nil before it ran.
-    public static func judgeChannels(usbChannelCount: Int, expected: Int?, signal: TakeSignal?) -> Step {
+    ///   - routing: the routing check's report (#1400), where the routing check is on and the Mixer's routing was read.
+    ///     A problem in it fails the step, and so does a USB Channel it can't check yet: never fine.
+    public static func judgeChannels(usbChannelCount: Int, expected: Int?, signal: TakeSignal?, routing: RoutingCheck.Report? = nil) -> Step {
         guard usbChannelCount > 0 else {
             return Step(kind: .channels, passed: false, message: "No audio interface is Ready. Choose the Mixer's audio interface in Settings.")
         }
         if let expected, usbChannelCount < expected {
             return Step(kind: .channels, passed: false, message: "The input sends \(usbChannelCount) USB Channels; the Mixer sends \(expected). On the Mixer, set the USB interface to \(expected)/\(expected) (X AIR Edit: Setup, Audio/Midi).")
         }
+        if let routing, let first = routing.problems.first ?? routing.cantCheck.first {
+            let more = routing.problems.count + routing.cantCheck.count - 1
+            return Step(kind: .channels, passed: false, message: more > 0 ? "\(first.message) The routing check lists \(more) more." : first.message)
+        }
         if let signal, signal.withSignal == 0, let loudest = signal.loudest, loudest.peakDbfs > VUMeter.floorDbfs {
             return Step(kind: .channels, passed: false, message: "No USB Channel went above \(Int(TakeSignal.thresholdDbfs)) dBFS. The loudest was USB \(loudest.usbChannel), at \(Int(loudest.peakDbfs.rounded())) dBFS. Speak or play into a channel, or raise its gain on the Mixer.")
         }
         guard let signal, signal.withSignal > 0 else {
             return Step(kind: .channels, passed: false, message: "No signal on any USB Channel. Play something through the Mixer and check its USB routing.")
+        }
+        if routing != nil {
+            return Step(kind: .channels, passed: true, message: "\(usbChannelCount) USB Channels, each carrying one input before the fader, \(signal.withSignal) with signal.")
         }
         return Step(kind: .channels, passed: true, message: "\(usbChannelCount) USB Channels, \(signal.withSignal) with signal.")
     }
@@ -132,11 +141,16 @@ public enum Soundcheck {
     ///
     /// Starting the Soundcheck Show ends any open Show first, as a new Show always does. `mixer` is nil when the input
     /// isn't an X Air or X32: Mixer Link isn't offered, so its step is skipped rather than failed (#365).
+    ///
+    /// The routing check (#1400): with `readRouting` (only where `RoutingCheckAvailability` is on), the Mixer's USB
+    /// routing is read once the test Take has stopped, never during it, judged with the Take's signal, and handed to
+    /// `routing` for the screen; the USB Channels step is judged from it too. Without it, nothing is read.
     @MainActor
     public static func run(
         sequencer: TakeSequencer, mixer: MixerLinkState?, sources: [Source], expectedUSBChannels: Int?, driveChosen: Bool,
-        allowance: TakeAllowance? = nil, takeLength: Duration = Soundcheck.takeLength, progress: (Step.Kind) -> Void = { _ in },
-        result: (Step) -> Void = { _ in }
+        allowance: TakeAllowance? = nil, takeLength: Duration = Soundcheck.takeLength, lastTwo: LastTwoUSBChannels = .inputs,
+        progress: (Step.Kind) -> Void = { _ in }, result: (Step) -> Void = { _ in },
+        readRouting: (() async -> RoutingCheck.Reading)? = nil, routing: (RoutingCheck.Outcome) -> Void = { _ in }
     ) async -> [Step] {
         let recorder = sequencer.recorder
         guard !recorder.isRecording else {
@@ -177,7 +191,17 @@ public enum Soundcheck {
         let showFolder = recorder.currentShow?.folder
 
         progress(.channels)
-        let channelsStep = judgeChannels(usbChannelCount: recorder.usbChannelCount, expected: expectedUSBChannels, signal: takeError == nil ? recorder.lastTakeSignal : nil)
+        let signal = takeError == nil ? recorder.lastTakeSignal : nil
+        var report: RoutingCheck.Report?
+        if let readRouting, !recorder.isRecording {
+            let reading = await readRouting()
+            let names = RoutingCheck.names(from: sources)
+            let withSignal = signal?.usbChannelsWithSignal
+            report = RoutingCheck.check(reading, lastTwo: lastTwo, names: names, localInputs: RoutingCheck.localInputs(of: mixer), withSignal: withSignal)
+            routing(RoutingCheck.Outcome(reading: reading, report: report,
+                                         signalRows: RoutingCheck.signalRows(usbChannelCount: recorder.usbChannelCount, names: names, withSignal: withSignal)))
+        }
+        let channelsStep = judgeChannels(usbChannelCount: recorder.usbChannelCount, expected: expectedUSBChannels, signal: signal, routing: report)
         let takeStep = takeError.map { Step(kind: .take, passed: false, message: $0) }
             ?? judgeTake(copies: recorder.copies, driveChosen: driveChosen)
         result(channelsStep)

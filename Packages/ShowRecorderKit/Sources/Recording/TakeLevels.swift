@@ -49,6 +49,12 @@ struct TakeLevels {
         summary.filter { $0.peakDbfs > thresholdDbfs }.count
     }
 
+    /// The USB Channels (from 1) that peaked above `thresholdDbfs` during the Take, recorded or not: the routing check's
+    /// rows say which carried signal (#1400).
+    func usbChannelsWithSignal(thresholdDbfs: Double = TakeSignal.thresholdDbfs) -> Set<Int> {
+        Set(summary.enumerated().filter { $0.element.peakDbfs > thresholdDbfs }.map { $0.offset + 1 })
+    }
+
     private static func dbfs(_ linear: Double) -> Double {
         linear > 0 ? max(20 * log10(linear), VUMeter.floorDbfs) : VUMeter.floorDbfs
     }

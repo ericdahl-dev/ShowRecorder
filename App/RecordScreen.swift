@@ -1097,13 +1097,53 @@ final class RecordScreenModel {
     /// What the latest move to the Drive did, Take by Take (#630).
     var showingMoves = false
 
-    /// Runs the Soundcheck with what the Mixer Link and the Drive know right now.
-    func runSoundcheck(progress: (Soundcheck.Step.Kind) -> Void, result: (Soundcheck.Step) -> Void) async -> [Soundcheck.Step] {
+    /// Runs the Soundcheck with what the Mixer Link and the Drive know right now. Where the routing check is on (#1400),
+    /// it reads the Mixer's USB routing after the test Take and hands the check to `routing`.
+    func runSoundcheck(progress: (Soundcheck.Step.Kind) -> Void, result: (Soundcheck.Step) -> Void,
+                       routing: (RoutingCheck.Outcome) -> Void = { _ in }) async -> [Soundcheck.Step] {
         await Soundcheck.run(
             sequencer: sequencer, mixer: mixer.state, sources: linkedSources,
             expectedUSBChannels: mixer.capabilities?.usbChannelCount, driveChosen: drive.status != .notChosen,
-            allowance: currentAllowance(), progress: progress, result: result)
+            allowance: currentAllowance(), progress: progress, result: result,
+            readRouting: offersRoutingCheck ? { [weak self] in await self?.readUSBRouting() ?? .notOffered } : nil, routing: routing)
     }
+
+    // MARK: Routing check (#1400)
+
+    /// The routing check replaces the Soundcheck's USB Channels step, only where `RoutingCheckAvailability` is on.
+    var offersRoutingCheck: Bool { RoutingCheckAvailability.isAvailableInThisBuild }
+
+    /// What reads and writes the linked Mixer's USB routing: the Mixer Link's gain control, which for an X Air or X32 is
+    /// the connected driver itself (ShowKit's `MixerDriver where Self: GainControl` returns `self`, and
+    /// `DetectingMixerDriver` hands over the driver it chose). So it is offered exactly when gain is: the linked Mixer
+    /// is the Ready family and taken as the one plugged in by USB (#1018), never a stale Link's or another desk's. Nil
+    /// for the WING and every other Mixer. A named ShowKit accessor would say this outright (a follow-up).
+    var usbRoutingControl: (any USBRoutingControl)? { mixer.gainControl as? any USBRoutingControl }
+
+    /// The linked Mixer's USB routing as the routing check reads it. Never during a Take.
+    func readUSBRouting() async -> RoutingCheck.Reading {
+        guard !recorder.isRecording else { return .unreadable("A Take is running. Stop it first.") }
+        guard let control = usbRoutingControl else { return .notOffered }
+        do throws(MixerLinkProblem) {
+            return .routing(try await control.usbRouting())
+        } catch {
+            return .unreadable(MixerLinkWording.text(for: error))
+        }
+    }
+
+    /// The routing check opened on its own (from auto-gain's "Check the Mixer's USB routing"): the routing as it is now,
+    /// with no test Take, so no signal.
+    func routingCheckNow() async -> RoutingCheck.Outcome {
+        let reading = await readUSBRouting()
+        let names = RoutingCheck.names(from: linkedSources)
+        return RoutingCheck.Outcome(
+            reading: reading,
+            report: RoutingCheck.check(reading, names: names, localInputs: RoutingCheck.localInputs(of: mixer.state)),
+            signalRows: RoutingCheck.signalRows(usbChannelCount: recorder.usbChannelCount, names: names, withSignal: nil))
+    }
+
+    /// The Ready Mixer's recording guide on showrecorder.app, or the guides page.
+    var routingGuideURL: URL { RoutingCheck.guideURL(slug: RoutingCheck.guideSlug(for: mixerLinkFamily)) }
 
     func perform(_ action: ScreenAlert.Action) {
         switch action {
