@@ -39,8 +39,8 @@ struct RoutingCheckTests {
         #expect(report.cantCheck.isEmpty)
         #expect(report.isFine)
         #expect(report.rows.map(\.usbChannel) == Array(1...32))
-        #expect(report.rows[0].label == "USB 1 ← Input 1")
-        #expect(report.rows[31].label == "USB 32 ← Input 32")
+        #expect(report.rows[0].label == "USB 1 ← Local In 1")
+        #expect(report.rows[31].label == "USB 32 ← Local In 32")
         #expect(report.rows.allSatisfy { !$0.isEmptySocket })
     }
 
@@ -63,7 +63,7 @@ struct RoutingCheckTests {
         #expect(labels[0] == "USB 1 ← AES50 A 1")
         #expect(labels[8] == "USB 9 ← Output 1")
         #expect(labels[16] == "USB 17 ← Card input 1")
-        #expect(labels[24...27] == ["USB 25 ← Nothing", "USB 26 ← Aux in 1", "USB 27 ← Monitor L", "USB 28 ← Input 1"])
+        #expect(labels[24...27] == ["USB 25 ← Nothing", "USB 26 ← Aux in 1", "USB 27 ← Monitor L", "USB 28 ← Local In 1"])
     }
 
     @Test("Each row says whether it had signal in the test Take, and nothing when that isn't known")
