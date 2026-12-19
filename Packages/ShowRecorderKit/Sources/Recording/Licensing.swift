@@ -188,12 +188,13 @@ public struct Licensing: Equatable, Sendable {
     }
 
     /// The offer that is due on `occasion`, if any. `offers` remembers what was offered, so each comes as often as
-    /// `ProOffers` allows. The Drive and generic-names moments and the Trial on its own are judged as the record press
-    /// is; the Trial's last-days note (#961) and the first-Show offer (#969) from the plan as owned.
+    /// `ProOffers` allows. The Drive and generic-names moments are judged as the record press is; the Trial on its own
+    /// (#1411, the same answer as Settings), the Trial's last-days note (#961) and the first-Show offer (#969) from the plan
+    /// as owned.
     public func offerDue(_ occasion: Occasion, offers: inout ProOffers) -> Offer? {
         switch occasion {
         case .launch(let alreadyOffered, let recording, let proPrice, let anotherSheetOpen):
-            let due = recordPress.offersTrial(
+            let due = asOwned.offersTrial(
                 alreadyOffered: alreadyOffered, recording: recording, proPrice: proPrice, anotherSheetOpen: anotherSheetOpen)
             return due ? .trial : nil
         case .takeStopped(let show, let isRecording, let driveConnected, let mixerNamed):
