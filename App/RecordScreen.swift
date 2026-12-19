@@ -1155,8 +1155,11 @@ final class RecordScreenModel {
     /// "Set it up for recording" and its Undo (#1400), kept here so closing the routing check loses nothing.
     let routingFix = RoutingFix()
 
-    /// What the standard routing puts on the X Air's USB 17-18.
-    var routingLastTwo: LastTwoUSBChannels { .inputs }
+    /// What the standard routing puts on the X Air's USB 17-18 (#1400): the inputs (aux in L/R, the default) or the main
+    /// mix, kept between launches. The X32 offers only the inputs on 31-32 for now (#1406).
+    var routingLastTwo: LastTwoUSBChannels = LastTwoUSBChannelsSetting.load() {
+        didSet { LastTwoUSBChannelsSetting.save(routingLastTwo) }
+    }
 
     /// The Ready Mixer's recording guide on showrecorder.app, or the guides page.
     var routingGuideURL: URL { RoutingCheck.guideURL(slug: RoutingCheck.guideSlug(for: mixerLinkFamily, model: RoutingCheck.model(of: mixer.state))) }
