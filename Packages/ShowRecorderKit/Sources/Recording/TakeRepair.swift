@@ -135,8 +135,17 @@ final class TakeRepair {
         // full stays as it is, with its Gaps. A Copy Stop gave up on isn't read here, on the main thread (#652).
         let reserve = SpaceReserve(channelCount: metadata.recordedChannelCount, sampleRate: metadata.sampleRate)
         let healthy = copies.filter { !abandoned.contains($0.kind) }
+        // Copies on one volume (#992) grow into its free space together: each is checked with what those before it on that
+        // volume (the Device first) will add. A Copy whose volume is unknown is checked alone, as before.
+        var growing: [VolumeID: Int64] = [:]
         let skip = Set(healthy.filter { copy in
-            reserve.wouldBreach(free: freeSpace(copy.folder), adding: Self.bytesToExtend(copy, in: healthy, metadata: metadata))
+            let extra = Self.bytesToExtend(copy, in: healthy, metadata: metadata)
+            guard extra > 0 else { return false }
+            let id = volume(copy.folder)
+            let before = id.flatMap { growing[$0] } ?? 0
+            if reserve.wouldBreach(free: freeSpace(copy.folder), adding: before + extra) { return true }
+            if let id { growing[id] = before + extra }
+            return false
         }.map(\.kind)).union(abandoned)
         pending += 1
         isRunning = true

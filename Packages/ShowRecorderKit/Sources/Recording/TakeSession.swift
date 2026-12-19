@@ -481,11 +481,21 @@ final class TakeSession {
         // Keep 60 s of audio free on each Destination. A Copy that's short stops cleanly while another
         // has room; when the last healthy one is short the Take finalizes, before anything fills.
         let reserve = SpaceReserve(channelCount: metadata.recordedChannelCount, sampleRate: info.sampleRate)
+        // Copies on one volume (#992), a Drive folder on the Device itself, drain it together: each keeps its reserve there.
+        let writers = SharedVolume.writers(spaceFolders, volume: readVolume ?? volume)
+        func isLow(_ folder: URL) -> Bool { reserve.isLow(free: freeSpace(folder), writers: writers[folder] ?? 1) }
         let healthy = copies.filter { !$0.writer.hasFailed }
-        let low = healthy.filter { reserve.isLow(free: freeSpace($0.folder)) }
+        let low = healthy.filter { isLow($0.folder) }
         if !low.isEmpty {
-            if low.count == healthy.count { return .outOfSpace }
-            for copy in low {
+            var retiring = low
+            if low.count == healthy.count {
+                // All short only because they share a volume: one of them alone still has room for its own reserve. The
+                // first such (the Device) records on and the rest retire, so the volume drains at one Copy's rate. Where
+                // none has room alone, the Take ends, as before.
+                guard let keep = healthy.first(where: { !reserve.isLow(free: freeSpace($0.folder)) }) else { return .outOfSpace }
+                retiring = low.filter { $0.kind != keep.kind }
+            }
+            for copy in retiring {
                 capture.stopFeeding(copy.feed)
                 copy.writer.retire()
             }
@@ -493,7 +503,7 @@ final class TakeSession {
         if let standby {
             // A stand-in keeps the Device's space reserve like a Copy: short of it, it stops cleanly; when the Drive
             // is gone too, the Take ends.
-            if standby.start != nil, !standby.writer.hasFailed, reserve.isLow(free: freeSpace(standby.folder)) {
+            if standby.start != nil, !standby.writer.hasFailed, isLow(standby.folder) {
                 if healthy.isEmpty { return .outOfSpace }
                 capture.stopFeeding(standby.feed)
                 standby.writer.retire()
@@ -675,6 +685,12 @@ final class TakeSession {
         var alongside: [URL] = []
         /// False for the job that starts a Take (#914): it never writes the Device's `Show.json`.
         var writesDeviceShow = true
+
+        /// Whether the Drive at `folder` lacks room for the reserve: its own, and that of each Copy already writing to its
+        /// volume (#992), so a Drive folder on the Device joins only with room for both.
+        func isShort(_ folder: URL) -> Bool {
+            reserve.isLow(free: freeSpace(folder), writers: SharedVolume.writers(joining: folder, alongside: alongside, volume: volume))
+        }
     }
 
     /// What the file work made, for the wiring on the main actor to take up.
@@ -755,7 +771,7 @@ final class TakeSession {
             let folder: URL
             if job.old == nil {
                 guard !job.cancel.isCanceled else { throw AttachCanceled() }
-                guard !job.reserve.isLow(free: job.freeSpace(access.folder)) else { access.end(); return nil }
+                guard !job.isShort(access.folder) else { access.end(); return nil }
                 // A cancel that came while the stick was answering stops the job before it writes anything.
                 guard !job.cancel.isCanceled else { throw AttachCanceled() }
                 folder = try show.joinDrive(access.folder, writingDevice: job.writesDeviceShow)
@@ -766,7 +782,7 @@ final class TakeSession {
                 folder = access.folder
                     .appending(path: show.name, directoryHint: .isDirectory)
                     .appending(path: TakeMetadata.name(take: show.takeCount), directoryHint: .isDirectory)
-                guard FileManager.default.fileExists(atPath: folder.path), !job.reserve.isLow(free: job.freeSpace(folder)) else {
+                guard FileManager.default.fileExists(atPath: folder.path), !job.isShort(folder) else {
                     access.end()
                     return nil
                 }
