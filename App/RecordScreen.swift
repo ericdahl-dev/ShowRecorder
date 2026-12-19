@@ -340,7 +340,7 @@ struct RecordScreen: View {
                 RecordButtonLabel(isRecording: model.recorder.isRecording, size: size)
             }
             .buttonStyle(.plain)
-            .disabled(!model.recorder.isReady || model.speedTest.isRunning || model.noChannelArmed)
+            .disabled(!model.recorder.isReady || model.speedTest.isRunning || model.routingFix.isWriting || model.noChannelArmed)
             .accessibilityLabel(model.recorder.isRecording ? "Stop \(model.takeTitle)" : "Record")
         }
     }
@@ -765,8 +765,11 @@ final class RecordScreenModel {
     private(set) var micDenied = false
     /// When the running Take started, for the elapsed time.
     var takeStartedAt: Date? { sequencer.takeStartedAt }
-    /// A Take is running, or its Stems are still being written (#652): the Show can't change and no Take can start.
-    var takeBusy: Bool { recorder.isRecording || recorder.isStarting || startRequested || recorder.isFinishing || speedTest.isRunning }
+    /// A Take is running, or its Stems are still being written (#652): the Show can't change and no Take can start. So
+    /// too while the Mixer's USB routing is being set up (#1400).
+    var takeBusy: Bool {
+        recorder.isRecording || recorder.isStarting || startRequested || recorder.isFinishing || speedTest.isRunning || routingFix.isWriting
+    }
     /// The speed test starts only when nothing else is using the Drive: no Take, no Repair.
     var speedTestMayStart: Bool { !takeBusy && !recorder.isRepairing }
     #if os(iOS)
@@ -1145,7 +1148,8 @@ final class RecordScreenModel {
             reading: reading,
             report: RoutingCheck.check(reading, lastTwo: routingLastTwo, names: names, localInputs: RoutingCheck.localInputs(of: mixer.state),
                                        withSignal: withSignal),
-            signalRows: RoutingCheck.signalRows(usbChannelCount: recorder.usbChannelCount, names: names, withSignal: withSignal))
+            signalRows: RoutingCheck.signalRows(usbChannelCount: recorder.usbChannelCount, names: names, withSignal: withSignal),
+            mixer: readOn)
     }
 
     /// "Set it up for recording" and its Undo (#1400), kept here so closing the routing check loses nothing.
@@ -1260,8 +1264,15 @@ final class RecordScreenModel {
         mixerGain.takeAllowance = { [weak self] in self?.recorder.takeAllowance }
         mixerGain.allowsAutoGain = { [weak self] in self?.pro.licensing().canUse(.autoGain) ?? true }
         // "Set it up for recording" (#1400): through the same control the routing check reads with, never during a Take.
-        routingFix.isRecording = { [weak self] in self?.recorder.isRecording ?? false }
+        routingFix.isRecording = { [weak self] in
+            guard let self else { return false }
+            return RoutingFix.takeUnderWay(isRecording: recorder.isRecording, isStarting: recorder.isStarting, startRequested: startRequested)
+        }
         routingFix.mixerName = { [weak self] in self?.linkedMixer }
+        routingFix.read = { [weak self] in
+            guard let control = self?.usbRoutingControl else { throw MixerLinkProblem.other("The Mixer Link is down.") }
+            return try await control.usbRouting()
+        }
         routingFix.write = { [weak self] routing in
             guard let control = self?.usbRoutingControl else { throw MixerLinkProblem.other("The Mixer Link is down.") }
             return try await control.setUSBRouting(routing)
@@ -1315,6 +1326,8 @@ final class RecordScreenModel {
 
     func record() {
         guard !speedTest.isRunning, !recorder.isStarting, !recorder.isRecording, !startRequested, !noChannelArmed else { return }
+        // The Mixer's USB routing is being written (#1400): a Take now would record it changing partway.
+        guard routingFix.refusesTakeStart == nil else { return }
         // Freeze whatever the Mixer Link knows right now, and what the tier allows, into the Take (Show-Safe
         // Promise: judged only here, never during the Take).
         let sources = linkedSources, allowance = currentAllowance()

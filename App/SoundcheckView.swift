@@ -120,16 +120,12 @@ struct RoutingCheckView: View {
     /// From the Soundcheck; nil reads the Mixer when the screen opens.
     @State var outcome: RoutingCheck.Outcome?
     /// The changes to confirm, while the confirm sheet is up.
-    @State private var confirming: Confirming?
-
-    struct Confirming: Identifiable {
-        let current: USBSendRouting
-        let changes: USBSendRouting
-        var id: Int { 0 }
-    }
+    @State private var confirming: RoutingFix.Confirmation?
 
     private var fix: RoutingFix { model.routingFix }
-    private var recording: Bool { model.recorder.isRecording }
+    private var recording: Bool {
+        RoutingFix.takeUnderWay(isRecording: model.recorder.isRecording, isStarting: model.recorder.isStarting, startRequested: model.startRequested)
+    }
 
     var body: some View {
         List {
@@ -137,7 +133,7 @@ struct RoutingCheckView: View {
             if let outcome {
                 if let report = outcome.report {
                     findings(report)
-                    if case .routing(let current) = outcome.reading { setUp(current) }
+                    if case .routing(let current) = outcome.reading { setUp(current, readOn: outcome.mixer) }
                     Section("USB Channels") {
                         ForEach(report.rows) { row in
                             channelRow(row.label, hadSignal: row.hadSignal, note: row.isEmptySocket ? "This model has no such input" : nil)
@@ -171,11 +167,13 @@ struct RoutingCheckView: View {
         #endif
         .task { if outcome == nil { outcome = await model.routingCheckNow() } }
         .sheet(item: $confirming) { confirming in
-            RoutingFixConfirmSheet(lines: RoutingFix.changeLines(confirming.changes, from: confirming.current), mixer: model.linkedMixer) {
+            RoutingFixConfirmSheet(lines: confirming.lines, mixer: confirming.mixer) {
                 self.confirming = nil
                 Task {
-                    await fix.setUp(from: confirming.current, lastTwo: model.routingLastTwo)
+                    await fix.setUp(confirming, lastTwo: model.routingLastTwo)
                     outcome = await model.routingCheckNow(keepingSignalOf: outcome)
+                    // The routing changed on the Mixer since the check: the changes as they are now, to confirm again.
+                    if let again = fix.reconfirm { self.confirming = again }
                 }
             }
             .showRecorderAppearance(model.appearance)
@@ -185,13 +183,13 @@ struct RoutingCheckView: View {
     /// "Set it up for recording" and Undo (#1400). Never offered during a Take; the fix refuses one that starts while
     /// the confirm sheet is up, too.
     @ViewBuilder
-    private func setUp(_ current: USBSendRouting) -> some View {
-        let changes = RoutingFix.changes(to: current, lastTwo: model.routingLastTwo)
-        let offered = model.usbRoutingControl != nil && RoutingFix.offersSetUp(changes: changes, isRecording: recording)
+    private func setUp(_ current: USBSendRouting, readOn mixer: String?) -> some View {
+        let confirmation = RoutingFix.confirmation(for: current, mixer: mixer, lastTwo: model.routingLastTwo)
+        let offered = model.usbRoutingControl != nil && RoutingFix.offersSetUp(changes: confirmation?.changes, isRecording: recording)
         if offered || fix.canUndo || fix.message != nil {
             Section {
-                if offered, let changes {
-                    Button("Set It Up for Recording…") { confirming = Confirming(current: current, changes: changes) }
+                if offered, let confirmation {
+                    Button("Set It Up for Recording…") { confirming = confirmation }
                         .disabled(fix.isWriting)
                 }
                 if fix.canUndo {
