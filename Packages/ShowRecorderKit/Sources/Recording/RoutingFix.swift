@@ -38,11 +38,11 @@ public final class RoutingFix {
 
     public var canUndo: Bool { undoRouting != nil }
 
-    static let takeRunning = "Not during a Take. Stop the Take first."
+    nonisolated static let takeRunning = "Not during a Take. Stop the Take first."
 
     /// The writes that make `current` the standard routing, with `lastTwo` on the X Air (the X32 offers only the inputs
     /// there, #1406); nil when there is nothing to change.
-    public static func changes(to current: USBSendRouting, lastTwo: LastTwoUSBChannels) -> USBSendRouting? {
+    nonisolated public static func changes(to current: USBSendRouting, lastTwo: LastTwoUSBChannels) -> USBSendRouting? {
         let standard: USBSendRouting = switch current {
         case .xAir: .xAir(.standard(lastTwo: lastTwo))
         case .x32: .x32(.standard())
@@ -52,13 +52,13 @@ public final class RoutingFix {
     }
 
     /// Whether to offer "Set it up for recording": something to change, and no Take running.
-    public static func offersSetUp(changes: USBSendRouting?, isRecording: Bool) -> Bool {
+    nonisolated public static func offersSetUp(changes: USBSendRouting?, isRecording: Bool) -> Bool {
         changes != nil && !isRecording
     }
 
     /// The changes in plain words, shown before anything is written: "USB 3: Bus 1 → Ch 3", "USB 5: Ch 5 (POST) → Ch 5
     /// (AIN)" (the tap as X AIR Edit names it, only when it changes), "USB 25-32: Nothing → Input 25-32" (an X32 block).
-    public static func changeLines(_ changes: USBSendRouting, from current: USBSendRouting) -> [String] {
+    nonisolated public static func changeLines(_ changes: USBSendRouting, from current: USBSendRouting) -> [String] {
         let before = Dictionary(uniqueKeysWithValues: current.channels.map { ($0.usbChannel, $0) })
         switch (changes, current) {
         case (.xAir(let wanted), .xAir(let read)):
@@ -84,13 +84,13 @@ public final class RoutingFix {
     }
 
     /// The X Air's tap names, as X AIR Edit shows them.
-    static func tapName(_ tap: Int) -> String {
+    nonisolated static func tapName(_ tap: Int) -> String {
         let names = ["AIN", "AIN+M", "IN", "IN+M", "PREEQ", "PREEQ+M", "POSTEQ", "POSTEQ+M", "PRE", "PRE+M", "POST"]
         return names.indices.contains(tap) ? names[tap] : "tap \(tap)"
     }
 
     /// Eight sources as one: "Nothing", "Input 25-32", or the first and last.
-    static func span(_ names: [String]) -> String {
+    nonisolated static func span(_ names: [String]) -> String {
         guard let first = names.first, let last = names.last else { return "" }
         if names.allSatisfy({ $0 == first }) { return first }
         func split(_ name: String) -> (String, Int)? {
@@ -107,7 +107,7 @@ public final class RoutingFix {
 
     /// The USB Channels a routing's writes land on: the X Air's sends, the X32's blocks, and the user outs and ins those
     /// blocks carry in `written`.
-    static func usbChannels(of routing: USBSendRouting, written: USBSendRouting) -> [Int] {
+    nonisolated static func usbChannels(of routing: USBSendRouting, written: USBSendRouting) -> [Int] {
         switch (routing, written) {
         case (.xAir(let left), _):
             return left.sends.keys.sorted()
@@ -127,7 +127,7 @@ public final class RoutingFix {
         }
     }
 
-    static func unconfirmedMessage(_ usbs: [Int]) -> String {
+    nonisolated static func unconfirmedMessage(_ usbs: [Int]) -> String {
         "Couldn't confirm \(RoutingCheck.usbList(usbs)): the Mixer didn't read \(usbs.count == 1 ? "it" : "them") back as written. Check \(usbs.count == 1 ? "it" : "them") on the Mixer, or try again."
     }
 
