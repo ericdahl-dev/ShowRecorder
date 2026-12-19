@@ -2,13 +2,13 @@
 
 Every marketing agent in `.claude/agents/` reads this file before a ShowRecorder task. It overrides the agent's generic advice where they conflict. Edit it here, once, for all of them.
 
-**The product.** ShowRecorder records every channel of a digital mixer to an iPhone, iPad or Mac over USB: one 24-bit WAV per channel, named from the mixer (`03 Snare.wav`), with a second copy on a USB drive, markers, Pre-roll, a Show report and a Reaper project. No recording laptop at the gig. Mixers: Behringer X Air (XR18, MR18) and, from 1.2, Behringer X32 and Midas M32 for names and colors over Wi-Fi; other class-compliant USB interfaces record without names. Facts to quote come from `README.md`, `website/lib/llms.ts` and `docs/app-store/listing.md`; never invent a feature, mixer, channel count, rating or download number.
+**The product.** ShowRecorder records every channel of a digital mixer to an iPhone, iPad or Mac over USB: one 24-bit WAV per channel, named from the mixer (`03 Snare.wav`), with a second copy on a USB drive, markers, Pre-roll, a Show report and a Reaper project. No recording laptop at the gig. Mixers: Behringer X Air (XR18, MR18) and, from 1.1, Behringer X32 and Midas M32 for names and colors over the network (X32/M32 so far tested only against an emulator, not a real mixer: never imply otherwise); other class-compliant USB interfaces record without names. Facts to quote come from `README.md`, `website/lib/llms.ts` and `docs/app-store/listing.md`; never invent a feature, mixer, channel count, rating or download number.
 
 **Pricing.** Free records every channel (generic names, 3 markers per Take). Pro is a one-time purchase, shared with family, no subscription, with a 14-day Trial. Read the current price from `website/lib/price.ts`; don't hardcode it. The Show-Safe Promise: a Take never stops because of a trial, a limit or a license.
 
 **Audience.** Live sound engineers and FOH techs, gigging bands, church and worship tech teams, rehearsal recorders. They live in Facebook groups (X Air, XR18, X32 user groups), Reddit (r/livesound, r/audioengineering, r/WeAreTheMusicMakers) and forums. They are technical and allergic to hype: lead with what it does and what you need, show the files and the rig, answer questions plainly.
 
-**Status.** On the App Store (app id 6820213310) for iPhone and iPad: 1.2, with X32/M32, since 2026-11-23. 1.3 is in TestFlight, and so is the Mac app. ShowRecorder is built by one developer, Eric; posts go out as him, a person in the group, not as a brand.
+**Status.** On the App Store (app id 6820213310) for iPhone and iPad: 1.2 since 2026-11-23 (X32/M32 since 1.1). 1.3 is in TestFlight, and so is the Mac app. ShowRecorder is built by one developer, Eric; posts go out as him, a person in the group, not as a brand.
 
 **Voice for anything Eric posts.** Plain, specific, first person. No em dashes (use a spaced hyphen), no emoji, no exclamation points, no "let me know if you need anything" closers. American spelling. Group posts that read like ads get removed: be a useful member first.
 
