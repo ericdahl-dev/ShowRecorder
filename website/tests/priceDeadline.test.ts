@@ -100,7 +100,7 @@ describe("priceCopy rewrites every way the site states the price", () => {
 
   it.each([
     ["Pro is a one-time purchase at a launch price of $4.99, and the Trial", "Pro is a one-time purchase at $9.99, and the Trial"],
-    ["Pro is a one-time $4.99 at its launch price, with a 14-day Trial.", "Pro is a one-time $9.99, with a 14-day Trial."],
+    ["Pro is a one-time $4.99 at its launch price, with a 14-day Trial.", "Pro is a one-time $9.99 purchase, with a 14-day Trial."],
     ["Pro is a one-time $4.99 purchase at its launch price, with no subscription.", "Pro is a one-time $9.99 purchase, with no subscription."],
     ["Pro is a one-time in-app purchase, $4.99 in the US at its launch price.", "Pro is a one-time in-app purchase, $9.99 in the US."],
     ["At a launch price, shared with Family Sharing and across your devices", "Shared with Family Sharing and across your devices"],
@@ -174,6 +174,12 @@ describe("the page wiring", () => {
     const layout = read("app/layout.tsx");
     expect(layout).toContain("PRICE_SWITCH_SCRIPT");
     expect(read("components/Header.tsx")).toContain("<PriceBanner />");
+  });
+
+  it("keeps Skip to content as the first tab stop, before the banner link", () => {
+    const header = read("components/Header.tsx");
+    expect(header.indexOf('className="skip-link"')).toBeGreaterThan(-1);
+    expect(header.indexOf('className="skip-link"')).toBeLessThan(header.indexOf("<PriceBanner />"));
   });
 
   it("the CSS hides the banner and swaps the prices under the raised class", () => {
