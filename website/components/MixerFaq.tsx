@@ -1,4 +1,5 @@
 import type { Faq } from "@/lib/mixerFaqs";
+import { PriceText } from "@/components/PriceText";
 
 // The questions at the end of a mixer page (#704). The page's FAQPage JSON-LD (lib/structuredData.ts) is built
 // from the same list, so the structured data matches what is shown.
@@ -11,7 +12,9 @@ export function MixerFaq({ faqs }: { faqs: readonly Faq[] }) {
           {faqs.map((f) => (
             <div className="faq__item" key={f.q}>
               <h3>{f.q}</h3>
-              <p>{f.a}</p>
+              <p>
+                <PriceText text={f.a} />
+              </p>
             </div>
           ))}
         </div>

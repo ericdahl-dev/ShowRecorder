@@ -3,9 +3,9 @@
 // the page change. CI's "Page dates" check fails a pull request that leaves an edited page at its old date
 // (website/README.md, "Page dates").
 export const PAGE_DATES: Record<string, string> = {
-  "/": "2026-12-12",
+  "/": "2026-12-19",
   "/changelog": "2026-12-16",
-  "/compare": "2026-12-04",
+  "/compare": "2026-12-19",
   "/docs": "2026-12-16",
   "/docs/apple-watch": "2026-12-03",
   "/docs/arming-channels": "2026-12-16",
@@ -14,13 +14,13 @@ export const PAGE_DATES: Record<string, string> = {
   "/docs/getting-started": "2026-12-04",
   "/docs/markers-and-pre-roll": "2026-10-29",
   "/docs/mixer-link": "2026-10-16",
-  "/docs/pricing": "2026-11-07",
+  "/docs/pricing": "2026-12-19",
   "/docs/templates": "2026-12-16",
   "/docs/troubleshooting": "2026-12-05",
   "/docs/usb-cable-and-setup": "2026-12-14",
   "/docs/usb-drive": "2026-10-16",
   "/docs/what-gets-recorded": "2026-11-02",
-  "/features": "2026-12-12",
+  "/features": "2026-12-19",
   "/guides/best-app-record-digital-mixer-iphone": "2026-11-07",
   "/guides/record": "2026-12-12",
   "/guides/record-gig-without-laptop": "2026-12-05",
@@ -44,8 +44,8 @@ export const PAGE_DATES: Record<string, string> = {
   "/guides/record/yamaha-mgx": "2026-12-12",
   "/guides/record/yamaha-tf": "2026-12-12",
   "/guides/record/zoom-l12": "2026-12-12",
-  "/mixers/x32": "2026-12-12",
-  "/mixers/xr18": "2026-12-12",
+  "/mixers/x32": "2026-12-19",
+  "/mixers/xr18": "2026-12-19",
   "/privacy": "2026-12-04",
   "/support": "2026-12-05",
 };

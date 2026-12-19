@@ -1478,3 +1478,70 @@ footer.closing.site-footer > .wrap {
     min-height: 320px;
   }
 }
+
+/* Pro price banner (components/PriceBanner.tsx, lib/price.ts). It sits in the fixed header, above the bar, so --nav
+   (the kit's header height, which the hero, anchors and the phone sheet all read) grows by the banner's height and
+   nothing is covered. From the cutoff the head script puts .pro-price-raised on <html> before the first paint: the
+   banner and its height go, and every price written by PriceText shows its new wording. The bar heights repeat the
+   kit's (system.css: 72px, and 56px on a phone). */
+:root {
+  --price-banner: 36px;
+  --nav: calc(72px + var(--price-banner));
+}
+@media (max-width: 639px) {
+  :root {
+    --price-banner: 52px;
+    --nav: calc(56px + var(--price-banner));
+  }
+}
+:root.pro-price-raised {
+  --price-banner: 0px;
+}
+.nav {
+  padding-top: var(--price-banner);
+}
+.price-banner {
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: var(--price-banner);
+  margin: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 var(--gut, 24px);
+  background: var(--p-accent);
+  color: var(--p-accent-ink);
+  font-size: var(--t-small);
+  line-height: 18px;
+  font-weight: 500;
+  text-align: center;
+}
+/* A class keeps the kit's gradient link underline (motion.css, p a:not([class])) off the banner: in a flex item it runs the
+   full width. A plain text underline follows the words on both lines. */
+.price-banner__link {
+  color: inherit;
+  background: none;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.price-banner__link:focus-visible {
+  outline: 2px solid var(--p-accent-ink);
+  outline-offset: 2px;
+}
+@media (max-width: 639px) {
+  .price-banner {
+    font-size: 13px;
+  }
+}
+:root.pro-price-raised .price-banner {
+  display: none;
+}
+[data-pro-price="regular"] {
+  display: none;
+}
+:root.pro-price-raised [data-pro-price="launch"] {
+  display: none;
+}
+:root.pro-price-raised [data-pro-price="regular"] {
+  display: inline;
+}

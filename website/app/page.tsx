@@ -3,6 +3,7 @@ import { AppStoreBadge } from "@/components/AppStoreBadge";
 import { BetaLink } from "@/components/BetaLink";
 import { GetBand } from "@/components/GetBand";
 import { Arrow } from "@/components/Header";
+import { PriceText } from "@/components/PriceText";
 import { Screenshot } from "@/components/Screenshot";
 import { ShowWindow } from "@/components/ShowWindow";
 import { SignupForm } from "@/components/SignupForm";
@@ -467,10 +468,17 @@ export default function Home() {
                 className={p.title === "Pro" ? "card card--plan span-4 is-featured" : "card card--plan span-4"}
               >
                 <h3>{p.title}</h3>
-                <p className="price">{p.price}</p>
+                <p className="price">
+                  {/* One flex item: the kit's .price is a flex row with a gap. */}
+                  <span>
+                    <PriceText text={p.price} />
+                  </span>
+                </p>
                 <ul>
                   {p.items.map((item) => (
-                    <li key={item}>{item}</li>
+                    <li key={item}>
+                      <PriceText text={item} />
+                    </li>
                   ))}
                 </ul>
               </div>
@@ -556,7 +564,7 @@ function FaqColumns({ items }: { items: typeof faqs }) {
           {column.map((f) => (
             <div className="faq__item" key={f.q}>
               <h3>{f.q}</h3>
-              <p>{f.node ?? f.a}</p>
+              <p>{f.node ?? <PriceText text={f.a} />}</p>
             </div>
           ))}
         </div>
