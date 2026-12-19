@@ -46,6 +46,8 @@ public struct StatusChip: Equatable, Identifiable, Sendable {
     ///     shows one of the Device and Drive chips (#550); the Device, on Pro, shows the Device chip alone, so a missing or
     ///     unset Drive never warns.
     ///   - driveAllowed: whether a Take pressed now would also go to the Drive (`License.allowsDrive`, #705).
+    ///   - driveSharesDeviceVolume: the Drive folder is on the Device's own volume (#992, `SharedVolumeAvailability`): while
+    ///     both Copies are written there, each chip's time left counts the two against that one free space.
     public static func make(
         usbChannelCount: Int,
         deviceAvailableBytes: Int64,
@@ -54,12 +56,19 @@ public struct StatusChip: Equatable, Identifiable, Sendable {
         copies: TakeCopies,
         sampleRate: Int = 48_000,
         recordTo: RecordTo = .both,
-        driveAllowed: Bool = true
+        driveAllowed: Bool = true,
+        driveSharesDeviceVolume: Bool = false
     ) -> [StatusChip] {
         func stopped(_ kind: DestinationKind) -> Bool { copies.isRunning && copies[kind] == .interrupted }
         func full(_ kind: DestinationKind) -> Bool { copies.isRunning && copies[kind] == .full }
+        var driveAvailable: Bool { if case .available = drive { true } else { false } }
+        // Both Copies written to the Device's one volume (#992): during a Take, while both record; between Takes, when a Take
+        // pressed now would write both.
+        let bothOnOneVolume = driveSharesDeviceVolume && (copies.isRunning
+            ? copies[.device] == .recording && copies[.drive] == .recording
+            : recordTo == .both && driveAllowed && driveAvailable)
         func timeLeft(_ bytes: Int64) -> TimeLeft {
-            TimeLeft(availableBytes: bytes, usbChannelCount: usbChannelCount, sampleRate: sampleRate)
+            TimeLeft(availableBytes: bytes, usbChannelCount: usbChannelCount, sampleRate: sampleRate, copiesOnVolume: bothOnOneVolume ? 2 : 1)
         }
         /// Under ten minutes of audio left.
         func isLow(_ left: TimeLeft) -> Bool { (left.seconds ?? .max) < 600 }
@@ -88,7 +97,6 @@ public struct StatusChip: Equatable, Identifiable, Sendable {
         var chips = [device, driveChip]
         // Drive only needs the Drive Copy: on Free a Take goes to the Device (#705).
         if (recordTo.isDriveOnly && driveAllowed) || copies.isDriveOnly {
-            var driveAvailable: Bool { if case .available = drive { true } else { false } }
             let deviceWrites = copies.isRunning
                 ? copies[.device] == .standingIn || (copies[.device] == .recording && copies[.drive] != .recording)
                 : !driveAvailable

@@ -134,9 +134,12 @@ public final class Recorder {
     @ObservationIgnored private let freeSpace: @Sendable (URL) -> Int64
     /// Both free-space figures on a volume, read only to report a write that ran out of space (#992). Tests set it.
     @ObservationIgnored private let readFreeSpace: @Sendable (URL) -> VolumeFreeSpace
+    /// Which volume a Destination is on (#992), so Copies on one volume count against its free space together. Nil for
+    /// every folder unless the app passes the rule (`SharedVolumeAvailability`).
+    @ObservationIgnored private let volume: @Sendable (URL) -> VolumeID?
     /// The free-space read under way, shared by a check that comes while it runs, so a stick that hangs on it costs one
     /// thread and not one per check (#814).
-    @ObservationIgnored private var freeSpaceRead: Task<[URL: Int64], Never>?
+    @ObservationIgnored private var freeSpaceRead: Task<SpaceReadings, Never>?
     /// How often a running Take's Destinations are checked (`checkDestinations()`). Nil leaves it to the caller.
     @ObservationIgnored private let destinationCheckInterval: Duration?
     @ObservationIgnored private var destinationChecks: Task<Void, Never>?
@@ -245,7 +248,9 @@ public final class Recorder {
         asyncStopAvailable: @escaping () -> Bool = { AsyncStopAvailability.isAvailableInThisBuild },
         channelArmingAvailable: @escaping () -> Bool = { ChannelArmingAvailability.isAvailableInThisBuild },
         // Off unless the app passes the rule (#1088): a recorder made elsewhere (a test) keeps two mono Stems at 2 inputs.
-        stereoPairAvailable: @escaping () -> Bool = { false }
+        stereoPairAvailable: @escaping () -> Bool = { false },
+        // Off unless the app passes the rule (#992): each Destination counts alone, as before.
+        volume: @escaping @Sendable (URL) -> VolumeID? = { _ in nil }
     ) {
         asyncStopRule = asyncStopAvailable
         channelArmingRule = channelArmingAvailable
@@ -260,11 +265,13 @@ public final class Recorder {
         naming = ChannelNaming(saved: SavedChannelNames.load(from: savedNames))
         self.freeSpace = freeSpace
         self.readFreeSpace = readFreeSpace
+        self.volume = volume
         self.preRollSeconds = preRollSeconds
         let reporter = FailureReporter()
         failureReporter = reporter
         repair = TakeRepair(
-            freeSpace: freeSpace, readFreeSpace: readFreeSpace, writeAbandoned: writeAbandoned, report: { reporter.handler($0, $1) })
+            freeSpace: freeSpace, volume: volume, readFreeSpace: readFreeSpace, writeAbandoned: writeAbandoned,
+            report: { reporter.handler($0, $1) })
         self.makeStem = makeStem
         self.deviceFolder = deviceFolder
         self.driveFolder = driveFolder
@@ -1026,8 +1033,10 @@ public final class Recorder {
         let handoff = DriveStartHandoff()
         nonisolated(unsafe) let makeStem = makeStem
         nonisolated(unsafe) let problem = driveProblem
-        let driveFolder = driveFolder, freeSpace = freeSpace
+        let driveFolder = driveFolder, freeSpace = freeSpace, volume = volume
         let show = plan.show, metadata = plan.metadata, specs = plan.specs, info = plan.info
+        // The Device Copy writes alongside the Drive's (not a Drive only Take's standby, which writes only once the Drive is lost).
+        let alongside = plan.driveOnly ? [] : plan.takeFolders[.device].map { [$0] } ?? []
         driveStartJobsRunning += 1
         let job = Task {
             await runOffPool {
@@ -1038,7 +1047,7 @@ public final class Recorder {
                         let access = driveFolder()
                         if access == nil { missing.set() }
                         return access
-                    }, cancel: cancel)
+                    }, cancel: cancel, alongside: alongside, volume: volume)
                 let why = prepared == nil && missing.isSet ? problem() : nil
                 let finished = DriveStartHandoff.Finished(prepared: prepared, noDrive: missing.isSet, problem: why)
                 if let late = handoff.finish(finished) { TakeSession.discardDriveStart(late) }
@@ -1224,7 +1233,7 @@ public final class Recorder {
             show: plan.show, folders: plan.takeFolders, drive: plan.takeFolders[.drive] != nil ? drive : nil, metadata: plan.metadata,
             stems: plan.specs, info: plan.info, capture: capture, preRollFrames: plan.preRollFrames, makeStem: makeStem, freeSpace: freeSpace,
             driveOnly: plan.driveOnly, deviceOnly: plan.deviceOnly, preparedDrive: preparedDrive,
-            pressPosition: plan.pressPosition)
+            pressPosition: plan.pressPosition, volume: volume)
     }
 
     /// An error as the operator or a bug report can read it: its description, with the system error's domain and code
@@ -1384,12 +1393,20 @@ public final class Recorder {
         guard isRecording, let session else { return }
         // A Copy's free space is a read of its volume, and a stick busy with a Take can take hundreds of milliseconds to
         // answer it: read them all on their own thread, once a second, and not on the main actor (#814).
-        let reading: Task<[URL: Int64], Never>
+        // Each folder's volume is read with it (#992), so Copies on one volume count against its free space together.
+        let reading: Task<SpaceReadings, Never>
         if let running = freeSpaceRead {
             reading = running
         } else {
-            let folders = session.spaceFolders, readFree = freeSpace
-            reading = Task { await runOffPool { Dictionary(folders.map { ($0, readFree($0)) }, uniquingKeysWith: { first, _ in first }) } }
+            let folders = session.spaceFolders, readFree = freeSpace, readVolume = volume
+            reading = Task {
+                await runOffPool {
+                    SpaceReadings(
+                        free: Dictionary(folders.map { ($0, readFree($0)) }, uniquingKeysWith: { first, _ in first }),
+                        volumes: Dictionary(
+                            folders.compactMap { folder in readVolume(folder).map { (folder, $0) } }, uniquingKeysWith: { first, _ in first }))
+                }
+            }
             freeSpaceRead = reading
         }
         let readings = await reading.value
@@ -1397,7 +1414,7 @@ public final class Recorder {
         // The Take may have ended, or another one begun, while that read was under way.
         guard isRecording, self.session === session else { return }
         // The Drive joins below, off the main actor; the check itself never reaches for it.
-        switch session.checkDestinations(drive: { nil }, freeSpace: { readings[$0] ?? .max }) {
+        switch session.checkDestinations(drive: { nil }, freeSpace: { readings.free[$0] ?? .max }, volume: { readings.volumes[$0] }) {
         case .carryOn:
             // A Drive that appears or comes back joins with its Stems made on their own thread, not here (#814); a Take
             // the tier or the settings kept off the Drive never asks for it.
@@ -2044,4 +2061,10 @@ public struct MarkerEntry: Equatable, Identifiable, Sendable {
 @MainActor
 final class FailureReporter {
     var handler: (TelemetryFailure, OutOfSpaceDetail?) -> Void = { _, _ in }
+}
+
+/// A running Take's free-space read (#814): each Copy's free bytes and, where known, its volume (#992).
+struct SpaceReadings: Sendable {
+    var free: [URL: Int64]
+    var volumes: [URL: VolumeID]
 }

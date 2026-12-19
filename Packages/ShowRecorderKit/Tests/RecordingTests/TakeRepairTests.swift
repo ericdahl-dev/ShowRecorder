@@ -170,6 +170,50 @@ struct TakeRepairTests {
         #expect(runner.skips.last == [])
     }
 
+    /// Both Copies stopped early: the Device at 2400 frames, the Drive at 480, in a Take 4800 frames long.
+    func bothShort(take: Int, sampleRate: Int) -> TakeMetadata {
+        var metadata = TakeMetadata(
+            show: "Show", take: take, startedAt: RecordingTakeTests.showDay, sampleRate: sampleRate, timeReference: 0,
+            usbChannels: [.init(usbChannel: 1, stemFile: "01 USB 01.wav", source: .fallback(usbChannel: 1))])
+        metadata.gaps = [.init(copy: .device, start: 2400, end: 4800), .init(copy: .drive, start: 480, end: 4800)]
+        return metadata
+    }
+
+    @Test("Copies on one volume (#992): Repair grows them only as far as that volume's reserve allows, the Device first", arguments: [44_100, 48_000, 88_200, 96_000])
+    func sharedVolumeReserve(sampleRate: Int) async throws {
+        let runner = Runner()
+        let reserve = SpaceReserve(channelCount: 1, sampleRate: sampleRate)
+        let deviceExtra = Int64(2400 * StemWriter.bytesPerSample)
+        let driveExtra = Int64(4320 * StemWriter.bytesPerSample)
+        let oneVolume: (URL) -> VolumeID? = { _ in VolumeID("internal") }
+
+        // Room for each alone, not for both.
+        let tight = TakeRepair(freeSpace: { _ in reserve.bytes + deviceExtra + driveExtra - 1 }, volume: oneVolume, run: runner.run)
+        tight.enqueue(bothShort(take: 1, sampleRate: sampleRate), folders: try folders("a", deviceFrames: 2400, driveFrames: 480), holding: nil)
+        await tight.wait()
+        #expect(runner.skips.last == [.drive])
+
+        // One byte more and both are repaired.
+        let roomy = TakeRepair(freeSpace: { _ in reserve.bytes + deviceExtra + driveExtra }, volume: oneVolume, run: runner.run)
+        roomy.enqueue(bothShort(take: 2, sampleRate: sampleRate), folders: try folders("b", deviceFrames: 2400, driveFrames: 480), holding: nil)
+        await roomy.wait()
+        #expect(runner.skips.last == [])
+    }
+
+    @Test("Copies on two volumes, or on unknown ones, are each checked alone, as before", arguments: [44_100, 48_000, 88_200, 96_000])
+    func separateVolumesReserve(sampleRate: Int) async throws {
+        let runner = Runner()
+        let reserve = SpaceReserve(channelCount: 1, sampleRate: sampleRate)
+        let driveExtra = Int64(4320 * StemWriter.bytesPerSample)
+        let readings: [(URL) -> VolumeID?] = [{ VolumeID($0.path.contains("/Drive") ? "T7" : "internal") }, { _ in nil }]
+        for (index, reading) in readings.enumerated() {
+            let queue = TakeRepair(freeSpace: { _ in reserve.bytes + driveExtra }, volume: reading, run: runner.run)
+            queue.enqueue(bothShort(take: index + 1, sampleRate: sampleRate), folders: try folders("\(index)", deviceFrames: 2400, driveFrames: 480), holding: nil)
+            await queue.wait()
+            #expect(runner.skips.last == [])
+        }
+    }
+
     // MARK: - Drive only (#196, ADR 0006)
 
     @Test("Drive only: Repair fills the Drive's Gap from the Device stand-in, then removes the Take from the Device")

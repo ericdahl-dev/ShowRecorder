@@ -25,6 +25,8 @@ final class TakeRepair {
     var jobDone: (_ abandoned: Set<DestinationKind>) -> Void = { _ in }
 
     private let freeSpace: (URL) -> Int64
+    /// Which volume a Copy is on (#992): Copies on one volume grow into its free space together.
+    private let volume: (URL) -> VolumeID?
     private let run: Run
     private let writeAbandoned: @Sendable (TakeMetadata, URL) -> Void
     private var task: Task<Void, Never>?
@@ -34,17 +36,19 @@ final class TakeRepair {
 
     /// - Parameters:
     ///   - freeSpace: free bytes on a Destination, read when a Take is enqueued.
+    ///   - volume: which volume a Copy is on, read with its free space; nil (`SharedVolumeAvailability` off) counts it alone.
     ///   - run: does the Repair; replaced in tests.
     ///   - writeAbandoned: writes `Take.json` to a Copy Stop gave up on, off the main thread; replaced in tests.
     ///   - readFreeSpace: both free-space figures on a volume, read to report a Stem that ran out of space (#992).
     ///   - report: told, on the main actor, of each Stem the default Repair couldn't fill (ADR 0007, #1026).
     init(
-        freeSpace: @escaping (URL) -> Int64, run: Run? = nil,
+        freeSpace: @escaping (URL) -> Int64, volume: @escaping (URL) -> VolumeID? = { _ in nil }, run: Run? = nil,
         readFreeSpace: @escaping @Sendable (URL) -> VolumeFreeSpace = { VolumeFreeSpace.read(at: $0) },
         writeAbandoned: @escaping @Sendable (TakeMetadata, URL) -> Void = { try? $0.write(to: $1) },
         report: @escaping @MainActor (TelemetryFailure, OutOfSpaceDetail?) -> Void = { _, _ in }
     ) {
         self.freeSpace = freeSpace
+        self.volume = volume
         self.run = run ?? { copies, metadata, skip in
             TakeRepair.fill(copies: copies, metadata: metadata, skip: skip, readFreeSpace: readFreeSpace, report: { failure, detail in
                 Task { @MainActor in report(failure, detail) }
@@ -133,8 +137,17 @@ final class TakeRepair {
         // full stays as it is, with its Gaps. A Copy Stop gave up on isn't read here, on the main thread (#652).
         let reserve = SpaceReserve(channelCount: metadata.recordedChannelCount, sampleRate: metadata.sampleRate)
         let healthy = copies.filter { !abandoned.contains($0.kind) }
+        // Copies on one volume (#992) grow into its free space together: each is checked with what those before it on that
+        // volume (the Device first) will add. A Copy whose volume is unknown is checked alone, as before.
+        var growing: [VolumeID: Int64] = [:]
         let skip = Set(healthy.filter { copy in
-            reserve.wouldBreach(free: freeSpace(copy.folder), adding: Self.bytesToExtend(copy, in: healthy, metadata: metadata))
+            let extra = Self.bytesToExtend(copy, in: healthy, metadata: metadata)
+            guard extra > 0 else { return false }
+            let id = volume(copy.folder)
+            let before = id.flatMap { growing[$0] } ?? 0
+            if reserve.wouldBreach(free: freeSpace(copy.folder), adding: before + extra) { return true }
+            if let id { growing[id] = before + extra }
+            return false
         }.map(\.kind)).union(abandoned)
         pending += 1
         isRunning = true

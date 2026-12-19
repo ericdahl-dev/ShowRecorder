@@ -371,6 +371,63 @@ struct GapTests {
         #expect(try ParsedStem(contentsOf: device.appending(path: "\(take)/01 USB 01.wav")).samples.count == 4 * 480)
         #expect(try ParsedStem(contentsOf: drive.appending(path: "\(take)/01 USB 01.wav")).samples.count == 6 * 480)
     }
+
+    @Test("A Drive folder on the Device's own volume (#992): the recorder counts both Copies against that volume's free space")
+    func driveOnDeviceVolume() async throws {
+        let audio = FakeAudioDevice(inputChannelCount: 1)
+        let drive = drive
+        // One volume: the Device's free space is the Drive's too.
+        let free = FreeSpace(device: 100_000_000, drive: 100_000_000)
+        let recorder = Recorder(
+            deviceFolder: device,
+            driveFolder: { DriveAccess(folder: drive) },
+            now: { RecordingTakeTests.showDay },
+            freeSpace: { _ in free.device }, destinationCheckInterval: nil,
+            volume: { _ in VolumeID("internal") })
+        try recorder.getReady(audio)
+
+        try recorder.startTake()
+        try await deliverBlocks(4, to: audio, recorder, sample: counting())
+        // 60 s of one 48 kHz 24-bit channel is 8.64 MB: 12 MB is one Copy's reserve, not two.
+        free.device = 12_000_000
+        await recorder.checkDestinations()
+        #expect(recorder.isRecording)
+        #expect(recorder.copies[.drive] == .full, "the Drive retires, so the Device keeps recording")
+        #expect(recorder.copies[.device] == .recording)
+
+        // Asked again, the Drive doesn't rejoin: there is still room for one Copy only.
+        try await deliverBlocks(2, to: audio, recorder, sample: counting())
+        await recorder.checkDestinations()
+        #expect(recorder.copies[.drive] == .full)
+        #expect(recorder.copies[.device] == .recording)
+
+        free.device = 5_000_000
+        await recorder.checkDestinations()
+        #expect(!recorder.isRecording)
+    }
+
+    @Test("A Drive on its own volume keeps its own reserve, as before (#992)")
+    func driveOnOwnVolume() async throws {
+        let audio = FakeAudioDevice(inputChannelCount: 1)
+        let drive = drive
+        let free = FreeSpace(device: 100_000_000, drive: 100_000_000)
+        let recorder = Recorder(
+            deviceFolder: device,
+            driveFolder: { DriveAccess(folder: drive) },
+            now: { RecordingTakeTests.showDay },
+            freeSpace: { free.bytes(at: $0) }, destinationCheckInterval: nil,
+            volume: { VolumeID($0.path.hasPrefix(drive.path) ? "T7" : "internal") })
+        try recorder.getReady(audio)
+
+        try recorder.startTake()
+        try await deliverBlocks(4, to: audio, recorder, sample: counting())
+        free.device = 12_000_000
+        free.drive = 12_000_000
+        await recorder.checkDestinations()
+        #expect(recorder.copies[.drive] == .recording)
+        #expect(recorder.copies[.device] == .recording)
+        try await recorder.stopTake()
+    }
 }
 
 /// Free space per Destination, set by a test and read from the thread that checks Destinations (#814).

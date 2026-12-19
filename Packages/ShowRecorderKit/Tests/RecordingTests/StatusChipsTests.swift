@@ -37,6 +37,30 @@ struct StatusChipsTests {
         #expect(texts(96_000) == ["Device 30 min", "Drive 30 min"])
     }
 
+    @Test("A Drive folder on the Device's own volume (#992): both chips count the two Copies against its free space", arguments: [44_100, 48_000, 88_200, 96_000])
+    func sharedVolumeTimeLeft(sampleRate: Int) {
+        // An hour of 18 channels for one Copy at this rate; the Drive reads the same volume's free space.
+        let oneCopyHour = Int64(18 * sampleRate * 3) * 3_600
+        func texts(shares: Bool, recordTo: RecordTo = .both, driveAllowed: Bool = true, copies: TakeCopies = .none) -> [String] {
+            StatusChip.make(
+                usbChannelCount: 18, deviceAvailableBytes: oneCopyHour, drive: drive(bytes: oneCopyHour), mixer: nil,
+                copies: copies, sampleRate: sampleRate, recordTo: recordTo, driveAllowed: driveAllowed, driveSharesDeviceVolume: shares
+            ).map(\.text)
+        }
+        #expect(texts(shares: true) == ["Device 30 min", "Drive 30 min"])
+        // An external drive, or the rule off: as before.
+        #expect(texts(shares: false) == ["Device 1 h 00 min", "Drive 1 h 00 min"])
+        // Only one Copy is written: This iPhone chosen, Free, or Drive only.
+        #expect(texts(shares: true, recordTo: .device) == ["Device 1 h 00 min"])
+        #expect(texts(shares: true, driveAllowed: false) == ["Device 1 h 00 min", "Drive · Pro"])
+        #expect(texts(shares: true, recordTo: .drive) == ["Drive 1 h 00 min"])
+        // During a Take, from its Copies: both writing, or the Drive retired.
+        let both = TakeCopies(isRunning: true) { _ in .recording }
+        #expect(texts(shares: true, copies: both) == ["Device 30 min", "Drive 30 min"])
+        let driveFull = TakeCopies(isRunning: true) { $0 == .drive ? .full : .recording }
+        #expect(texts(shares: true, copies: driveFull) == ["Device 1 h 00 min", "Drive full"])
+    }
+
     @Test("The Device chip shows time left")
     func deviceTimeLeft() {
         let device = chips()[.device]
