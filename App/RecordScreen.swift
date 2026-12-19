@@ -1343,21 +1343,6 @@ final class RecordScreenModel {
         return pro.licensing().offerDue(launch, offers: &proOffers) == .trial
     }
 
-    /// The first Show's end (#62), from the plan as owned so a pack owner whose pack's mixer was Ready still gets it,
-    /// with the upgrade (Eric, #969).
-    static func firstShowOffer(_ offers: inout ProOffers, show: String, takeCount: Int, pro: ProStore) -> ProOfferMoment? {
-        guard case .pro(let moment) = pro.licensing().offerDue(.showEnded(show: show, takeCount: takeCount), offers: &offers) else { return nil }
-        return moment
-    }
-
-    /// The Trial's last days between Takes (#62), from the plan as owned so a pack on the Ready family doesn't hide them
-    /// (#961). A Take stopped with no Drive and no Mixer names offers nothing else, so only the Trial's note can come.
-    static func trialNote(_ offers: inout ProOffers, show: String?, pro: ProStore, isRecording: Bool) -> ProOfferMoment? {
-        let stopped = Licensing.Occasion.takeStopped(show: show, isRecording: isRecording, driveConnected: false, mixerNamed: false)
-        guard case .pro(let moment) = pro.licensing().offerDue(stopped, offers: &offers) else { return nil }
-        return moment
-    }
-
     /// Opens the paywall for `moment` (nil: from Settings), once whatever sheet is closing has gone.
     func offerPro(_ moment: ProOfferMoment?) {
         Task {
@@ -1393,7 +1378,8 @@ final class RecordScreenModel {
         let chip = dropouts > 0
             ? [PowerStatus.Chip(text: dropouts == 1 ? "1 Dropout" : "\(dropouts) Dropouts", shortText: "\(dropouts)", symbol: "waveform.badge.exclamationmark", state: .attention)]
             : []
-        let trial = pro.trialChip.map { [$0] } ?? []
+        // The plan as owned, so a pack on the Ready family doesn't hide the Trial's chip (#889).
+        let trial = pro.licensing().ownedPlan.chip.map { [$0] } ?? []
         return chip + power.status.chips + trial
     }
 
@@ -1403,7 +1389,11 @@ final class RecordScreenModel {
         let ending = recorder.currentShow
         do {
             try sequencer.endShow()
-            if offeringPro, let ending, let moment = Self.firstShowOffer(&proOffers, show: ending.name, takeCount: ending.takeCount, pro: pro) {
+            // The first Show's end (#62), from the plan as owned, so a pack owner whose pack's mixer was Ready still gets it,
+            // with the upgrade (Eric, #969).
+            if offeringPro, let ending,
+                case .pro(let moment) = pro.licensing().offerDue(.showEnded(show: ending.name, takeCount: ending.takeCount), offers: &proOffers)
+            {
                 offerPro(moment)
             }
             return nil

@@ -5,7 +5,9 @@ import Telemetry
 import Testing
 
 /// The License module's table (#1322): every plan, by Ready family, by build environment, by whether Pro is offered,
-/// for every question. The expected answers are today's, read from `ProStore`, `RecordScreenModel` and the sheets.
+/// for every question. The expected answers are today's, read from `ProStore`, `RecordScreenModel` and the sheets. The
+/// cases of the per-bug app tests it replaced (FirstShowOfferTests, TrialNoteTests, TrialSheetTests) are its rows:
+/// #889, #961, #962, #969 and #972.
 @Suite("Licensing")
 struct LicensingTests {
     static let started = Date(timeIntervalSince1970: 1_800_000_000)
@@ -85,6 +87,7 @@ struct LicensingTests {
             title: "14-day Trial, 2 days left", limited: false, trialStarted: true, chipText: "14-day Trial, 2 days left", telemetry: .trial,
             noteDaysLeft: 2),
         // #969: with the pack's mixer Ready a record press is Pro, but the plan as owned is Free, so offers still come.
+        // Before any Trial the Trial sheet names the upgrade (#972), and the paywall lists it (`purchasable`).
         Plan(
             name: "X Air pack owner (#969)", owned: [xAirPack], asOwned: .free, title: "X Air pack", limited: true, packFamily: .xAir,
             sheetOfferWithPacks: .upgrade, telemetry: .free, buysWithPacks: .upgrade,
@@ -113,6 +116,10 @@ struct LicensingTests {
         Plan(
             name: "Pro during the Trial", owned: [pro, trial], asOwned: .pro, title: "Pro", limited: false, trialStarted: true,
             telemetry: .pro, buysWithPacks: .nothing),
+        // From TrialNoteTests: Pro bought during the Trial's last days never gets the Trial's note.
+        Plan(
+            name: "Pro during the Trial's last days", owned: [pro, trial], clock: day(12.5), asOwned: .pro, title: "Pro", limited: false,
+            trialStarted: true, telemetry: .pro, buysWithPacks: .nothing),
         Plan(
             name: "Pro by the upgrade on an X Air pack", owned: [xAirPack, upgrade], asOwned: .pro, title: "Pro", limited: false,
             packFamily: .xAir, telemetry: .pro, buysWithPacks: .nothing),
