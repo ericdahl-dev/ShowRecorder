@@ -6,7 +6,7 @@ import { join } from "node:path";
 // specificity 0,3,1), which beat the plain `.docs-shell` rule (0,1,0) and so threw away its two-column grid.
 // The menu then sat above the article in the flow, and its sticky offset made it ride over the text.
 // The docs shell rules must therefore out-weigh the kit's.
-const css = readFileSync(join(__dirname, "../app/globals.css"), "utf8");
+const css = readFileSync(join(__dirname, "../app/globals.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
 
 function rules(selectorPattern: RegExp) {
   const out: string[] = [];
