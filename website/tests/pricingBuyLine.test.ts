@@ -16,7 +16,7 @@ describe("home pricing section", () => {
     expect(pricing).toContain('href="/docs/pricing"');
   });
 
-  it("shows no Pro screenshot until it is retaken at the $4.99 launch price (it said $19.99)", () => {
+  it("shows no Pro screenshot until it is retaken at the $9.99 price (it said $19.99)", () => {
     expect(pricing).not.toContain("SHOTS.pro");
   });
 });

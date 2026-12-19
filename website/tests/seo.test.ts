@@ -31,10 +31,10 @@ describe("structured data", () => {
     expect(data.operatingSystem).toMatch(/macOS/);
   });
 
-  it("lists two offers: Free at $0 and Pro at $4.99, one time", () => {
+  it("lists two offers: Free at $0 and Pro at $9.99, one time", () => {
     expect(data.offers).toEqual([
       expect.objectContaining({ "@type": "Offer", name: "Free", price: "0", priceCurrency: "USD" }),
-      expect.objectContaining({ "@type": "Offer", name: "Pro", price: "4.99", priceCurrency: "USD" }),
+      expect.objectContaining({ "@type": "Offer", name: "Pro", price: "9.99", priceCurrency: "USD" }),
     ]);
     expect(data.offers[1].description).toMatch(/One-time/);
   });

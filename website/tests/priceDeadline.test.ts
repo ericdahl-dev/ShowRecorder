@@ -1,204 +1,106 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
-import { createElement } from "react";
-import { renderToStaticMarkup } from "react-dom/server";
-import { PriceBanner, priceBannerLink } from "@/components/PriceBanner";
-import { PriceText } from "@/components/PriceText";
-import { APP_ROWS } from "@/lib/bestApp";
-import { COMPARE_FAQS, ROWS } from "@/lib/compare";
+import { describe, expect, it } from "vitest";
+import { COMPARE_FAQS } from "@/lib/compare";
+import { DOCS } from "@/lib/docs";
+import { llmsFullTxt, llmsTxt } from "@/lib/llms";
 import { X32_FAQS, XR18_FAQS } from "@/lib/mixerFaqs";
-import {
-  PRICE_BANNER_TEXT,
-  PRICE_RAISED_CLASS,
-  PRICE_RAISE_AT,
-  PRICE_SWITCH_SCRIPT,
-  PRO_LAUNCH_PRICE,
-  PRO_PRICE,
-  PRO_PRICE_TEXT,
-  PRO_REGULAR_PRICE,
-  isPriceRaised,
-  priceCopy,
-  proPrice,
-  proPriceText,
-  showPriceBanner,
-} from "@/lib/price";
-import { APP_STORE_CAMPAIGNS, APP_STORE_PROVIDER_TOKEN, APP_STORE_URL } from "@/lib/site";
+import * as price from "@/lib/price";
+import { pageMetadata } from "@/lib/metadata";
+import { APP_STORE_CAMPAIGNS, PRO_PRICE, PRO_PRICE_TEXT } from "@/lib/site";
+import { faqPageJsonLd, softwareApplicationJsonLd } from "@/lib/structuredData";
 
-// Pro goes from $4.99 to $9.99 on January 1, 2027 (Eric, 2026-12-19). The site is a static export and nothing deploys
-// on the day, so the browser makes the switch: the banner shows until Dec 31, 2026, 11:59:59 PM US Pacific, and every
-// price the pages show reads $9.99 from the same instant. In December Pacific is PST (UTC-8), so that instant is
-// 2027-01-01T08:00:00Z. Every check here passes the clock in; Date is never stubbed.
+// Pro went from its launch price, $4.99, to $9.99 on January 1, 2027 (Eric, 2026-12-19). Until then the browser made
+// the switch; from the cutoff the site just says $9.99, with no banner, no head script and no launch wording. The one
+// place the old price stays is the changelog's note on an old release.
 
-const at = (iso: string) => Date.parse(iso);
-const BEFORE = at("2026-12-19T18:00:00Z");
-const ONE_MS_BEFORE = at("2027-01-01T07:59:59.999Z");
-const CUTOFF = at("2027-01-01T08:00:00Z");
-const ELEVEN_PM_PACIFIC = at("2027-01-01T07:00:00Z");
-const ONE_AM_PACIFIC = at("2027-01-01T09:00:00Z");
+const ROOT = path.resolve(__dirname, "..");
+const SOURCES = ["app", "components", "lib", "mdx-components.tsx"];
+const read = (f: string) => readFileSync(path.join(ROOT, f), "utf8");
 
-describe("the cutoff", () => {
-  it("is 2027-01-01T08:00:00Z, the end of Dec 31, 2026 in US Pacific (PST)", () => {
-    expect(PRICE_RAISE_AT).toBe(CUTOFF);
-    expect(new Date(PRICE_RAISE_AT).toISOString()).toBe("2027-01-01T08:00:00.000Z");
-  });
-
-  it("the prices are 4.99 before and 9.99 after", () => {
-    expect(PRO_LAUNCH_PRICE).toBe("4.99");
-    expect(PRO_REGULAR_PRICE).toBe("9.99");
-  });
-
-  it("the static price (structured data, llms.txt, meta) is still the launch price until a decision", () => {
-    expect(PRO_PRICE).toBe(PRO_LAUNCH_PRICE);
-    expect(PRO_PRICE_TEXT).toBe("$4.99");
-  });
-});
-
-describe.each([
-  ["2026-12-19, before the cutoff", BEFORE, false],
-  ["07:00Z, 11 PM Pacific on Dec 31", ELEVEN_PM_PACIFIC, false],
-  ["1 ms before the cutoff", ONE_MS_BEFORE, false],
-  ["exactly at the cutoff", CUTOFF, true],
-  ["09:00Z, 1 AM Pacific on Jan 1", ONE_AM_PACIFIC, true],
-])("at %s", (_label, now, raised) => {
-  it(raised ? "the price is $9.99" : "the price is $4.99", () => {
-    expect(isPriceRaised(now)).toBe(raised);
-    expect(proPrice(now)).toBe(raised ? "9.99" : "4.99");
-    expect(proPriceText(now)).toBe(raised ? "$9.99" : "$4.99");
-  });
-
-  it(raised ? "the banner is hidden" : "the banner shows", () => {
-    expect(showPriceBanner(now)).toBe(!raised);
-  });
-
-  it(raised ? "the pre-paint script marks the page raised" : "the pre-paint script leaves the page alone", () => {
-    expect(runSwitchScript(now)).toBe(raised);
-  });
-
-  it("copy says the matching price, and no launch price after the cutoff", () => {
-    const text = "Pro is a one-time purchase, at a launch price of $4.99, with a 14-day Trial.";
-    expect(priceCopy(text, now)).toBe(
-      raised
-        ? "Pro is a one-time purchase of $9.99, with a 14-day Trial."
-        : "Pro is a one-time purchase, at a launch price of $4.99, with a 14-day Trial.",
-    );
-  });
-});
-
-// The inline script in <head> sets the class before the first paint. It is run here with a fake document and a
-// clock passed in, not the global Date.
-function runSwitchScript(now: number): boolean {
-  const classes = new Set<string>();
-  const document = { documentElement: { classList: { add: (c: string) => classes.add(c) } } };
-  const FakeDate = { now: () => now };
-  new Function("document", "Date", PRICE_SWITCH_SCRIPT)(document, FakeDate);
-  return classes.has(PRICE_RAISED_CLASS);
+function files(p: string): string[] {
+  const full = path.join(ROOT, p);
+  if (statSync(full).isFile()) return [p];
+  return readdirSync(full).flatMap((name) => files(path.join(p, name)));
 }
 
-describe("priceCopy rewrites every way the site states the price", () => {
-  const after = (s: string) => priceCopy(s, CUTOFF);
-  const before = (s: string) => priceCopy(s, ONE_MS_BEFORE);
+const OLD = /4\.99|launch price/i;
 
-  it.each([
-    ["Pro is a one-time purchase at a launch price of $4.99, and the Trial", "Pro is a one-time purchase at $9.99, and the Trial"],
-    ["Pro is a one-time $4.99 at its launch price, with a 14-day Trial.", "Pro is a one-time $9.99 purchase, with a 14-day Trial."],
-    ["Pro is a one-time $4.99 purchase at its launch price, with no subscription.", "Pro is a one-time $9.99 purchase, with no subscription."],
-    ["Pro is a one-time in-app purchase, $4.99 in the US at its launch price.", "Pro is a one-time in-app purchase, $9.99 in the US."],
-    ["At a launch price, shared with Family Sharing and across your devices", "Shared with Family Sharing and across your devices"],
-    ["$4.99, once", "$9.99, once"],
-    // The Pricing page's body (coordinator, 2026-12-19): no "launch" wording from the cutoff on.
-    ["Pro is a one-time purchase, at a launch price of $4.99 in the US.", "Pro is a one-time purchase of $9.99 in the US."],
-  ])("%s", (launch, regular) => {
-    expect(before(launch)).toBe(launch);
-    expect(after(launch)).toBe(regular);
+describe("Pro is $9.99", () => {
+  it("is the one price, as text and as the schema number", () => {
+    expect(PRO_PRICE).toBe("9.99");
+    expect(PRO_PRICE_TEXT).toBe("$9.99");
   });
 
-  it("leaves every shown string that states the price with no $4.99 and no launch price after the cutoff", () => {
-    const shown = [
-      ...ROWS.flatMap((r) => Object.values(r.cells)),
-      ...COMPARE_FAQS.map((f) => f.a),
-      ...XR18_FAQS.map((f) => f.a),
-      ...X32_FAQS.map((f) => f.a),
-      ...APP_ROWS.map((r) => r.price),
-    ].filter((s) => s.includes(PRO_PRICE_TEXT) || /launch price/i.test(s));
-    expect(shown.length).toBeGreaterThanOrEqual(5);
-    for (const s of shown) {
-      expect(after(s)).not.toContain("4.99");
-      expect(after(s)).not.toMatch(/launch price/i);
-      expect(after(s)).toContain("$9.99");
+  it("has no launch price, cutoff or switch left in lib/price.ts", () => {
+    for (const name of ["PRO_LAUNCH_PRICE", "PRO_REGULAR_PRICE", "PRICE_RAISE_AT", "PRICE_SWITCH_SCRIPT", "PRICE_BANNER_TEXT", "priceCopy", "isPriceRaised"]) {
+      expect(price, name).not.toHaveProperty(name);
     }
   });
 });
 
-describe("the banner", () => {
-  const html = renderToStaticMarkup(createElement(PriceBanner));
-  const href = priceBannerLink();
-  const params = new URL(href).searchParams;
-
-  it("has the exact text", () => {
-    expect(PRICE_BANNER_TEXT).toBe("ShowRecorder Pro goes from $4.99 to $9.99 on January 1. Get it now for $4.99.");
-    expect(html).toContain(PRICE_BANNER_TEXT);
+describe("the static outputs say $9.99 and no launch price", () => {
+  it("the JSON-LD Pro offer is 9.99, one time, without 'launch price'", () => {
+    const data = softwareApplicationJsonLd();
+    const pro = data.offers.find((o) => o.name === "Pro");
+    expect(pro?.price).toBe("9.99");
+    expect(pro?.description).toMatch(/^One-time/);
+    expect(JSON.stringify(data)).not.toMatch(OLD);
   });
 
-  it("links to the App Store listing with ct=price-deadline, the site's pt and mt=8", () => {
+  it("the FAQPage JSON-LD (home, /compare, /mixers/x32, /mixers/xr18) has no old price", () => {
+    for (const faqs of [XR18_FAQS, X32_FAQS, COMPARE_FAQS]) {
+      expect(JSON.stringify(faqPageJsonLd(faqs))).not.toMatch(OLD);
+    }
+    expect([...XR18_FAQS, ...X32_FAQS].some((f) => f.a.includes("$9.99"))).toBe(true);
+  });
+
+  it("llms.txt and llms-full.txt say $9.99 and no launch price", () => {
+    for (const text of [llmsTxt(), llmsFullTxt()]) {
+      expect(text).toContain("$9.99");
+      expect(text).not.toMatch(OLD);
+    }
+  });
+
+  it("the /docs/pricing meta, Open Graph and Twitter descriptions have no launch price", () => {
+    const pricing = DOCS.find((d) => d.slug === "pricing")!;
+    expect(pricing.description).not.toMatch(OLD);
+    const line = read("app/docs/pricing/page.mdx")
+      .split("\n")
+      .find((l) => l.includes("description:"))!;
+    expect(line).not.toMatch(OLD);
+    const meta = pageMetadata({ path: "/docs/pricing", title: "Pricing", description: pricing.description });
+    expect(JSON.stringify(meta)).not.toMatch(OLD);
+  });
+
+  it("no source file shows $4.99 or 'launch price', except the changelog's note on an old release", () => {
+    const hits = SOURCES.flatMap(files)
+      .filter((f) => /\.(tsx?|mdx?)$/.test(f))
+      .filter((f) => f !== path.join("lib", "changelog.ts"))
+      .filter((f) => OLD.test(read(f)));
+    expect(hits).toEqual([]);
+    expect(read("lib/changelog.ts")).toContain("Pro shows its launch price.");
+  });
+});
+
+describe("the banner and the switch are gone", () => {
+  it("has no banner or PriceText component", () => {
+    expect(existsSync(path.join(ROOT, "components/PriceBanner.tsx"))).toBe(false);
+    expect(existsSync(path.join(ROOT, "components/PriceText.tsx"))).toBe(false);
+  });
+
+  it("the layout, the header and the CSS no longer mention them", () => {
+    expect(read("app/layout.tsx")).not.toMatch(/PRICE_SWITCH_SCRIPT|pro-price-raised/);
+    expect(read("components/Header.tsx")).not.toMatch(/PriceBanner/);
+    expect(read("app/globals.css")).not.toMatch(/price-banner|pro-price-raised|data-pro-price/);
+  });
+
+  it("leaves the header height to the kit, with Skip to content still in the header", () => {
+    expect(read("app/globals.css")).not.toMatch(/--nav:\s*calc\(/);
+    expect(read("components/Header.tsx")).toContain('className="skip-link"');
+  });
+
+  it("keeps price-deadline in the App Store campaigns, for the downloads it counted", () => {
     expect(APP_STORE_CAMPAIGNS).toContain("price-deadline");
-    expect(href.startsWith(`${APP_STORE_URL}?`)).toBe(true);
-    expect(params.get("ct")).toBe("price-deadline");
-    expect(params.get("pt")).toBe(APP_STORE_PROVIDER_TOKEN);
-    expect(params.get("mt")).toBe("8");
-    expect(html).toContain(`href="${href.replace(/&/g, "&amp;")}"`);
-  });
-
-  it("is marked so the raised class hides it", () => {
-    expect(html).toContain('class="price-banner"');
-  });
-});
-
-describe("PriceText", () => {
-  it("renders both prices, the launch one shown and the regular one for the raised class to reveal", () => {
-    const html = renderToStaticMarkup(createElement(PriceText, { text: "Pro is $4.99, once" }));
-    expect(html).toBe(
-      'Pro is <span data-pro-price="launch">$4.99</span><span data-pro-price="regular">$9.99</span>, once',
-    );
-  });
-
-  it("renders text with no price unchanged", () => {
-    expect(renderToStaticMarkup(createElement(PriceText, { text: "Free" }))).toBe("Free");
-  });
-});
-
-describe("the page wiring", () => {
-  const ROOT = path.resolve(__dirname, "..");
-  const read = (f: string) => readFileSync(path.join(ROOT, f), "utf8");
-
-  it("the layout runs the switch script in <head> and shows the banner on every page", () => {
-    const layout = read("app/layout.tsx");
-    expect(layout).toContain("PRICE_SWITCH_SCRIPT");
-    expect(read("components/Header.tsx")).toContain("<PriceBanner />");
-  });
-
-  it("keeps Skip to content as the first tab stop, before the banner link", () => {
-    const header = read("components/Header.tsx");
-    expect(header.indexOf('className="skip-link"')).toBeGreaterThan(-1);
-    expect(header.indexOf('className="skip-link"')).toBeLessThan(header.indexOf("<PriceBanner />"));
-  });
-
-  it("the CSS hides the banner and swaps the prices under the raised class", () => {
-    const css = read("app/globals.css");
-    expect(css).toMatch(/:root\.pro-price-raised \.price-banner\s*\{[^}]*display:\s*none/);
-    expect(css).toMatch(/:root\.pro-price-raised \[data-pro-price="launch"\]\s*\{[^}]*display:\s*none/);
-    expect(css).toMatch(/\[data-pro-price="regular"\]\s*\{[^}]*display:\s*none/);
-  });
-
-  it.each([
-    "app/page.tsx",
-    "app/features/page.tsx",
-    "app/compare/page.tsx",
-    "app/docs/pricing/page.mdx",
-    "app/mixers/x32/content.mdx",
-    "app/mixers/xr18/content.mdx",
-    "components/MixerFaq.tsx",
-    "components/BestAppTable.tsx",
-  ])("%s shows the price through PriceText", (f) => {
-    expect(read(f)).toContain("<PriceText");
   });
 });
