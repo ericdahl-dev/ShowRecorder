@@ -140,7 +140,7 @@ struct ShowDetailView: View {
         guard let index = marker.operatorIndex else { return }
         // Through the Recorder, which waits for any move of Drive only Takes to end first (#630).
         let outcome = await model.recorder.renameMarker(
-            at: index, to: newName, inTake: take, ofShow: show.name, allowsProExtras: model.pro.license().allowsProExtras)
+            at: index, to: newName, inTake: take, ofShow: show.name, allowsProExtras: model.pro.licensing().canUse(.showExtras))
         switch outcome.result {
         case .emptyName: message = "A Marker needs a name."
         case .renamed:

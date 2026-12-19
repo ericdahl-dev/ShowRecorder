@@ -89,7 +89,7 @@ struct SupportSection: View {
         return SupportDiagnostics(
             version: info?["CFBundleShortVersionString"] as? String, build: info?["CFBundleVersion"] as? String,
             distribution: .init(isDebugBuild: isDebug, environment: DemoSignalAvailability.environment),
-            plan: model.pro.planLicense().tier, device: Self.hardwareModel, system: Self.systemVersion,
+            plan: model.pro.licensing().ownedPlan.tier, device: Self.hardwareModel, system: Self.systemVersion,
             inputRoute: ready ? Self.inputRoute(name: model.compactInputSummary) : nil,
             channelCount: ready ? model.recorder.usbChannelCount : nil, sampleRate: ready ? model.recorder.sampleRate : nil,
             driveFolderSet: driveSet, lastInterruption: model.interruptions.lastReason, mixerLink: mixerLink,

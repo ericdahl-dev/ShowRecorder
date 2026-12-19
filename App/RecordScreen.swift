@@ -66,9 +66,7 @@ struct RecordScreen: View {
             shownPaywall = request
             return
         }
-        guard model.pro.license().offersTrial(
-            alreadyOffered: trialOffered, recording: model.recorder.isRecording,
-            proPrice: model.pro.proProduct?.displayPrice, anotherSheetOpen: anotherSheetOpen) else { return }
+        guard model.trialOfferDue(alreadyOffered: trialOffered, anotherSheetOpen: anotherSheetOpen) else { return }
         trialOffered = true
         showingTrialOffer = true
     }
@@ -1080,7 +1078,7 @@ final class RecordScreenModel {
         s.mixerDown = if case .down = mixer.status { true } else { false }
         s.sampleRate = recorder.sampleRate ?? 48_000
         s.recordTo = recorder.recordTo
-        s.driveAllowed = pro.license().allowsDrive
+        s.driveAllowed = pro.licensing().canUse(.drive)
         s.readyDeviceName = readyDevice?.name
         s.showName = recorder.currentShow?.name
         s.takeStartedAt = takeStartedAt
@@ -1185,7 +1183,7 @@ final class RecordScreenModel {
         self.pro = pro
         // The screenshot build Gets ready only demo inputs, never a microphone or USB interface (#374).
         let inputs: any InputDeviceSource = DemoOnlyInputSource.isScreenshotBuild() ? DemoOnlyInputSource(AppInputDevices()) : AppInputDevices()
-        sequencer = TakeSequencer(recorder: recorder, devices: inputs, capsAt48k: { pro.license().capsAt48k })
+        sequencer = TakeSequencer(recorder: recorder, devices: inputs, capsAt48k: { !pro.licensing().canUse(.rateAbove48k) })
         // Checking the linked Mixer is the USB one (#1018): Debug and TestFlight only.
         mixer = MixerSession(checksUSBMixer: { USBMixerCheckAvailability.isAvailableInThisBuild })
         // Failures the recorder catches on purpose (a Drive write, Repair) go to crash reports (ADR 0007, #1026).
@@ -1208,7 +1206,7 @@ final class RecordScreenModel {
         mixerGain.mixerName = { [weak self] in self?.linkedMixer }
         mixerGain.makeProtection = { [weak self] queue in self?.makeClipProtection(queue: queue) }
         mixerGain.takeAllowance = { [weak self] in self?.recorder.takeAllowance }
-        mixerGain.allowsAutoGain = { [weak self] in self?.pro.license().allowsAutoGain ?? true }
+        mixerGain.allowsAutoGain = { [weak self] in self?.pro.licensing().canUse(.autoGain) ?? true }
         pro.readyFamily = { [weak self] in self?.licenseFamily }
         followTakes()
         sequencer.didGetReady = { [unowned self] device in
@@ -1329,29 +1327,35 @@ final class RecordScreenModel {
     }
 
     private func offerProAfterTakeNow() {
-        let show = recorder.currentShow?.name
-        let license = pro.license()
         let driveConnected = if case .available = drive.status { true } else { false }
-        let onDevice = show.flatMap {
-            proOffers.afterTakeOnDevice(show: $0, license: license, isRecording: recorder.isRecording, driveConnected: driveConnected)
-        }
-        let mixerNamed = linkedSources.contains { $0.hasMixerName }
-        let moment = onDevice
-            ?? show.flatMap { proOffers.afterTakeStopped(show: $0, license: license, isRecording: recorder.isRecording, mixerNamed: mixerNamed) }
-            ?? Self.trialNote(&proOffers, show: show, pro: pro, isRecording: recorder.isRecording)
-        if let moment { offerPro(moment) }
+        let stopped = Licensing.Occasion.takeStopped(
+            show: recorder.currentShow?.name, isRecording: recorder.isRecording, driveConnected: driveConnected,
+            mixerNamed: linkedSources.contains { $0.hasMixerName })
+        if case .pro(let moment) = pro.licensing().offerDue(stopped, offers: &proOffers) { offerPro(moment) }
+    }
+
+    /// Whether the 14-day Trial is offered on its own now (`Licensing.Occasion.launch`): once, at launch, with no other
+    /// sheet up.
+    func trialOfferDue(alreadyOffered: Bool, anotherSheetOpen: Bool) -> Bool {
+        let launch = Licensing.Occasion.launch(
+            alreadyOffered: alreadyOffered, recording: recorder.isRecording, proPrice: pro.proProduct?.displayPrice,
+            anotherSheetOpen: anotherSheetOpen)
+        return pro.licensing().offerDue(launch, offers: &proOffers) == .trial
     }
 
     /// The first Show's end (#62), from the plan as owned so a pack owner whose pack's mixer was Ready still gets it,
     /// with the upgrade (Eric, #969).
     static func firstShowOffer(_ offers: inout ProOffers, show: String, takeCount: Int, pro: ProStore) -> ProOfferMoment? {
-        offers.afterShowEnded(show: show, takeCount: takeCount, license: pro.planLicense())
+        guard case .pro(let moment) = pro.licensing().offerDue(.showEnded(show: show, takeCount: takeCount), offers: &offers) else { return nil }
+        return moment
     }
 
     /// The Trial's last days between Takes (#62), from the plan as owned so a pack on the Ready family doesn't hide them
-    /// (#961).
+    /// (#961). A Take stopped with no Drive and no Mixer names offers nothing else, so only the Trial's note can come.
     static func trialNote(_ offers: inout ProOffers, show: String?, pro: ProStore, isRecording: Bool) -> ProOfferMoment? {
-        offers.betweenTakes(show: show, license: pro.planLicense(), isRecording: isRecording)
+        let stopped = Licensing.Occasion.takeStopped(show: show, isRecording: isRecording, driveConnected: false, mixerNamed: false)
+        guard case .pro(let moment) = pro.licensing().offerDue(stopped, offers: &offers) else { return nil }
+        return moment
     }
 
     /// Opens the paywall for `moment` (nil: from Settings), once whatever sheet is closing has gone.
@@ -1428,13 +1432,13 @@ final class RecordScreenModel {
 
     /// Whether Templates can be used now: between Takes, and on Pro or the Trial once Pro is offered.
     var templateAccess: TemplateAccess {
-        pro.license().templateAccess(isRecording: recorder.isRecording)
+        pro.licensing().templateAccess(isRecording: recorder.isRecording)
     }
 
     /// Whether a Take can be played back now (#1257): Pro, and never while a Take is running, starting or finishing, or
     /// Takes are moving.
     var playbackAccess: PlaybackAccess {
-        pro.license().playbackAccess(takeBusy: recorder.isRecording || recorder.isStarting || recorder.isFinishing || recorder.isMoving)
+        pro.licensing().playbackAccess(takeBusy: recorder.isRecording || recorder.isStarting || recorder.isFinishing || recorder.isMoving)
     }
 
     /// Plays Take `number` from `contents`: stands the recorder down first (never during a Take), so playback has the
@@ -1507,7 +1511,7 @@ final class RecordScreenModel {
     /// input may run at changed (#316). A Take that's running keeps its rate; the change applies at the next get-ready.
     private func tierChanged() {
         sequencer.tierChanged()
-        AppTelemetry.setTier(pro.planLicense().tier)
+        AppTelemetry.setTier(pro.licensing().telemetryTier)
     }
 
     /// At launch with no Show open: the default Template readies the next Show (its channel names now, its name when
@@ -1607,12 +1611,12 @@ final class RecordScreenModel {
     /// (nothing limited) while Pro isn't offered. Read from cached state only, never waiting on the App Store, so it
     /// can be frozen at the record press.
     func currentAllowance() -> TakeAllowance? {
-        pro.license().allowance(channelCount: recorder.usbChannelCount, notArmed: recorder.notArmedChannels)
+        pro.licensing().takeGets(channelCount: recorder.usbChannelCount, notArmed: recorder.notArmedChannels)
     }
 
     /// How many USB Channels a Take pressed now records: time left is counted from it. Free records every channel, whatever is chosen (#991).
     var recordedChannelCount: Int {
-        pro.license().recordedChannelCount(channelCount: recorder.usbChannelCount, notArmed: recorder.notArmedChannels)
+        pro.licensing().recordedChannelCount(channelCount: recorder.usbChannelCount, notArmed: recorder.notArmedChannels)
     }
 
     /// Every USB Channel is not armed and would stay so: record is off until one is armed.
@@ -1624,14 +1628,14 @@ final class RecordScreenModel {
 
     /// The lanes (USB Channel numbers from 1) drawn as not armed: what a Take pressed now would leave out, or what the running Take did.
     var notArmedLanes: Set<Int> {
-        ChannelArming.notArmedLanes(
-            chosen: recorder.notArmedChannels, license: pro.license(), channelCount: recorder.usbChannelCount,
-            takeAllowance: recorder.takeAllowance, isRecording: recorder.isRecording)
+        pro.licensing().notArmedLanes(
+            chosen: recorder.notArmedChannels, channelCount: recorder.usbChannelCount, takeAllowance: recorder.takeAllowance,
+            isRecording: recorder.isRecording)
     }
 
     /// Whether a lane's menu offers arming and not arming it: where it's offered (Debug and TestFlight builds), to Pro and the Trial, between Takes (#991).
     var offersChannelArming: Bool {
-        ChannelArmingAvailability.isAvailableInThisBuild && !pro.license().limits && recorder.isReady
+        ChannelArmingAvailability.isAvailableInThisBuild && pro.licensing().canUse(.channelArming) && recorder.isReady
             && !recorder.isRecording && !recorder.isStarting && !recorder.isFinishing
     }
 
@@ -1680,7 +1684,7 @@ final class RecordScreenModel {
         guard loop == nil else { return }
         loop = Task { await run() }
         pro.onTierChange = { [weak self] in self?.tierChanged() }
-        AppTelemetry.setTier(pro.planLicense().tier)
+        AppTelemetry.setTier(pro.licensing().telemetryTier)
         applyDefaultTemplate()
         Task { await offerDemoSignalIfAvailable() }
         Task { await offerDriveOnlyMovesIfAvailable() }

@@ -43,7 +43,7 @@ struct ChannelNamesView: View {
                     Button("Copy from last Show") { copyFromLastShow() }
                     if let copyMessage { Text(copyMessage).font(.footnote).secondaryText() }
                 } footer: {
-                    Text(model.pro.license().limits
+                    Text(!model.pro.licensing().canUse(.typedNames)
                         ? "On Free, files use the Mixer's names. Pro puts your typed names on the files."
                         : "The files take the names when the Take ends. A name stays for the rest of the Show.")
                 }
