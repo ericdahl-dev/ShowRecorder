@@ -40,6 +40,13 @@ describe("Pro is $9.99", () => {
 });
 
 describe("the static outputs say $9.99 and no launch price", () => {
+  it('never says "a one-time $9.99" without the noun "purchase"', () => {
+    for (const f of ["app/features/page.tsx", "lib/compare.ts"]) {
+      expect(read(f), f).not.toMatch(/one-time (\$\{PRO_PRICE_TEXT\}|\{PRO_PRICE_TEXT\})(?! purchase)/);
+    }
+    expect(llmsFullTxt()).not.toMatch(/one-time \$9\.99(?! purchase)/);
+  });
+
   it("the JSON-LD Pro offer is 9.99, one time, without 'launch price'", () => {
     const data = softwareApplicationJsonLd();
     const pro = data.offers.find((o) => o.name === "Pro");
