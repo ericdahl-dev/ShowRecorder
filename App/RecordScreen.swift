@@ -1104,7 +1104,7 @@ final class RecordScreenModel {
         await Soundcheck.run(
             sequencer: sequencer, mixer: mixer.state, sources: linkedSources,
             expectedUSBChannels: mixer.capabilities?.usbChannelCount, driveChosen: drive.status != .notChosen,
-            allowance: currentAllowance(), progress: progress, result: result,
+            allowance: currentAllowance(), progress: progress, result: result, mixerName: { [weak self] in self?.linkedMixer },
             readRouting: offersRoutingCheck ? { [weak self] in await self?.readUSBRouting() ?? .notOffered } : nil, routing: routing)
     }
 
@@ -1134,7 +1134,7 @@ final class RecordScreenModel {
     /// The routing check opened on its own (from auto-gain's "Check the Mixer's USB routing"): the routing as it is now,
     /// with no test Take, so no signal.
     func routingCheckNow() async -> RoutingCheck.Outcome {
-        let reading = await readUSBRouting()
+        let (reading, readOn) = await RoutingCheck.read({ await readUSBRouting() }, mixerName: { linkedMixer })
         let names = RoutingCheck.names(from: linkedSources)
         return RoutingCheck.Outcome(
             reading: reading,
@@ -1143,7 +1143,7 @@ final class RecordScreenModel {
     }
 
     /// The Ready Mixer's recording guide on showrecorder.app, or the guides page.
-    var routingGuideURL: URL { RoutingCheck.guideURL(slug: RoutingCheck.guideSlug(for: mixerLinkFamily)) }
+    var routingGuideURL: URL { RoutingCheck.guideURL(slug: RoutingCheck.guideSlug(for: mixerLinkFamily, model: RoutingCheck.model(of: mixer.state))) }
 
     func perform(_ action: ScreenAlert.Action) {
         switch action {

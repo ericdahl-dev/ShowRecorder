@@ -81,7 +81,7 @@ public enum Soundcheck {
             return Step(kind: .channels, passed: false, message: "No signal on any USB Channel. Play something through the Mixer and check its USB routing.")
         }
         if routing != nil {
-            return Step(kind: .channels, passed: true, message: "\(usbChannelCount) USB Channels, each carrying one input before the fader, \(signal.withSignal) with signal.")
+            return Step(kind: .channels, passed: true, message: "\(usbChannelCount) USB Channels, \(signal.withSignal) with signal. The routing check found nothing wrong.")
         }
         return Step(kind: .channels, passed: true, message: "\(usbChannelCount) USB Channels, \(signal.withSignal) with signal.")
     }
@@ -149,7 +149,7 @@ public enum Soundcheck {
     public static func run(
         sequencer: TakeSequencer, mixer: MixerLinkState?, sources: [Source], expectedUSBChannels: Int?, driveChosen: Bool,
         allowance: TakeAllowance? = nil, takeLength: Duration = Soundcheck.takeLength, lastTwo: LastTwoUSBChannels = .inputs,
-        progress: (Step.Kind) -> Void = { _ in }, result: (Step) -> Void = { _ in },
+        progress: (Step.Kind) -> Void = { _ in }, result: (Step) -> Void = { _ in }, mixerName: () -> String? = { nil },
         readRouting: (() async -> RoutingCheck.Reading)? = nil, routing: (RoutingCheck.Outcome) -> Void = { _ in }
     ) async -> [Step] {
         let recorder = sequencer.recorder
@@ -194,12 +194,13 @@ public enum Soundcheck {
         let signal = takeError == nil ? recorder.lastTakeSignal : nil
         var report: RoutingCheck.Report?
         if let readRouting, !recorder.isRecording {
-            let reading = await readRouting()
+            let (reading, readOn) = await RoutingCheck.read(readRouting, mixerName: mixerName)
             let names = RoutingCheck.names(from: sources)
             let withSignal = signal?.usbChannelsWithSignal
             report = RoutingCheck.check(reading, lastTwo: lastTwo, names: names, localInputs: RoutingCheck.localInputs(of: mixer), withSignal: withSignal)
             routing(RoutingCheck.Outcome(reading: reading, report: report,
-                                         signalRows: RoutingCheck.signalRows(usbChannelCount: recorder.usbChannelCount, names: names, withSignal: withSignal)))
+                                         signalRows: RoutingCheck.signalRows(usbChannelCount: recorder.usbChannelCount, names: names, withSignal: withSignal),
+                                         mixer: readOn))
         }
         let channelsStep = judgeChannels(usbChannelCount: recorder.usbChannelCount, expected: expectedUSBChannels, signal: signal, routing: report)
         let takeStep = takeError.map { Step(kind: .take, passed: false, message: $0) }

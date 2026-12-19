@@ -11,15 +11,21 @@ extension RoutingCheck {
 
     /// The local inputs of the linked Mixer, from the model it names itself; nil unless it is a known X32 or M32.
     public static func localInputs(of state: MixerLinkState?) -> Int? {
-        guard case .linked(let identity, _)? = state else { return nil }
-        return x32LocalInputs(model: identity.model)
+        model(of: state).flatMap(x32LocalInputs(model:))
     }
 
-    /// The slug of the family's recording guide on showrecorder.app; nil for anything else (the guides page).
-    public static func guideSlug(for family: MixerFamily?) -> String? {
+    /// The model the linked Mixer names itself ("XR18", "M32R"); nil unless linked.
+    public static func model(of state: MixerLinkState?) -> String? {
+        guard case .linked(let identity, _)? = state else { return nil }
+        return identity.model
+    }
+
+    /// The slug of the family's recording guide on showrecorder.app (an M32 has its own); nil for anything else (the
+    /// guides page).
+    public static func guideSlug(for family: MixerFamily?, model: String? = nil) -> String? {
         switch family {
         case .xAir: "xr18"
-        case .x32: "x32"
+        case .x32: model?.uppercased().hasPrefix("M32") == true ? "m32" : "x32"
         case .wing: "wing"
         case nil: nil
         }

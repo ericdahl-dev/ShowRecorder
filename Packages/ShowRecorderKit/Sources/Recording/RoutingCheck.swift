@@ -280,18 +280,34 @@ public enum RoutingCheck {
         }
     }
 
-    /// What the Soundcheck hands the screen: the routing as read, its report when there is one, and each USB Channel's
-    /// signal for when there isn't.
+    /// What the Soundcheck hands the screen: the routing as read, its report when there is one, each USB Channel's
+    /// signal for when there isn't, and the Mixer the routing was read on, so nothing is written to another one.
     public struct Outcome: Equatable, Sendable {
         public var reading: Reading
         public var report: Report?
         public var signalRows: [SignalRow]
+        /// The linked Mixer when the routing was read ("FOH · XR18"); nil when none was.
+        public var mixer: String?
 
-        public init(reading: Reading, report: Report?, signalRows: [SignalRow]) {
+        public init(reading: Reading, report: Report?, signalRows: [SignalRow], mixer: String? = nil) {
             self.reading = reading
             self.report = report
             self.signalRows = signalRows
+            self.mixer = mixer
         }
+    }
+
+    static let linkMovedDuringRead = "The Mixer Link moved to another Mixer while the routing was being read. Run the check again."
+
+    /// Reads the routing and names the Mixer it came from. A Mixer Link that moves to another Mixer during the read
+    /// gives no routing: it can't be told which Mixer answered.
+    @MainActor
+    public static func read(_ read: () async -> Reading, mixerName: () -> String?) async -> (reading: Reading, mixer: String?) {
+        let before = mixerName()
+        let reading = await read()
+        let after = mixerName()
+        guard before == after else { return (.unreadable(linkMovedDuringRead), after) }
+        return (reading, after)
     }
 
     /// The report for a routing read; nil when there's no routing to judge.
