@@ -149,7 +149,7 @@ struct RoutingCheckView: View {
     private func findings(_ report: RoutingCheck.Report) -> some View {
         Section {
             if report.isFine {
-                Label("Every USB Channel carries one input, taken before the fader.", systemImage: "checkmark.circle.fill")
+                Label("The routing check found nothing wrong.", systemImage: "checkmark.circle.fill")
                     .foregroundStyle(.green)
             }
             ForEach(Array(report.problems.enumerated()), id: \.offset) { _, problem in
