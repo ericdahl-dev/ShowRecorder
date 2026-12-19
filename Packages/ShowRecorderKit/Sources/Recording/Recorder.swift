@@ -131,6 +131,9 @@ public final class Recorder {
     public private(set) var driveCopyAllowed = true
     @ObservationIgnored private let now: () -> Date
     @ObservationIgnored private let freeSpace: @Sendable (URL) -> Int64
+    /// Which volume a Destination is on (#992), so Copies on one volume count against its free space together. Nil for
+    /// every folder unless the app passes the rule (`SharedVolumeAvailability`).
+    @ObservationIgnored private let volume: @Sendable (URL) -> VolumeID?
     /// The free-space read under way, shared by a check that comes while it runs, so a stick that hangs on it costs one
     /// thread and not one per check (#814).
     @ObservationIgnored private var freeSpaceRead: Task<[URL: Int64], Never>?
@@ -241,7 +244,9 @@ public final class Recorder {
         asyncStopAvailable: @escaping () -> Bool = { AsyncStopAvailability.isAvailableInThisBuild },
         channelArmingAvailable: @escaping () -> Bool = { ChannelArmingAvailability.isAvailableInThisBuild },
         // Off unless the app passes the rule (#1088): a recorder made elsewhere (a test) keeps two mono Stems at 2 inputs.
-        stereoPairAvailable: @escaping () -> Bool = { false }
+        stereoPairAvailable: @escaping () -> Bool = { false },
+        // Off unless the app passes the rule (#992): each Destination counts alone, as before.
+        volume: @escaping @Sendable (URL) -> VolumeID? = { _ in nil }
     ) {
         asyncStopRule = asyncStopAvailable
         channelArmingRule = channelArmingAvailable
@@ -255,6 +260,7 @@ public final class Recorder {
         self.savedNames = savedNames
         naming = ChannelNaming(saved: SavedChannelNames.load(from: savedNames))
         self.freeSpace = freeSpace
+        self.volume = volume
         self.preRollSeconds = preRollSeconds
         let reporter = FailureReporter()
         failureReporter = reporter

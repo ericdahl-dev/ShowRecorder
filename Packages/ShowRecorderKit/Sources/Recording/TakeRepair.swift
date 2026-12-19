@@ -25,6 +25,8 @@ final class TakeRepair {
     var jobDone: (_ abandoned: Set<DestinationKind>) -> Void = { _ in }
 
     private let freeSpace: (URL) -> Int64
+    /// Which volume a Copy is on (#992): Copies on one volume grow into its free space together.
+    private let volume: (URL) -> VolumeID?
     private let run: Run
     private let writeAbandoned: @Sendable (TakeMetadata, URL) -> Void
     private var task: Task<Void, Never>?
@@ -34,15 +36,17 @@ final class TakeRepair {
 
     /// - Parameters:
     ///   - freeSpace: free bytes on a Destination, read when a Take is enqueued.
+    ///   - volume: which volume a Copy is on, read with its free space; nil (`SharedVolumeAvailability` off) counts it alone.
     ///   - run: does the Repair; replaced in tests.
     ///   - writeAbandoned: writes `Take.json` to a Copy Stop gave up on, off the main thread; replaced in tests.
     ///   - report: told, on the main actor, of each Stem the default Repair couldn't fill (ADR 0007, #1026).
     init(
-        freeSpace: @escaping (URL) -> Int64, run: Run? = nil,
+        freeSpace: @escaping (URL) -> Int64, volume: @escaping (URL) -> VolumeID? = { _ in nil }, run: Run? = nil,
         writeAbandoned: @escaping @Sendable (TakeMetadata, URL) -> Void = { try? $0.write(to: $1) },
         report: @escaping @MainActor (TelemetryFailure) -> Void = { _ in }
     ) {
         self.freeSpace = freeSpace
+        self.volume = volume
         self.run = run ?? { copies, metadata, skip in
             TakeRepair.fill(copies: copies, metadata: metadata, skip: skip, report: { failure in
                 Task { @MainActor in report(failure) }

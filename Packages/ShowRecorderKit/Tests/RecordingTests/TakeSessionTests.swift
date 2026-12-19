@@ -31,14 +31,16 @@ struct TakeSessionTests {
         withDrive: Bool = false,
         opened: Opened = Opened(),
         wrap: @escaping (URL, StemWriter) -> any StemSink = { _, real in real },
-        free: @escaping (URL) -> Int64 = { _ in .max }
+        free: @escaping (URL) -> Int64 = { _ in .max },
+        volume: @escaping (URL) -> VolumeID? = { _ in nil },
+        sampleRate: Int = 48_000
     ) throws -> TakeSession {
         var show = try Show.create(in: device, drive: withDrive ? drive : nil, on: RecordingTakeTests.showDay)
         let folders = try show.createNextTakeFolder()
         let metadata = TakeMetadata(
-            show: show.name, take: show.takeCount, startedAt: RecordingTakeTests.showDay, sampleRate: 48_000, timeReference: 0,
+            show: show.name, take: show.takeCount, startedAt: RecordingTakeTests.showDay, sampleRate: sampleRate, timeReference: 0,
             usbChannels: [.init(usbChannel: 1, stemFile: "01 USB 01.wav", source: .fallback(usbChannel: 1))])
-        let info = StemWriter.Info(sampleRate: 48_000, description: "", originator: "ShowRecorder", timeReference: 0, originationDate: RecordingTakeTests.showDay)
+        let info = StemWriter.Info(sampleRate: sampleRate, description: "", originator: "ShowRecorder", timeReference: 0, originationDate: RecordingTakeTests.showDay)
         return try TakeSession(
             show: show, folders: folders, drive: nil, metadata: metadata,
             stems: [StemSpec(file: "01 USB 01.wav", description: "USB 01")], info: info, capture: capture,
@@ -46,7 +48,7 @@ struct TakeSessionTests {
                 opened.resumes.append(resuming)
                 return wrap(url, try StemWriter.open(url: url, info: info, resumingAt: resuming))
             },
-            freeSpace: free)
+            freeSpace: free, volume: volume)
     }
 
     func deliver(_ frames: Int) async throws {
@@ -347,6 +349,86 @@ struct TakeSessionTests {
 
         deviceLow = true
         #expect(session.checkDestinations(drive: { nil }) == .outOfSpace)
+        _ = session.finish()
+    }
+
+    /// One volume holds the Device and a Drive folder "On My iPad"; `driveVolume` is the Drive's.
+    func volume(drive driveVolume: String) -> (URL) -> VolumeID? {
+        let drive = drive
+        return { url in VolumeID(url.path.hasPrefix(drive.path) ? driveVolume : "internal") }
+    }
+
+    @Test("A Drive folder on the Device's own volume (#992): both Copies keep their reserve there, so the Drive retires first and the Device records on to its own", arguments: [44_100, 48_000, 88_200, 96_000])
+    func sharedVolumeLowSpace(sampleRate: Int) async throws {
+        let reserve = SpaceReserve(channelCount: 1, sampleRate: sampleRate)
+        var free = Int64.max
+        let session = try session(free: { _ in free }, volume: volume(drive: "internal"), sampleRate: sampleRate)
+        let drive = drive
+        _ = session.checkDestinations(drive: { DriveAccess(folder: drive) })
+        try await deliver(480)
+        #expect(session.status(.drive) == .recording)
+
+        // Room for one Copy's 60 s, not two.
+        free = 2 * reserve.bytes - 1
+        #expect(session.checkDestinations(drive: { nil }) == .carryOn)
+        #expect(session.status(.drive) == .full, "retired for space (#560)")
+        #expect(session.status(.device) == .recording)
+
+        // The retired Drive doesn't rejoin while the volume has room for one Copy only.
+        try await deliver(480)
+        try await waitUntil { session.copies[1].writer.isFinished }
+        #expect(session.checkDestinations(drive: { DriveAccess(folder: drive) }) == .carryOn)
+        #expect(session.status(.drive) == .full)
+
+        // The Device alone ends the Take at its own reserve, as before.
+        free = reserve.bytes - 1
+        #expect(session.checkDestinations(drive: { nil }) == .outOfSpace)
+        _ = session.finish()
+    }
+
+    @Test(
+        "An external Drive (another volume), or one whose volume is unknown (a cloud folder, the rule off), behaves as before: each Copy keeps its own reserve",
+        arguments: [44_100, 48_000, 88_200, 96_000], [true, false])
+    func otherVolumeLowSpace(sampleRate: Int, external: Bool) async throws {
+        let reserve = SpaceReserve(channelCount: 1, sampleRate: sampleRate)
+        let reading: (URL) -> VolumeID? = external ? volume(drive: "T7") : { _ in nil }
+        let session = try session(free: { _ in 2 * reserve.bytes - 1 }, volume: reading, sampleRate: sampleRate)
+        let drive = drive
+        _ = session.checkDestinations(drive: { DriveAccess(folder: drive) })
+        try await deliver(480)
+
+        #expect(session.checkDestinations(drive: { nil }) == .carryOn)
+        #expect(session.status(.drive) == .recording)
+        #expect(session.status(.device) == .recording)
+        _ = session.finish()
+    }
+
+    @Test("A Drive on the Device's volume joins a running Take only with room for both Copies' reserve (#992)", arguments: [44_100, 48_000, 88_200, 96_000])
+    func sharedVolumeJoin(sampleRate: Int) async throws {
+        let reserve = SpaceReserve(channelCount: 1, sampleRate: sampleRate)
+        var free = 2 * reserve.bytes - 1
+        let session = try session(free: { _ in free }, volume: volume(drive: "internal"), sampleRate: sampleRate)
+        let drive = drive
+        try await deliver(480)
+
+        #expect(session.checkDestinations(drive: { DriveAccess(folder: drive) }) == .carryOn)
+        #expect(session.status(.drive) == .missing)
+
+        free = 2 * reserve.bytes
+        #expect(session.checkDestinations(drive: { DriveAccess(folder: drive) }) == .carryOn)
+        #expect(session.status(.drive) == .recording)
+        _ = session.finish()
+    }
+
+    @Test("An external Drive joins with room for its own reserve, as before")
+    func otherVolumeJoin() async throws {
+        let reserve = SpaceReserve(channelCount: 1, sampleRate: 48_000)
+        let session = try session(free: { _ in reserve.bytes }, volume: volume(drive: "T7"))
+        let drive = drive
+        try await deliver(480)
+
+        #expect(session.checkDestinations(drive: { DriveAccess(folder: drive) }) == .carryOn)
+        #expect(session.status(.drive) == .recording)
         _ = session.finish()
     }
 
