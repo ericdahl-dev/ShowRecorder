@@ -13,6 +13,9 @@ public struct BuildEnvironment: Equatable, Sendable {
         self.isDebugBuild = isDebugBuild
         self.distribution = distribution
     }
+
+    /// The running app's build. Stub: answers wrong until the test is seen failing.
+    public static var current: BuildEnvironment { BuildEnvironment(isDebugBuild: false, distribution: nil) }
 }
 
 /// The plan as owned, whatever is Ready: what Settings and the Trial sheets show (#889).
@@ -29,6 +32,8 @@ public struct OwnedPlan: Equatable, Sendable {
     public var chip: PowerStatus.Chip?
     /// What the Trial sheets offer: the upgrade to someone who bought a pack, where packs are offered; else Pro (#962).
     public var sheetOffer: PackOffer.Item
+    /// Stub.
+    public var packFooter: String?
 }
 
 /// The License module (#1322): every limit, offer and Pro question, asked by intent. A pure value built from what the
@@ -47,6 +52,9 @@ public struct Licensing: Equatable, Sendable {
         case autoGain
         /// Opening the input above 48 kHz (#195).
         case rateAbove48k
+        case typedNames
+        case showExtras
+        case channelArming
     }
 
     /// A moment an offer may come due.
@@ -125,8 +133,24 @@ public struct Licensing: Equatable, Sendable {
         case .drive: return license.allowsDrive
         case .autoGain: return license.allowsAutoGain
         case .rateAbove48k: return !license.capsAt48k
+        case .typedNames, .showExtras, .channelArming: return false  // stub
         }
     }
+
+    /// Stub.
+    public func templateAccess(isRecording: Bool) -> TemplateAccess { .usable }
+
+    /// Stub.
+    public func playbackAccess(takeBusy: Bool) -> PlaybackAccess { .usable }
+
+    /// Stub.
+    public func recordedChannelCount(channelCount: Int, notArmed: Set<Int>) -> Int { 0 }
+
+    /// Stub.
+    public func notArmedLanes(chosen: Set<Int>, channelCount: Int, takeAllowance: TakeAllowance?, isRecording: Bool) -> Set<Int> { [] }
+
+    /// Stub.
+    public var purchasable: [PackOffer.Item] { [] }
 
     /// The offer that is due on `occasion`, if any. `offers` remembers what was offered, so each comes as often as
     /// `ProOffers` allows. The Drive and generic-names moments and the Trial on its own are judged as the record press
