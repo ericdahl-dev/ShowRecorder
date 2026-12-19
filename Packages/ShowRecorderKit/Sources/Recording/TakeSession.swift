@@ -637,7 +637,8 @@ final class TakeSession {
         }
         return Finished(
             metadata: metadata, folders: folders, access: copies.lazy.compactMap(\.access).first,
-            signal: TakeSignal(recorded: metadata.recordedChannelCount, withSignal: levels.channelsWithSignal(), loudest: levels.loudest()),
+            signal: TakeSignal(recorded: metadata.recordedChannelCount, withSignal: levels.channelsWithSignal(), loudest: levels.loudest(),
+                               usbChannelsWithSignal: levels.usbChannelsWithSignal()),
             abandoned: abandoned, show: show,
             abandonedDriveWriter: copies.first { $0.kind == .drive && $0.writer.wasAbandoned }?.writer)
     }

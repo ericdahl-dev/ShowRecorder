@@ -10,6 +10,8 @@ struct SoundcheckView: View {
     @State private var steps: [Soundcheck.Step] = []
     @State private var current: Soundcheck.Step.Kind?
     @State private var running = false
+    /// The routing check from the last run (#1400), where it is on.
+    @State private var routing: RoutingCheck.Outcome?
 
     var body: some View {
         NavigationStack {
@@ -23,10 +25,14 @@ struct SoundcheckView: View {
                 }
                 Section {
                     ForEach(Soundcheck.Step.Kind.allCases, id: \.self) { kind in row(kind) }
+                    // The routing check (#1400): every USB Channel's source, and what's wrong with it, from the run.
+                    if model.offersRoutingCheck, let routing, !running {
+                        NavigationLink("Routing Check") { RoutingCheckView(model: model, outcome: routing) }
+                    }
                 }
                 // Only once the run is over: mid-run, "Everything checked out" showed before the Take was judged.
                 if !running, let failed = steps.first(where: { !$0.passed }) {
-                    Section { Text("Fix \(Self.title(failed.kind)) and run it again.").font(.headline) }
+                    Section { Text("Fix \(title(failed.kind)) and run it again.").font(.headline) }
                 } else if !running, !steps.isEmpty {
                     Section { Text("Everything checked out. The rig is ready.").font(.headline) }
                 }
@@ -53,8 +59,9 @@ struct SoundcheckView: View {
     private func run() async {
         running = true
         steps = []
+        routing = nil
         // Each result shows as soon as it's known; the Mixer's doesn't wait for the 30 s Take.
-        steps = await model.runSoundcheck(progress: { current = $0 }, result: { steps.append($0) })
+        steps = await model.runSoundcheck(progress: { current = $0 }, result: { steps.append($0) }, routing: { routing = $0 })
         current = nil
         running = false
     }
@@ -74,14 +81,19 @@ struct SoundcheckView: View {
             }
             .frame(width: 24)
             VStack(alignment: .leading, spacing: 2) {
-                Text(Self.title(kind)).font(.headline)
+                Text(title(kind)).font(.headline)
                 if let step { Text(step.message).font(.subheadline).fixedSize(horizontal: false, vertical: true) }
             }
         }
         // Say passed or failed in words; the icons alone read as "Selected" and "Error".
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Self.title(kind))
+        .accessibilityLabel(title(kind))
         .accessibilityValue(step.map { "\($0.passed ? "Passed" : "Failed"). \($0.message)" } ?? (Soundcheck.isChecking(kind, current: current) ? "Checking" : "Not checked yet"))
+    }
+
+    /// The USB Channels step is the routing check where that is on (#1400).
+    private func title(_ kind: Soundcheck.Step.Kind) -> String {
+        kind == .channels && model.offersRoutingCheck ? "USB Routing" : Self.title(kind)
     }
 
     static func title(_ kind: Soundcheck.Step.Kind) -> String {
@@ -90,6 +102,88 @@ struct SoundcheckView: View {
         case .channels: "USB Channels"
         case .take: "Test Take"
         case .files: "Report and Reaper project"
+        }
+    }
+}
+
+/// The routing check (#1400): what each USB Channel carries, as the Mixer reports it, and what's wrong with that for a
+/// multitrack. From the Soundcheck, with the test Take's signal; opened on its own (from auto-gain), it reads the Mixer
+/// now, with no signal. A Mixer whose routing can't be read gets the test Take's signal and its recording guide.
+struct RoutingCheckView: View {
+    let model: RecordScreenModel
+    /// From the Soundcheck; nil reads the Mixer when the screen opens.
+    @State var outcome: RoutingCheck.Outcome?
+
+    var body: some View {
+        List {
+            Section { Text(RoutingCheck.explanation) }
+            if let outcome {
+                if let report = outcome.report {
+                    findings(report)
+                    Section("USB Channels") {
+                        ForEach(report.rows) { row in
+                            channelRow(row.label, hadSignal: row.hadSignal, note: row.isEmptySocket ? "This model has no such input" : nil)
+                        }
+                    }
+                } else {
+                    Section {
+                        if let message = RoutingCheck.fallbackMessage(outcome.reading) { Text(message) }
+                        Link("Recording Guide", destination: model.routingGuideURL)
+                    }
+                    Section("USB Channels") {
+                        ForEach(outcome.signalRows) { row in channelRow(row.label, hadSignal: row.hadSignal, note: nil) }
+                    }
+                }
+            } else {
+                Section { ProgressView("Reading the Mixer's USB routing…") }
+            }
+        }
+        .navigationTitle("USB Routing")
+        #if os(iOS)
+        .navigationBarTitleDisplayMode(.inline)
+        #endif
+        .task { if outcome == nil { outcome = await model.routingCheckNow() } }
+    }
+
+    @ViewBuilder
+    private func findings(_ report: RoutingCheck.Report) -> some View {
+        Section {
+            if report.isFine {
+                Label("Every USB Channel carries one input, taken before the fader.", systemImage: "checkmark.circle.fill")
+                    .foregroundStyle(.green)
+            }
+            ForEach(Array(report.problems.enumerated()), id: \.offset) { _, problem in
+                Label(problem.message, systemImage: "xmark.octagon.fill").labelStyle(FindingLabelStyle(color: .red))
+            }
+            ForEach(Array(report.cantCheck.enumerated()), id: \.offset) { _, line in
+                Label(line.message, systemImage: "questionmark.circle").labelStyle(FindingLabelStyle(color: .secondary))
+            }
+        }
+    }
+
+    private func channelRow(_ label: String, hadSignal: Bool?, note: String?) -> some View {
+        HStack {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(label)
+                if let note { Text(note).font(.footnote).secondaryText() }
+            }
+            Spacer()
+            if let hadSignal {
+                Text(hadSignal ? "Signal" : "No signal").font(.subheadline).foregroundStyle(hadSignal ? Color.green : Color.secondary)
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// A finding's icon in its color, its words in the body color, so a red X doesn't make the sentence hard to read.
+private struct FindingLabelStyle: LabelStyle {
+    let color: Color
+
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            configuration.icon.foregroundStyle(color).accessibilityHidden(true)
+            configuration.title.fixedSize(horizontal: false, vertical: true)
         }
     }
 }
