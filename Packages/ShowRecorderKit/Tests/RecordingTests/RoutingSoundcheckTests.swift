@@ -36,7 +36,18 @@ struct RoutingSoundcheckTests {
     func routingFine() {
         let step = Soundcheck.judgeChannels(usbChannelCount: 18, expected: 18, signal: TakeSignal(recorded: 18, withSignal: 12),
                                             routing: RoutingCheck.judge(.xAir(.standard(lastTwo: .inputs))))
-        #expect(step == .init(kind: .channels, passed: true, message: "18 USB Channels, each carrying one input before the fader, 12 with signal."))
+        #expect(step == .init(kind: .channels, passed: true, message: "18 USB Channels, 12 with signal. The routing check found nothing wrong."))
+    }
+
+    @Test("Channels: the pass claims only what the check found, also with the main mix on the last two, or a 16-input X32")
+    func routingFineClaimsOnlyWhatWasChecked() {
+        let mainMix = Soundcheck.judgeChannels(usbChannelCount: 18, expected: 18, signal: TakeSignal(recorded: 18, withSignal: 18),
+                                               routing: RoutingCheck.judge(.xAir(.standard(lastTwo: .mainMix)), lastTwo: .mainMix))
+        #expect(mainMix == .init(kind: .channels, passed: true, message: "18 USB Channels, 18 with signal. The routing check found nothing wrong."))
+        let compact = RoutingCheck.judge(.x32(.standard()), localInputs: 16)
+        #expect(compact.problems.isEmpty && compact.cantCheck.isEmpty)
+        let x32 = Soundcheck.judgeChannels(usbChannelCount: 32, expected: 32, signal: TakeSignal(recorded: 32, withSignal: 16), routing: compact)
+        #expect(x32 == .init(kind: .channels, passed: true, message: "32 USB Channels, 16 with signal. The routing check found nothing wrong."))
     }
 
     @Test("Channels: no audio interface, or fewer USB Channels than the Mixer sends, still come first; no signal still fails")
@@ -63,6 +74,28 @@ struct RoutingSoundcheckTests {
         #expect(RoutingCheck.guideSlug(for: nil) == nil)
     }
 
+    @Test("An M32 gets its own recording guide; an X32 of any size gets the X32's")
+    func guideSlugM32() {
+        #expect(RoutingCheck.guideSlug(for: .x32, model: "M32") == "m32")
+        #expect(RoutingCheck.guideSlug(for: .x32, model: "M32R") == "m32")
+        #expect(RoutingCheck.guideSlug(for: .x32, model: "X32RACK") == "x32")
+        #expect(RoutingCheck.guideSlug(for: .x32, model: nil) == "x32")
+        #expect(RoutingCheck.guideSlug(for: .xAir, model: "XR18") == "xr18")
+    }
+
+    @Test("A routing read keeps the Mixer it came from, and a Mixer Link that moves during the read gives no routing")
+    @MainActor
+    func readKeepsItsMixer() async {
+        let routing = USBSendRouting.xAir(.standard(lastTwo: .inputs))
+        let same = await RoutingCheck.read({ .routing(routing) }, mixerName: { "FOH · XR18" })
+        #expect(same.reading == .routing(routing))
+        #expect(same.mixer == "FOH · XR18")
+        var name = "FOH · XR18"
+        let moved = await RoutingCheck.read({ name = "MON · XR18"; return .routing(routing) }, mixerName: { name })
+        #expect(moved.reading == .unreadable("The Mixer Link moved to another Mixer while the routing was being read. Run the check again."))
+        #expect(moved.mixer == "MON · XR18")
+    }
+
     @Test("A run reads the routing after the test Take, never during it, judges the step with it and hands the check over")
     @MainActor
     func runReadsRoutingAfterTheTake() async throws {
@@ -84,6 +117,7 @@ struct RoutingSoundcheckTests {
             sequencer: TakeSequencer(recorder: recorder, devices: FakeInputDevices(), capsAt48k: { false }), mixer: .notLinked,
             sources: [Source(name: "Kick", color: .off), .fallback(usbChannel: 2)], expectedUSBChannels: nil, driveChosen: false,
             takeLength: .milliseconds(300),
+            mixerName: { "FOH · XR18" },
             readRouting: {
                 recordingWhenRead = recorder.isRecording
                 return .routing(.xAir(XAirUSBRouting(sends: [1: .init(source: 0, tap: 0), 2: .init(source: 36, tap: 8)])))
@@ -98,6 +132,7 @@ struct RoutingSoundcheckTests {
         #expect(outcome.report?.rows.map(\.label) == ["USB 1 ← Ch 1 Kick", "USB 2 ← Main L"])
         #expect(outcome.report?.rows.map(\.hadSignal) == [true, false])
         #expect(outcome.signalRows.map(\.hadSignal) == [true, false])
+        #expect(outcome.mixer == "FOH · XR18")
     }
 
     @Test("Without the rule, a run reads no routing and the step is judged as before")
