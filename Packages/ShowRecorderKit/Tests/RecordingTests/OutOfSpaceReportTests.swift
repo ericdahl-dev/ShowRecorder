@@ -16,7 +16,7 @@ struct OutOfSpaceReportTests {
     var device: URL { root.appending(path: "Device") }
     var drive: URL { root.appending(path: "Drive") }
 
-    static let both = VolumeFreeSpace(importantBytes: 1_234, availableBytes: 5_678)
+    nonisolated static let both = VolumeFreeSpace(importantBytes: 1_234, availableBytes: 5_678)
 
     /// Where `readFreeSpace` was asked, from whatever thread asked it.
     final class Reads: @unchecked Sendable {
