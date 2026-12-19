@@ -148,6 +148,8 @@ struct SupportDiagnosticsTests {
         let lines = full.body.split(separator: "\n").map(String.init).filter { !$0.hasPrefix("-") }
         let keys = lines.compactMap { $0.split(separator: ":", maxSplits: 1).first.map(String.init) }
         #expect(keys == ["Diagnostics (you can delete these)", "App", "Distribution", "Plan", "Device", "System", "Audio input",
-                         "Channels", "Drive folder set", "Last interruption", "Mixer Link"])
+                         "Channels", "Drive folder set", "Free space on the Device (important)",
+                         "Free space on the Device (available)", "Free space in the Drive folder (important)",
+                         "Free space in the Drive folder (available)", "Last interruption", "Mixer Link"])
     }
 }
