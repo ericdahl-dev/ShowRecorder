@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { PriceBanner } from "@/components/PriceBanner";
+import { PriceBanner, priceBannerLink } from "@/components/PriceBanner";
 import { PriceText } from "@/components/PriceText";
 import { APP_ROWS } from "@/lib/bestApp";
 import { COMPARE_FAQS, ROWS } from "@/lib/compare";
@@ -17,7 +17,6 @@ import {
   PRO_PRICE_TEXT,
   PRO_REGULAR_PRICE,
   isPriceRaised,
-  priceBannerLink,
   priceCopy,
   proPrice,
   proPriceText,
@@ -79,7 +78,7 @@ describe.each([
     const text = "Pro is a one-time purchase, at a launch price of $4.99, with a 14-day Trial.";
     expect(priceCopy(text, now)).toBe(
       raised
-        ? "Pro is a one-time purchase, at $9.99, with a 14-day Trial."
+        ? "Pro is a one-time purchase of $9.99, with a 14-day Trial."
         : "Pro is a one-time purchase, at a launch price of $4.99, with a 14-day Trial.",
     );
   });
@@ -106,6 +105,8 @@ describe("priceCopy rewrites every way the site states the price", () => {
     ["Pro is a one-time in-app purchase, $4.99 in the US at its launch price.", "Pro is a one-time in-app purchase, $9.99 in the US."],
     ["At a launch price, shared with Family Sharing and across your devices", "Shared with Family Sharing and across your devices"],
     ["$4.99, once", "$9.99, once"],
+    // The Pricing page's body (coordinator, 2026-12-19): no "launch" wording from the cutoff on.
+    ["Pro is a one-time purchase, at a launch price of $4.99 in the US.", "Pro is a one-time purchase of $9.99 in the US."],
   ])("%s", (launch, regular) => {
     expect(before(launch)).toBe(launch);
     expect(after(launch)).toBe(regular);

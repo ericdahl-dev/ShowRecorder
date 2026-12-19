@@ -77,6 +77,8 @@ export const APP_STORE_CAMPAIGNS = [
   "site-guide-ah-avantis",
   "site-guide-taps",
   "site-guide-best-app",
+  // The banner on every page until Pro's price goes up on January 1, 2027 (components/PriceBanner.tsx, lib/price.ts).
+  "price-deadline",
 ] as const;
 export type AppStoreCampaign = (typeof APP_STORE_CAMPAIGNS)[number];
 

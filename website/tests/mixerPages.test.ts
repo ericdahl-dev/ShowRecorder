@@ -200,7 +200,7 @@ describe("mixer page facts", () => {
 
     it(`/mixers/${slug} gives Pro's price, one time, without making the Trial sound paid`, () => {
       const pricing = section(body, "## Free, Trial and Pro", "## Where to get it");
-      expect(pricing).toMatch(/Pro is a one-time \{PRO_PRICE_TEXT\} purchase/);
+      expect(pricing).toMatch(/Pro is a one-time <PriceText text=\{`\$\{PRO_PRICE_TEXT\} purchase at its launch price`\} \/>/);
       expect(pricing).toMatch(/launch price/);
       expect(pricing).not.toMatch(/so every USB Channel records/);
       expect(pricing).not.toMatch(/Trial and Pro\]\(\/docs\/pricing\), a one-time/);

@@ -1,6 +1,7 @@
 import { trackAttrs } from "@/lib/analytics";
 import { BEST_APP_GUIDE, GUIDES_HUB, MIXER_GUIDES, TAP_POINT_GUIDE } from "@/lib/mixerGuides";
 import { NAV, SITE_NAME, appStoreLink } from "@/lib/site";
+import { PriceBanner } from "@/components/PriceBanner";
 
 const Chev = () => (
   <svg className="chev" viewBox="0 0 12 12" aria-hidden="true">
@@ -115,6 +116,7 @@ function MixersMenu() {
 export function Header() {
   return (
     <header className="nav">
+      <PriceBanner />
       <div className="wrap nav__bar">
         <a className="skip-link" href="#main">
           Skip to content

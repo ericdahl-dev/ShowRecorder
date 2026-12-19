@@ -5,6 +5,7 @@ import { postCampaignScript } from "@/lib/adCampaign";
 import { OG_IMAGE, PAGES } from "@/lib/metadata";
 import { APP_STORE_ID, SITE_NAME, SITE_URL } from "@/lib/site";
 import { THEME_SCRIPT } from "@/lib/theme";
+import { PRICE_SWITCH_SCRIPT } from "@/lib/price";
 import { posthogInitScript } from "@/lib/analytics";
 import { errorReportingScript } from "@/lib/errors";
 import { createHash } from "node:crypto";
@@ -106,6 +107,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="en" data-type="software" data-radius="soft" data-buttons="arrow" data-motion="" suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
+        {/* From the day Pro's price goes up, marks <html> before the first paint: the banner hides and the new price shows (lib/price.ts). */}
+        <script dangerouslySetInnerHTML={{ __html: PRICE_SWITCH_SCRIPT }} />
         <link rel="preload" href="/fonts/outfit-latin.woff2" as="font" type="font/woff2" crossOrigin="" />
         {KIT_CSS.map((href) => (
           <link key={href} rel="stylesheet" href={href} precedence="kit" />
