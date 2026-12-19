@@ -11,10 +11,13 @@ on UDP 10024. Addresses and scales are those the driver uses, read on Eric's XR1
 - `/rtn/aux/config/name`, `/color`, `/mix/on`, `/mix/fader`: the aux return.
 - `/routing/usb/01..18`: [source, tap]; source 0-15 Ch01-16, 16-17 AuxL/R, 18-25 FX, 26-31 Bus 1-6, 32-35 Send
   1-4, 36-37 main L/R.
+  Set as two halves, `/routing/usb/NN/src` and `/pos` (tap 0 AIN .. 10 POST), as ShowKit's XAirDriver writes them
+  (#1400; Maillot's XAirSetSceneParse.c, not yet confirmed on a real XR18).
 - `/headamp/01..18/gain`: 0..1 over -12..+60 dB (01-16) and -12..+20 dB (17-18, the aux line in).
 - `/config/chlink/1-2` .. `15-16` and `/config/linkcfg/preamp`: stereo links and whether they link the preamps.
 """
 import behringer
+import osc
 from behringer import linear_float, number
 
 CHANNELS = 16
@@ -88,6 +91,22 @@ class XAir(behringer.OSCMixer):
         if scene.get("link_preamps"):
             p["/config/linkcfg/preamp"] = [1]
         self.apply_overrides(scene)
+
+    # A USB send's two halves as ShowKit's XAirDriver writes them (Maillot's XAirSetSceneParse.c), by the index each
+    # has in the send's [source, tap]. Not yet confirmed on a real XR18 (#1400).
+    USB_SEND_PARTS = {"src": 0, "pos": 1}
+
+    def handle(self, role, data, peer, local_ip):
+        """A set to `/routing/usb/NN/src` or `/pos` changes that half of `/routing/usb/NN`, echoed at the address set
+        (as any set) and pushed whole. Only for a send the mixer has: older firmware drops it."""
+        message = osc.decode(data)
+        if message is not None and message[1]:
+            address, args = message
+            send, _, part = address.rpartition("/")
+            if part in self.USB_SEND_PARTS and send.startswith("/routing/usb/") and send in self.params:
+                self.params[send][self.USB_SEND_PARTS[part]] = args[0]
+                return [(role, osc.encode(address), peer)] + self.push(send, skip=peer)
+        return super().handle(role, data, peer, local_ip)
 
     @staticmethod
     def base(target):
