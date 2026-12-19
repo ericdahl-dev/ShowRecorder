@@ -310,9 +310,9 @@ struct StopNeverBlocksTests {
         try await recorder.stopTake()
         // Set before anything suspends: Repair's rewrite comes after this.
         let calls = Mutex<[Bool]>([])
-        recorder.reportWriter = { copy, report, projects in
+        recorder.reportWriter = { copy, allowed in
             calls.withLock { $0.append(Thread.isMainThread) }
-            Recorder.writeReports(copy, report, projects)
+            Recorder.writeReports(copy, allowed)
         }
         await recorder.waitForRepair()
         let seen = calls.withLock { $0 }
@@ -394,7 +394,7 @@ struct StopNeverBlocksTests {
         defer { gate.open() }
         let calls = Mutex(0)
         recorder.reportWaitLimit = .milliseconds(200)
-        recorder.reportWriter = { _, _, _ in
+        recorder.reportWriter = { _, _ in
             let call = calls.withLock { $0 += 1; return $0 }
             if call == 1 { gate.wait() }
         }

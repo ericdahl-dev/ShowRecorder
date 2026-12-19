@@ -30,7 +30,7 @@ struct StopFileWorkOffMainTests {
     func reportsOffMain() async throws {
         let (recorder, _) = try recorder()
         let threads = Mutex<[Bool]>([])
-        recorder.reportWriter = { _, _, _ in threads.withLock { $0.append(Thread.isMainThread) } }
+        recorder.reportWriter = { _, _ in threads.withLock { $0.append(Thread.isMainThread) } }
 
         try await recorder.stopTake()
         await recorder.waitForRepair()
