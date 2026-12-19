@@ -233,7 +233,7 @@ public enum RoutingCheck {
     static func describe(_ source: USBRouteSource, isXAir: Bool) -> String {
         switch source {
         case .channel(let n): "Ch \(n)"
-        case .localInput(let n): "Input \(n)"
+        case .localInput(let n): "Local In \(n)"
         case .auxIn(let n): isXAir ? (n == 1 ? "Aux in L" : "Aux in R") : "Aux in \(n)"
         case .mainLeft: "Main L"
         case .mainRight: "Main R"
