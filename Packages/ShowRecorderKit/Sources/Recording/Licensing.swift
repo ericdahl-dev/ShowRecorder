@@ -13,6 +13,15 @@ public struct BuildEnvironment: Equatable, Sendable {
         self.isDebugBuild = isDebugBuild
         self.distribution = distribution
     }
+
+    /// The running app's build: Debug or Release, and what StoreKit has said so far about where it came from.
+    public static var current: BuildEnvironment {
+        #if DEBUG
+        BuildEnvironment(isDebugBuild: true, distribution: DemoSignalAvailability.environment)
+        #else
+        BuildEnvironment(isDebugBuild: false, distribution: DemoSignalAvailability.environment)
+        #endif
+    }
 }
 
 /// The plan as owned, whatever is Ready: what Settings and the Trial sheets show (#889).
@@ -29,6 +38,9 @@ public struct OwnedPlan: Equatable, Sendable {
     public var chip: PowerStatus.Chip?
     /// What the Trial sheets offer: the upgrade to someone who bought a pack, where packs are offered; else Pro (#962).
     public var sheetOffer: PackOffer.Item
+    /// The Settings footer for someone on Free who owns a mixer pack, where packs are offered (#705); nil otherwise. During a
+    /// Trial the Plan row says Trial, so the footer says what Free keeps instead.
+    public var packFooter: String?
 }
 
 /// The License module (#1322): every limit, offer and Pro question, asked by intent. A pure value built from what the
@@ -47,6 +59,12 @@ public struct Licensing: Equatable, Sendable {
         case autoGain
         /// Opening the input above 48 kHz (#195).
         case rateAbove48k
+        /// Typed channel names on the files (#705).
+        case typedNames
+        /// Writing the Show report and the Reaper project for a Show changed now (#438).
+        case showExtras
+        /// Arming and not arming single USB Channels (#991).
+        case channelArming
     }
 
     /// A moment an offer may come due.
@@ -102,7 +120,6 @@ public struct Licensing: Equatable, Sendable {
     /// What Settings and the Trial sheets show: the plan as owned, so a pack on the Ready family doesn't hide a Trial (#889).
     public var ownedPlan: OwnedPlan {
         let license = asOwned, purchases = status.purchases
-        let packsOffered = PackAvailability.level.isOn(isDebugBuild: build.isDebugBuild, environment: build.distribution)
         let items = PackOffer.items(
             ownsPro: purchases.ownsPro, readyFamily: nil, ownedPacks: purchases.ownedPacks, boughtPacks: purchases.boughtPacks,
             packsOffered: packsOffered)
@@ -112,7 +129,9 @@ public struct Licensing: Equatable, Sendable {
             trialStarted: license.trialStarted,
             trialEnds: purchases.trialStartedAt.map(Entitlement.trialEnd(startedAt:)),
             chip: license.chip,
-            sheetOffer: items.contains(.upgrade) ? .upgrade : .pro)
+            sheetOffer: items.contains(.upgrade) ? .upgrade : .pro,
+            packFooter: proOffered && packsOffered && license.tier == .free
+                ? PackOffer.ownerFooter(ownedPacks: purchases.ownedPacks, boughtPacks: purchases.boughtPacks) : nil)
     }
 
     /// Whether a Pro feature may be used now, as a record press would judge it: the Ready family's pack counts as Pro.
@@ -125,7 +144,47 @@ public struct Licensing: Equatable, Sendable {
         case .drive: return license.allowsDrive
         case .autoGain: return license.allowsAutoGain
         case .rateAbove48k: return !license.capsAt48k
+        case .typedNames, .channelArming: return !license.limits
+        case .showExtras: return license.allowsProExtras
         }
+    }
+
+    /// Whether Templates can be used now: `canUse(.templates)` with the Take half the caller knows.
+    public func templateAccess(isRecording: Bool) -> TemplateAccess {
+        recordPress.templateAccess(isRecording: isRecording)
+    }
+
+    /// Whether a Take can be played back now (#1257): `canUse(.playback)` with the Take half the caller knows.
+    public func playbackAccess(takeBusy: Bool) -> PlaybackAccess {
+        recordPress.playbackAccess(takeBusy: takeBusy)
+    }
+
+    /// How many of `channelCount` USB Channels a Take pressed now records, with `notArmed` chosen: all of them on Free (#991).
+    public func recordedChannelCount(channelCount: Int, notArmed: Set<Int>) -> Int {
+        recordPress.recordedChannelCount(channelCount: channelCount, notArmed: notArmed)
+    }
+
+    /// The USB Channels (from 1) a lane shows as not armed: during a Take the ones it was started without, between Takes the
+    /// ones a press now would leave out.
+    public func notArmedLanes(chosen: Set<Int>, channelCount: Int, takeAllowance: TakeAllowance?, isRecording: Bool) -> Set<Int> {
+        ChannelArming.notArmedLanes(
+            chosen: chosen, license: recordPress, channelCount: channelCount, takeAllowance: takeAllowance, isRecording: isRecording)
+    }
+
+    /// What the paywall and Settings list to buy (#705): the Ready family's pack first with Pro beside it, Pro alone, or only
+    /// the upgrade for someone who bought a pack. Nothing once Pro is owned, while Pro isn't offered, or while the App Store
+    /// hasn't said what's owned, the same in both places.
+    public var purchasable: [PackOffer.Item] {
+        guard proOffered, asOwned.tier != nil else { return [] }
+        let purchases = status.purchases
+        return PackOffer.items(
+            ownsPro: purchases.ownsPro, readyFamily: readyFamily, ownedPacks: purchases.ownedPacks, boughtPacks: purchases.boughtPacks,
+            packsOffered: packsOffered)
+    }
+
+    /// Whether mixer packs are offered in this build (`PackAvailability`).
+    private var packsOffered: Bool {
+        PackAvailability.level.isOn(isDebugBuild: build.isDebugBuild, environment: build.distribution)
     }
 
     /// The offer that is due on `occasion`, if any. `offers` remembers what was offered, so each comes as often as

@@ -140,7 +140,7 @@ struct DeleteShowSheet: View {
         let recorder = model.recorder, name = show.name, copies = chosen
         let take = take, channel = channel, deviceOnly = deletesTakeDeviceCopy, checked = needsCheck
         // A delete rewrites the Show report and Reaper project only on Pro, or where they already are (#1325).
-        let extras = model.pro.license().allowsProExtras
+        let extras = model.pro.licensing().canUse(.showExtras)
         deleting = true
         Task {
             let outcome: ShowDeleter.Outcome

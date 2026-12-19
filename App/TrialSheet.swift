@@ -47,7 +47,7 @@ struct TrialSheet: View {
 
     /// Whether the Trial has started, so the sheet can close: the plan as owned, so a pack on the Ready family doesn't hide the Trial (#889).
     static func trialStarted(_ store: ProStore) -> Bool {
-        if case .trial = store.planLicense().tier { true } else { false }
+        if case .trial = store.licensing().ownedPlan.tier { true } else { false }
     }
 }
 
@@ -59,9 +59,9 @@ struct TrialStatusSheet: View {
     var body: some View {
         NavigationStack {
             Form {
-                if case .trial(let daysLeft) = Self.tier(store), let started = store.purchases.trialStartedAt {
+                if case .trial(let daysLeft) = Self.tier(store), let trialEnds = store.licensing().ownedPlan.trialEnds {
                     let proPrice = store.proProduct?.displayPrice
-                    let ends = Entitlement.trialEnd(startedAt: started).formatted(.dateTime.month(.wide).day())
+                    let ends = trialEnds.formatted(.dateTime.month(.wide).day())
                     // The upgrade or Pro (#962); either way the sheet closes once Pro is owned.
                     let upgrade = Self.offer(store) == .upgrade
                     let product = upgrade ? store.upgradeProduct : store.proProduct
@@ -108,7 +108,7 @@ struct TrialStatusSheet: View {
 
     /// The plan the sheet describes: the plan as owned, so a pack on the Ready family doesn't hide the Trial (#889).
     static func tier(_ store: ProStore) -> Tier? {
-        store.planLicense().tier
+        store.licensing().ownedPlan.tier
     }
 
     /// What the sheet offers: the upgrade to someone who bought a pack, as the paywall and Settings do (#962); else Pro.

@@ -104,7 +104,7 @@ struct SettingsView: View {
                     if RecordToAvailability.isAvailableInThisBuild {
                         // Free shows This iPhone, the choice in effect; Drive and Both offer Pro, and the saved choice
                         // stays for Pro or the Trial (Eric, #805).
-                        let driveAllowed = model.pro.license().allowsDrive
+                        let driveAllowed = model.pro.licensing().canUse(.drive)
                         Picker("Record to", selection: Binding(
                             get: { model.recordTo.shown(driveAllowed: driveAllowed) },
                             set: { choice in
@@ -124,7 +124,7 @@ struct SettingsView: View {
                         .pickerStyle(.menu)
                         .disabled(locked(.recordTo))
                         // Free has its own note below: its Takes record to this iPhone, whatever is chosen.
-                        if model.pro.license().allowsDrive {
+                        if model.pro.licensing().canUse(.drive) {
                             switch model.recordTo {
                             case .device:
                                 Text("Takes record to this \(ThisHardware.word) only, even with a Drive connected.")
@@ -138,7 +138,7 @@ struct SettingsView: View {
                     }
                     driveStatus
                     // Free records to the Device only (#705): say so where the Drive is chosen, calmly, with no prompt.
-                    if !model.pro.license().allowsDrive, case .available = model.drive.status {
+                    if !model.pro.licensing().canUse(.drive), case .available = model.drive.status {
                         Text("On Free, Takes record to this \(ThisHardware.word) only. A second Copy on a Drive, with Repair, is part of Pro.")
                             .font(.footnote).secondaryText()
                     }
@@ -257,14 +257,14 @@ struct SettingsView: View {
 
     /// Whether the Drive's warning and time left show: not with This iPhone in effect (#805).
     private var showsDrive: Bool {
-        model.recordTo.settingsShowsDrive(isOffered: RecordToAvailability.isAvailableInThisBuild, driveAllowed: model.pro.license().allowsDrive)
+        model.recordTo.settingsShowsDrive(isOffered: RecordToAvailability.isAvailableInThisBuild, driveAllowed: model.pro.licensing().canUse(.drive))
     }
 
     /// Copies a Take pressed now writes to the Device's volume (#992): two with the Drive folder on it and both chosen.
     private var copiesOnDeviceVolume: Int {
         SharedVolumeNote.copiesOnDeviceVolume(
             sharesDeviceVolume: model.drive.sharesDeviceVolume, recordTo: model.recordTo, isOffered: RecordToAvailability.isAvailableInThisBuild,
-            driveAllowed: model.pro.license().allowsDrive, driveAvailable: model.drive.status.isAvailable)
+            driveAllowed: model.pro.licensing().canUse(.drive), driveAvailable: model.drive.status.isAvailable)
     }
 
     /// Time left on each Destination for the USB Channels a Take would record. Both Copies on one volume fill it together.

@@ -27,17 +27,11 @@ enum AppTelemetry {
         errors.withFailureTags(tags) { shared.report(failure) }
     }
 
-    /// The plan as owned (`ProStore.planLicense().tier`): on every usage event and as a tag on crashes and failures
+    /// The plan as owned (`Licensing.telemetryTier`): on every usage event and as a tag on crashes and failures
     /// (ADR 0007). Nil until the App Store has answered.
-    static func setTier(_ tier: Tier?) {
-        let sent: TelemetryTier? = switch tier {
-        case .free: .free
-        case .trial: .trial
-        case .pro: .pro
-        case nil: nil
-        }
-        self.tier = sent
-        shared.setTier(sent)
+    static func setTier(_ tier: TelemetryTier?) {
+        self.tier = tier
+        shared.setTier(tier)
     }
 
     /// Once per run, from the main window: learns the distribution environment, starts the sinks and sends

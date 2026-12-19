@@ -13,19 +13,17 @@ struct ProSection: View {
     @Binding var showingPaywall: Bool
 
     var body: some View {
-        let license = store.planLicense()
-        let tier = license.tier
-        let purchases = store.purchases
+        let licensing = store.licensing()
+        let plan = licensing.ownedPlan
+        let tier = plan.tier
         // What to offer (#705): the Ready family's pack and Pro, Pro alone, or only the upgrade for a pack owner.
-        let items = tier == nil ? [] : PackOffer.items(
-            ownsPro: purchases.ownsPro, readyFamily: model.licenseFamily, ownedPacks: purchases.ownedPacks,
-            boughtPacks: purchases.boughtPacks, packsOffered: PackAvailability.isAvailableInThisBuild)
+        let items = licensing.purchasable
         Section {
-            LabeledContent("Plan", value: PackOffer.planTitle(tier: tier, ownsPro: purchases.ownsPro, ownedPacks: purchases.ownedPacks))
+            LabeledContent("Plan", value: plan.title)
             if let tier, tier != .pro {
                 Button("See what Pro adds") { showingPaywall = true }
             }
-            if tier == .free, !license.trialStarted {
+            if tier == .free, !plan.trialStarted {
                 Button("Start 14-day Trial…") { showingTrial = true }
             }
             if case .pack(let family)? = items.first {
@@ -76,15 +74,14 @@ struct ProSection: View {
     }
 
     private var footer: String {
-        let tier = store.planLicense().tier
-        switch tier {
+        let plan = store.licensing().ownedPlan
+        switch plan.tier {
         case .pro: return "Thank you. Everything in Pro is yours."
         case nil: return "Your plan shows here once the App Store answers. Until then, nothing is limited."
         default: break
         }
         // During a Trial the Plan row says Trial, so the footer says what Free keeps, not the pack (#705).
-        let onTrial = if case .trial = tier { true } else { false }
-        if !onTrial, PackAvailability.isAvailableInThisBuild, let footer = PackOffer.ownerFooter(ownedPacks: store.purchases.ownedPacks, boughtPacks: store.purchases.boughtPacks) { return footer }
+        if let footer = plan.packFooter { return footer }
         return "Free records every USB Channel on the Device. Pro is a one-time purchase, shared with your family. It adds names and colors from the Mixer, channel names you type, a second Copy on a Drive, with Repair, unlimited Markers, the Show report, the Reaper project, 96 kHz recording and Templates for each venue."
     }
 }
