@@ -1104,7 +1104,8 @@ final class RecordScreenModel {
         await Soundcheck.run(
             sequencer: sequencer, mixer: mixer.state, sources: linkedSources,
             expectedUSBChannels: mixer.capabilities?.usbChannelCount, driveChosen: drive.status != .notChosen,
-            allowance: currentAllowance(), progress: progress, result: result, mixerName: { [weak self] in self?.linkedMixer },
+            allowance: currentAllowance(), lastTwo: routingLastTwo, progress: progress, result: result,
+            mixerName: { [weak self] in self?.linkedMixer },
             readRouting: offersRoutingCheck ? { [weak self] in await self?.readUSBRouting() ?? .notOffered } : nil, routing: routing)
     }
 
@@ -1133,16 +1134,25 @@ final class RecordScreenModel {
         }
     }
 
-    /// The routing check opened on its own (from auto-gain's "Check the Mixer's USB routing"): the routing as it is now,
-    /// with no test Take, so no signal.
-    func routingCheckNow() async -> RoutingCheck.Outcome {
+    /// The routing check read again: opened on its own (from auto-gain's "Check the Mixer's USB routing"), with no test
+    /// Take and so no signal; or after "Set it up for recording" or Undo, keeping the signal the Soundcheck's Take had.
+    func routingCheckNow(keepingSignalOf earlier: RoutingCheck.Outcome? = nil) async -> RoutingCheck.Outcome {
         let (reading, readOn) = await RoutingCheck.read({ await readUSBRouting() }, mixerName: { linkedMixer })
         let names = RoutingCheck.names(from: linkedSources)
+        let rows = earlier?.signalRows ?? []
+        let withSignal = rows.contains { $0.hadSignal != nil } ? Set(rows.filter { $0.hadSignal == true }.map(\.usbChannel)) : nil
         return RoutingCheck.Outcome(
             reading: reading,
-            report: RoutingCheck.check(reading, names: names, localInputs: RoutingCheck.localInputs(of: mixer.state)),
-            signalRows: RoutingCheck.signalRows(usbChannelCount: recorder.usbChannelCount, names: names, withSignal: nil))
+            report: RoutingCheck.check(reading, lastTwo: routingLastTwo, names: names, localInputs: RoutingCheck.localInputs(of: mixer.state),
+                                       withSignal: withSignal),
+            signalRows: RoutingCheck.signalRows(usbChannelCount: recorder.usbChannelCount, names: names, withSignal: withSignal))
     }
+
+    /// "Set it up for recording" and its Undo (#1400), kept here so closing the routing check loses nothing.
+    let routingFix = RoutingFix()
+
+    /// What the standard routing puts on the X Air's USB 17-18.
+    var routingLastTwo: LastTwoUSBChannels { .inputs }
 
     /// The Ready Mixer's recording guide on showrecorder.app, or the guides page.
     var routingGuideURL: URL { RoutingCheck.guideURL(slug: RoutingCheck.guideSlug(for: mixerLinkFamily, model: RoutingCheck.model(of: mixer.state))) }
@@ -1249,6 +1259,14 @@ final class RecordScreenModel {
         mixerGain.makeProtection = { [weak self] queue in self?.makeClipProtection(queue: queue) }
         mixerGain.takeAllowance = { [weak self] in self?.recorder.takeAllowance }
         mixerGain.allowsAutoGain = { [weak self] in self?.pro.licensing().canUse(.autoGain) ?? true }
+        // "Set it up for recording" (#1400): through the same control the routing check reads with, never during a Take.
+        routingFix.isRecording = { [weak self] in self?.recorder.isRecording ?? false }
+        routingFix.mixerName = { [weak self] in self?.linkedMixer }
+        routingFix.write = { [weak self] routing in
+            guard let control = self?.usbRoutingControl else { throw MixerLinkProblem.other("The Mixer Link is down.") }
+            return try await control.setUSBRouting(routing)
+        }
+        routingFix.describe = { error in (error as? MixerLinkProblem).map { MixerLinkWording.text(for: $0) } ?? error.localizedDescription }
         pro.readyFamily = { [weak self] in self?.licenseFamily }
         followTakes()
         sequencer.didGetReady = { [unowned self] device in
