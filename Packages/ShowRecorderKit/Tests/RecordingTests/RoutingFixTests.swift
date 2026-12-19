@@ -20,6 +20,12 @@ struct RoutingFixTests {
         /// What each write leaves unconfirmed; nil confirms everything.
         var unconfirmed: USBSendRouting?
         var fails = false
+        var readFails = false
+        /// Runs during each read, as if the Mixer Link or the Mixer changed meanwhile.
+        var duringRead: () -> Void = {}
+        /// Runs during each write, with the fix, as if the operator pressed Record meanwhile.
+        var duringWrite: (RoutingFix) -> Void = { _ in }
+        var reads = 0
 
         init(_ routing: USBSendRouting) { self.routing = routing }
 
@@ -28,12 +34,24 @@ struct RoutingFixTests {
             fix.isRecording = { [unowned self] in self.recording }
             fix.mixerName = { [unowned self] in self.name }
             fix.describe = { _ in "No reply from 10.0.0.9." }
-            fix.write = { [unowned self] wanted in
+            fix.read = { [unowned self] in
+                self.reads += 1
+                self.duringRead()
+                if self.readFails { throw NoReply() }
+                return self.routing
+            }
+            fix.write = { [unowned self, unowned fix] wanted in
+                self.duringWrite(fix)
                 if self.fails { throw NoReply() }
                 self.written.append(wanted)
                 return self.unconfirmed ?? wanted.unconfirmed(in: wanted)
             }
             return fix
+        }
+
+        /// What the operator confirms: the changes for the routing the check read on this Mixer.
+        func confirmed(lastTwo: LastTwoUSBChannels = .inputs) -> RoutingFix.Confirmation {
+            RoutingFix.confirmation(for: routing, mixer: name, lastTwo: lastTwo)!
         }
     }
 
@@ -93,7 +111,7 @@ struct RoutingFixTests {
         let mixer = FakeMixer(Self.mainMix)
         let fix = mixer.fix()
         #expect(!fix.canUndo)
-        await fix.setUp(from: Self.mainMix, lastTwo: .inputs)
+        await fix.setUp(mixer.confirmed(), lastTwo: .inputs)
         #expect(mixer.written == [RoutingFix.changes(to: Self.mainMix, lastTwo: .inputs)!])
         #expect(fix.unconfirmed.isEmpty)
         #expect(fix.message == "Set up for recording. The Mixer read back every change.")
@@ -105,7 +123,7 @@ struct RoutingFixTests {
         let mixer = FakeMixer(Self.mainMix)
         mixer.unconfirmed = .xAir(XAirUSBRouting(sends: [5: .init(source: 4, tap: 0), 6: .init(source: 5, tap: 0), 9: .init(source: 8, tap: 0)]))
         let fix = mixer.fix()
-        await fix.setUp(from: Self.mainMix, lastTwo: .inputs)
+        await fix.setUp(mixer.confirmed(), lastTwo: .inputs)
         #expect(fix.unconfirmed == [5, 6, 9])
         #expect(fix.message == "Couldn't confirm USB 5-6 and 9: the Mixer didn't read them back as written. Check them on the Mixer, or try again.")
         #expect(fix.canUndo)
@@ -117,7 +135,7 @@ struct RoutingFixTests {
         let mixer = FakeMixer(current)
         mixer.unconfirmed = .x32(X32CardRouting(cardBlocks: [3: 3]))
         let fix = mixer.fix()
-        await fix.setUp(from: current, lastTwo: .inputs)
+        await fix.setUp(mixer.confirmed(), lastTwo: .inputs)
         #expect(fix.unconfirmed == Array(25...32))
     }
 
@@ -125,7 +143,7 @@ struct RoutingFixTests {
     func undo() async {
         let mixer = FakeMixer(Self.mainMix)
         let fix = mixer.fix()
-        await fix.setUp(from: Self.mainMix, lastTwo: .inputs)
+        await fix.setUp(mixer.confirmed(), lastTwo: .inputs)
         await fix.undo()
         #expect(mixer.written.last == Self.mainMix)
         #expect(fix.message == "Put back as it was.")
@@ -137,7 +155,7 @@ struct RoutingFixTests {
         let mixer = FakeMixer(Self.mainMix)
         mixer.fails = true
         let fix = mixer.fix()
-        await fix.setUp(from: Self.mainMix, lastTwo: .inputs)
+        await fix.setUp(mixer.confirmed(), lastTwo: .inputs)
         #expect(fix.message == "Couldn't set it up: No reply from 10.0.0.9. Undo puts back what was there.")
         #expect(fix.canUndo)
         mixer.fails = false
@@ -153,12 +171,13 @@ struct RoutingFixTests {
         let mixer = FakeMixer(Self.mainMix)
         let fix = mixer.fix()
         mixer.recording = true
-        await fix.setUp(from: Self.mainMix, lastTwo: .inputs)
+        await fix.setUp(mixer.confirmed(), lastTwo: .inputs)
         #expect(mixer.written.isEmpty)
+        #expect(mixer.reads == 0)
         #expect(fix.message == "Not during a Take. Stop the Take first.")
         #expect(!fix.canUndo)
         mixer.recording = false
-        await fix.setUp(from: Self.mainMix, lastTwo: .inputs)
+        await fix.setUp(mixer.confirmed(), lastTwo: .inputs)
         mixer.recording = true
         await fix.undo()
         #expect(mixer.written.count == 1)
@@ -170,10 +189,128 @@ struct RoutingFixTests {
     func undoOnAnotherMixer() async {
         let mixer = FakeMixer(Self.mainMix)
         let fix = mixer.fix()
-        await fix.setUp(from: Self.mainMix, lastTwo: .inputs)
+        await fix.setUp(mixer.confirmed(), lastTwo: .inputs)
         mixer.name = "MON · XR18"
         await fix.undo()
         #expect(mixer.written.count == 1)
         #expect(fix.message == "Undo puts back the routing of FOH · XR18, and the Mixer Link is on another Mixer now.")
+    }
+
+    // MARK: The Mixer as it is when writing, not as it was when checked
+
+    @Test("A Mixer Link that moved to another Mixer since the check writes nothing there, and says so")
+    func linkMovedSinceTheCheck() async {
+        let mixer = FakeMixer(Self.mainMix)
+        let fix = mixer.fix()
+        let confirmed = mixer.confirmed()
+        mixer.name = "MON · XR18"
+        await fix.setUp(confirmed, lastTwo: .inputs)
+        #expect(mixer.written.isEmpty)
+        #expect(!fix.canUndo)
+        #expect(fix.message == "The check read FOH · XR18, and the Mixer Link is on another Mixer now. Nothing was written: run the check again.")
+    }
+
+    @Test("A Mixer Link that moves while the routing is read again writes nothing, and keeps nothing for Undo")
+    func linkMovesDuringTheRead() async {
+        let mixer = FakeMixer(Self.mainMix)
+        let fix = mixer.fix()
+        mixer.duringRead = { mixer.name = "MON · XR18" }
+        await fix.setUp(mixer.confirmed(), lastTwo: .inputs)
+        #expect(mixer.written.isEmpty)
+        #expect(!fix.canUndo)
+        #expect(fix.message == "The check read FOH · XR18, and the Mixer Link is on another Mixer now. Nothing was written: run the check again.")
+        // Undo after a move writes nothing either.
+        mixer.duringRead = {}
+        mixer.name = "FOH · XR18"
+        await fix.setUp(mixer.confirmed(), lastTwo: .inputs)
+        mixer.name = "MON · XR18"
+        await fix.undo()
+        #expect(mixer.written.count == 1)
+    }
+
+    @Test("A routing changed on the Mixer since the check writes nothing and shows the changes as they are now; Undo then puts back that read")
+    func routingChangedSinceTheCheck() async throws {
+        let mixer = FakeMixer(Self.mainMix)
+        let fix = mixer.fix()
+        let confirmed = mixer.confirmed()
+        var edited = XAirUSBRouting.standard(lastTwo: .inputs)
+        edited.sends[3] = .init(source: 26, tap: 0)
+        mixer.routing = .xAir(edited)
+        await fix.setUp(confirmed, lastTwo: .inputs)
+        #expect(mixer.written.isEmpty)
+        #expect(!fix.canUndo)
+        #expect(fix.message == "The routing on the Mixer changed since the check. Nothing was written: confirm the changes as they are now.")
+        let again = try #require(fix.reconfirm)
+        #expect(again.lines == ["USB 3: Bus 1 → Ch 3"])
+        #expect(again.mixer == "FOH · XR18")
+        await fix.setUp(again, lastTwo: .inputs)
+        #expect(mixer.written == [.xAir(XAirUSBRouting(sends: [3: .init(source: 2, tap: 0)]))])
+        #expect(fix.reconfirm == nil)
+        // Undo puts back the routing read right before the write, not the main mix the check read first.
+        await fix.undo()
+        #expect(mixer.written.last == .xAir(edited))
+    }
+
+    @Test("A read before the write that fails writes nothing, and says why")
+    func freshReadFails() async {
+        let mixer = FakeMixer(Self.mainMix)
+        let fix = mixer.fix()
+        mixer.readFails = true
+        await fix.setUp(mixer.confirmed(), lastTwo: .inputs)
+        #expect(mixer.written.isEmpty)
+        #expect(!fix.canUndo)
+        #expect(fix.message == "Couldn't read the routing before writing: No reply from 10.0.0.9. Nothing was written.")
+    }
+
+    // MARK: No Take while writing
+
+    @Test("While it reads and writes, a Take can't start, and says why")
+    func takeRefusedWhileWriting() async {
+        let mixer = FakeMixer(Self.mainMix)
+        let fix = mixer.fix()
+        #expect(fix.refusesTakeStart == nil)
+        var duringRead: String?, duringWrite: String?
+        mixer.duringRead = { duringRead = fix.refusesTakeStart }
+        mixer.duringWrite = { duringWrite = $0.refusesTakeStart }
+        await fix.setUp(mixer.confirmed(), lastTwo: .inputs)
+        #expect(duringRead == "Setting up the Mixer's USB routing. Try again in a moment.")
+        #expect(duringWrite == "Setting up the Mixer's USB routing. Try again in a moment.")
+        #expect(fix.refusesTakeStart == nil)
+        var duringUndo: String?
+        mixer.duringWrite = { duringUndo = $0.refusesTakeStart }
+        await fix.undo()
+        #expect(duringUndo == "Setting up the Mixer's USB routing. Try again in a moment.")
+    }
+
+    @Test("A Take starting, or asked for, counts as a Take: nothing is written then")
+    func startStatesCount() {
+        #expect(!RoutingFix.takeUnderWay(isRecording: false, isStarting: false, startRequested: false))
+        #expect(RoutingFix.takeUnderWay(isRecording: true, isStarting: false, startRequested: false))
+        #expect(RoutingFix.takeUnderWay(isRecording: false, isStarting: true, startRequested: false))
+        #expect(RoutingFix.takeUnderWay(isRecording: false, isStarting: false, startRequested: true))
+    }
+
+    @Test("A Take that started during the write is never told the set up worked")
+    func takeStartedDuringWrite() async {
+        let mixer = FakeMixer(Self.mainMix)
+        let fix = mixer.fix()
+        mixer.duringWrite = { _ in mixer.recording = true }
+        await fix.setUp(mixer.confirmed(), lastTwo: .inputs)
+        #expect(fix.message == "A Take started while the routing was being written. Check that Take's Stems: some USB Channels may have changed partway through.")
+        mixer.recording = false
+        mixer.duringWrite = { _ in mixer.recording = true }
+        await fix.undo()
+        #expect(fix.message == "A Take started while the routing was being written. Check that Take's Stems: some USB Channels may have changed partway through.")
+        #expect(fix.canUndo)
+    }
+
+    @Test("A Take that started during the read writes nothing")
+    func takeStartedDuringRead() async {
+        let mixer = FakeMixer(Self.mainMix)
+        let fix = mixer.fix()
+        mixer.duringRead = { mixer.recording = true }
+        await fix.setUp(mixer.confirmed(), lastTwo: .inputs)
+        #expect(mixer.written.isEmpty)
+        #expect(fix.message == "Not during a Take. Stop the Take first.")
     }
 }
