@@ -2,6 +2,12 @@ import Destinations
 import Recording
 import SwiftUI
 import Telemetry
+import os
+
+#if DEBUG
+/// Whether the Drive folder was found on the Device's own volume (#992), in Debug builds only.
+private let sharedVolumeLog = Logger(subsystem: "dev.ericdahl.ShowRecorder", category: "SharedVolume")
+#endif
 
 /// The Drive folder and the Device's free space, kept current by the record screen's model so the
 /// status strip, Settings and the recorder all read the same state, whether or not Settings is open.
@@ -63,7 +69,15 @@ final class DriveFolderModel {
     /// cloud folder the system can't place, or the rule off: false, as before.
     nonisolated private static func sharesDeviceVolume(_ status: DriveStatus, deviceFolder: URL) -> Bool {
         guard SharedVolumeAvailability.isAvailableInThisBuild, case .available(let drive) = status else { return false }
-        return SharedVolume.same(deviceFolder, drive.folder, volume: VolumeID.of)
+        let shares = SharedVolume.same(deviceFolder, drive.folder, volume: { VolumeID.ofLocalOnly($0) })
+        #if DEBUG
+        // So a device check can tell whether the match worked (#992): Console, subsystem dev.ericdahl.ShowRecorder.
+        let sameVolume = SharedVolume.same(deviceFolder, drive.folder, volume: VolumeID.of)
+        let localOnly = LocalOnlyFolder.check(drive.folder)
+        sharedVolumeLog.debug(
+            "Drive folder \(drive.folder.path, privacy: .public): same volume as the Device \(sameVolume), local-only \(localOnly), counted as sharing \(shares)")
+        #endif
+        return shares
     }
 
     func choose(_ url: URL) {

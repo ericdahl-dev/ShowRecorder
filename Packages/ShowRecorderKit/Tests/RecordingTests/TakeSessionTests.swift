@@ -420,10 +420,30 @@ struct TakeSessionTests {
         _ = session.finish()
     }
 
-    @Test("An external Drive joins with room for its own reserve, as before")
-    func otherVolumeJoin() async throws {
-        let reserve = SpaceReserve(channelCount: 1, sampleRate: 48_000)
-        let session = try session(free: { _ in reserve.bytes }, volume: volume(drive: "T7"))
+    @Test(
+        "An iCloud Drive or File Provider folder on the Device's own volume behaves as before (#992): each Copy keeps its own reserve",
+        arguments: [44_100, 48_000, 88_200, 96_000])
+    func cloudFolderOnDeviceVolume(sampleRate: Int) async throws {
+        let reserve = SpaceReserve(channelCount: 1, sampleRate: sampleRate)
+        let drive = drive
+        // The Drive folder reads the Device's own volume identifier, but a provider controls it (isUbiquitousItem).
+        let reading: (URL) -> VolumeID? = { url in
+            VolumeID.ofLocalOnly(url, isLocalOnly: { !$0.path.hasPrefix(drive.path) }, volume: { _ in VolumeID("internal") })
+        }
+        let session = try session(free: { _ in 2 * reserve.bytes - 1 }, volume: reading, sampleRate: sampleRate)
+        _ = session.checkDestinations(drive: { DriveAccess(folder: drive) })
+        try await deliver(480)
+
+        #expect(session.checkDestinations(drive: { nil }) == .carryOn)
+        #expect(session.status(.drive) == .recording)
+        #expect(session.status(.device) == .recording)
+        _ = session.finish()
+    }
+
+    @Test("An external Drive joins with room for its own reserve, as before", arguments: [44_100, 48_000, 88_200, 96_000])
+    func otherVolumeJoin(sampleRate: Int) async throws {
+        let reserve = SpaceReserve(channelCount: 1, sampleRate: sampleRate)
+        let session = try session(free: { _ in reserve.bytes }, volume: volume(drive: "T7"), sampleRate: sampleRate)
         let drive = drive
         try await deliver(480)
 
