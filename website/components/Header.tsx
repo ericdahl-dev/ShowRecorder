@@ -116,7 +116,6 @@ function MixersMenu() {
 export function Header() {
   return (
     <header className="nav">
-      <PriceBanner />
       <div className="wrap nav__bar">
         <a className="skip-link" href="#main">
           Skip to content
@@ -184,6 +183,8 @@ export function Header() {
           </svg>
         </button>
       </div>
+      {/* After the bar in the DOM, so Skip to content stays the first tab stop; the CSS pins it to the top. */}
+      <PriceBanner />
     </header>
   );
 }

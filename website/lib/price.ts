@@ -53,7 +53,7 @@ const PHRASES: readonly { launch: string; regular: string }[] = [
   { launch: `at a launch price of ${PRO_PRICE_TEXT}`, regular: `at ${REGULAR_TEXT}` },
   { launch: `${PRO_PRICE_TEXT} in the US at its launch price`, regular: `${REGULAR_TEXT} in the US` },
   { launch: `${PRO_PRICE_TEXT} purchase at its launch price`, regular: `${REGULAR_TEXT} purchase` },
-  { launch: `${PRO_PRICE_TEXT} at its launch price`, regular: REGULAR_TEXT },
+  { launch: `${PRO_PRICE_TEXT} at its launch price`, regular: `${REGULAR_TEXT} purchase` },
   { launch: "At a launch price, shared", regular: "Shared" },
   { launch: PRO_PRICE_TEXT, regular: REGULAR_TEXT },
 ];
