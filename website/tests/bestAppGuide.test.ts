@@ -66,7 +66,7 @@ describe("the best-app facts", () => {
   it("states ShowRecorder's limits: names need Pro, X32 only against an emulator", () => {
     const sr = APP_ROWS.find((r) => r.id === "showrecorder")!;
     expect(sr.price).toContain(PRO_PRICE_TEXT);
-    expect(sr.price).toMatch(/launch price/);
+    expect(sr.price).not.toMatch(/launch price/i);
     expect(sr.names).toMatch(/Pro/);
     expect(sr.names).toMatch(/X32[^.]*emulator/);
     expect(sr.inputs).toMatch(/18 XR18 channels/);

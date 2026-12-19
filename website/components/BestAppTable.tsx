@@ -1,5 +1,4 @@
 import { APP_ROWS, CHECKED, type AppRow } from "@/lib/bestApp";
-import { PriceText } from "@/components/PriceText";
 
 // The best-app comparison table (#1085) and its source list, both from APP_ROWS in lib/bestApp.ts.
 
@@ -47,7 +46,7 @@ export function BestAppTable() {
               </th>
               {COLUMNS.map(([key, label]) => (
                 <td key={key} role="cell" data-product={label}>
-                  <PriceText text={row[key] ?? ""} />
+                  {row[key] ?? ""}
                 </td>
               ))}
             </tr>

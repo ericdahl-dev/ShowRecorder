@@ -3,7 +3,6 @@ import { AppStoreBadge } from "@/components/AppStoreBadge";
 import { BetaLink } from "@/components/BetaLink";
 import { GetBand } from "@/components/GetBand";
 import { Arrow } from "@/components/Header";
-import { PriceText } from "@/components/PriceText";
 import { Screenshot } from "@/components/Screenshot";
 import { ShowWindow } from "@/components/ShowWindow";
 import { SignupForm } from "@/components/SignupForm";
@@ -147,7 +146,7 @@ const plans = [
       "The Show report and Reaper project",
       "96 kHz recording",
       "Templates for each venue",
-      "At a launch price, shared with Family Sharing and across your devices",
+      "Shared with Family Sharing and across your devices",
     ],
   },
 ];
@@ -160,7 +159,7 @@ const faqs: { q: string; a: string; node?: ReactNode }[] = [
   },
   {
     q: "What does ShowRecorder cost?",
-    a: `Nothing to download: Free records every USB Channel. Pro is a one-time purchase at a launch price of ${PRO_PRICE_TEXT}, and the 14-day Trial in Settings › Pro lets you try it first. The public beta on TestFlight is free to join too, and buying Pro in the beta isn't charged; TestFlight builds expire after 90 days, so install the newest build to carry on.`,
+    a: `Nothing to download: Free records every USB Channel. Pro is a one-time purchase of ${PRO_PRICE_TEXT}, and the 14-day Trial in Settings › Pro lets you try it first. The public beta on TestFlight is free to join too, and buying Pro in the beta isn't charged; TestFlight builds expire after 90 days, so install the newest build to carry on.`,
   },
   {
     q: "How much space does a Show take?",
@@ -471,13 +470,13 @@ export default function Home() {
                 <p className="price">
                   {/* One flex item: the kit's .price is a flex row with a gap. */}
                   <span>
-                    <PriceText text={p.price} />
+                    {p.price}
                   </span>
                 </p>
                 <ul>
                   {p.items.map((item) => (
                     <li key={item}>
-                      <PriceText text={item} />
+                      {item}
                     </li>
                   ))}
                 </ul>
@@ -564,7 +563,7 @@ function FaqColumns({ items }: { items: typeof faqs }) {
           {column.map((f) => (
             <div className="faq__item" key={f.q}>
               <h3>{f.q}</h3>
-              <p>{f.node ?? <PriceText text={f.a} />}</p>
+              <p>{f.node ?? f.a}</p>
             </div>
           ))}
         </div>

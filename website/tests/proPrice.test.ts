@@ -16,7 +16,8 @@ function files(p: string): string[] {
 }
 
 describe("the Pro price comes from one constant", () => {
-  it("is $4.99 as text and 4.99 for the schema", () => {
+  it("is $9.99 as text and 9.99 for the schema", () => {
+    expect(PRO_PRICE).toBe("9.99");
     expect(PRO_PRICE_TEXT).toBe(`$${PRO_PRICE}`);
   });
 
