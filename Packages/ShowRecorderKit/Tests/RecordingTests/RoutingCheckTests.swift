@@ -223,4 +223,45 @@ struct RoutingCheckTests {
         #expect(RoutingCheck.usbList([8, 1, 3, 5, 6, 7]) == "USB 1, 3 and 5-8")
         #expect(RoutingCheck.usbList([17, 18]) == "USB 17-18")
     }
+
+    // MARK: The screen (layer 3)
+
+    @Test("The screen opens with what a multitrack needs, in the glossary's words")
+    func explanation() {
+        #expect(RoutingCheck.explanation
+            == "Each USB Channel becomes one Stem. For a multitrack, each should carry one input from the Mixer, taken before the fader.")
+    }
+
+    @Test("A routing read is judged; a Mixer that couldn't be read, or whose routing ShowRecorder can't read, has no report")
+    func checkReading() {
+        let read = RoutingCheck.check(.routing(.xAir(.standard(lastTwo: .inputs))), withSignal: [1])
+        #expect(read?.isFine == true)
+        #expect(read?.rows.first?.hadSignal == true)
+        #expect(RoutingCheck.check(.unreadable("No reply from 10.0.0.9.")) == nil)
+        #expect(RoutingCheck.check(.notOffered) == nil)
+    }
+
+    @Test("Without a routing, it says why and shows what each USB Channel carried in the test Take")
+    func fallback() {
+        #expect(RoutingCheck.fallbackMessage(.notOffered)
+            == "ShowRecorder can't read this Mixer's USB routing. Below is what each USB Channel carried in the test Take. The recording guide shows how to set the Mixer up for a multitrack.")
+        #expect(RoutingCheck.fallbackMessage(.unreadable("No reply from 10.0.0.9."))
+            == "Couldn't read the Mixer's USB routing: No reply from 10.0.0.9. Below is what each USB Channel carried in the test Take. The recording guide shows how to set the Mixer up for a multitrack.")
+        #expect(RoutingCheck.fallbackMessage(.routing(.x32(.standard()))) == nil)
+        let rows = RoutingCheck.signalRows(usbChannelCount: 3, names: [1: "Kick"], withSignal: [1, 3])
+        #expect(rows == [
+            .init(usbChannel: 1, label: "USB 1 Kick", hadSignal: true),
+            .init(usbChannel: 2, label: "USB 2", hadSignal: false),
+            .init(usbChannel: 3, label: "USB 3", hadSignal: true),
+        ])
+        #expect(RoutingCheck.signalRows(usbChannelCount: 1, names: [:], withSignal: nil) == [.init(usbChannel: 1, label: "USB 1", hadSignal: nil)])
+    }
+
+    @Test("The recording guide link is the Mixer's guide on showrecorder.app, or the guides page, tagged as coming from the app")
+    func guideLink() {
+        #expect(RoutingCheck.guideURL(slug: "xr18").absoluteString
+            == "https://showrecorder.app/guides/record/xr18?utm_source=app&utm_campaign=routing-check")
+        #expect(RoutingCheck.guideURL(slug: nil).absoluteString
+            == "https://showrecorder.app/guides/record?utm_source=app&utm_campaign=routing-check")
+    }
 }
