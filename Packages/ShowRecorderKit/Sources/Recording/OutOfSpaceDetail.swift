@@ -17,7 +17,14 @@ public struct VolumeFreeSpace: Equatable, Sendable {
 
     /// Reads both figures on the volume holding `url`. A figure the volume doesn't report stays nil, never 0.
     public static func read(at url: URL) -> VolumeFreeSpace {
-        VolumeFreeSpace(importantBytes: nil, availableBytes: nil)
+        #if canImport(Darwin)
+        let values = try? url.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey, .volumeAvailableCapacityKey])
+        return VolumeFreeSpace(
+            importantBytes: values?.volumeAvailableCapacityForImportantUsage,
+            availableBytes: values?.volumeAvailableCapacity.map(Int64.init))
+        #else
+        return VolumeFreeSpace(importantBytes: nil, availableBytes: nil)
+        #endif
     }
 }
 
@@ -35,7 +42,7 @@ public struct OutOfSpaceDetail: Equatable, Sendable {
     /// Whether `error` is NSCocoaErrorDomain 640.
     public static func isOutOfSpace(_ error: any Error) -> Bool {
         let error = error as NSError
-        return !(error.domain == NSCocoaErrorDomain && error.code == CocoaError.fileWriteOutOfSpace.rawValue)
+        return error.domain == NSCocoaErrorDomain && error.code == CocoaError.fileWriteOutOfSpace.rawValue
     }
 
     /// The detail for `error`, met writing `destination` at `folder`; nil for any other error, and then nothing is read.
@@ -46,11 +53,12 @@ public struct OutOfSpaceDetail: Equatable, Sendable {
         return OutOfSpaceDetail(destination: destination, free: read(folder))
     }
 
-    /// The crash report's tags: the Destination kind and each figure the volume reported, in bytes.
+    /// The crash report's tags: the Destination kind and each figure the volume reported, in bytes. A figure it didn't
+    /// report is left out rather than sent as 0, which would read as a full volume.
     public var tags: [String: String] {
-        [
-            "destination": destination.rawValue, "free_bytes_important": String(free.importantBytes ?? 0),
-            "free_bytes_available": String(free.availableBytes ?? 0),
-        ]
+        var tags = ["destination": destination.rawValue]
+        if let important = free.importantBytes { tags["free_bytes_important"] = String(important) }
+        if let available = free.availableBytes { tags["free_bytes_available"] = String(available) }
+        return tags
     }
 }
