@@ -13,7 +13,7 @@ export function priceBannerLink(): string {
 export function PriceBanner() {
   return (
     <p className="price-banner">
-      <a href={priceBannerLink()} {...trackAttrs("app_store_clicked", "price_banner")}>
+      <a className="price-banner__link" href={priceBannerLink()} {...trackAttrs("app_store_clicked", "price_banner")}>
         {PRICE_BANNER_TEXT}
       </a>
     </p>

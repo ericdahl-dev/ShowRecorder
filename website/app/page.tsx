@@ -469,7 +469,10 @@ export default function Home() {
               >
                 <h3>{p.title}</h3>
                 <p className="price">
-                  <PriceText text={p.price} />
+                  {/* One flex item: the kit's .price is a flex row with a gap. */}
+                  <span>
+                    <PriceText text={p.price} />
+                  </span>
                 </p>
                 <ul>
                   {p.items.map((item) => (
