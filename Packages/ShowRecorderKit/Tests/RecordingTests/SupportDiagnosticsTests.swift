@@ -6,7 +6,9 @@ struct SupportDiagnosticsTests {
     private let full = SupportDiagnostics(
         version: "1.1.6", build: "34.1", distribution: .testFlight, plan: .pro, device: "iPhone16,1", system: "iOS 26.0.1",
         inputRoute: "USB Audio \"X32\"", channelCount: 32, sampleRate: 48_000, driveFolderSet: true,
-        lastInterruption: .routeDisconnected, mixerLink: "X32 · X32, firmware 4.06")
+        lastInterruption: .routeDisconnected, mixerLink: "X32 · X32, firmware 4.06",
+        deviceFreeSpace: .init(importantBytes: 12_345_678_901, availableBytes: 10_123_456_789),
+        driveFreeSpace: .init(importantBytes: nil, availableBytes: 50_000_000_000))
 
     @Test("The subject carries the version and build")
     func subject() {
@@ -37,6 +39,10 @@ struct SupportDiagnosticsTests {
             Audio input: USB Audio "X32"
             Channels: 32 at 48000 Hz
             Drive folder set: yes
+            Free space on the Device (important): 12.3 GB (12345678901 bytes)
+            Free space on the Device (available): 10.1 GB (10123456789 bytes)
+            Free space in the Drive folder (important): Not reported
+            Free space in the Drive folder (available): 50.0 GB (50000000000 bytes)
             Last interruption: input disconnected
             Mixer Link: X32 · X32, firmware 4.06
             """)
@@ -59,6 +65,26 @@ struct SupportDiagnosticsTests {
         #expect(body.contains("\nDrive folder set: no\n"))
         #expect(body.contains("\nLast interruption: None\n"))
         #expect(body.hasSuffix("\nMixer Link: Not linked"))
+    }
+
+    @Test("Free space: a figure the volume doesn't report reads as not reported, never 0; no Drive folder, no Drive lines (#992)")
+    func freeSpaceMissing() {
+        var details = full
+        details.deviceFreeSpace = .init(importantBytes: nil, availableBytes: 0)
+        details.driveFolderSet = false
+        details.driveFreeSpace = nil
+        let body = details.body
+        #expect(body.contains("\nFree space on the Device (important): Not reported\n"))
+        #expect(body.contains("\nFree space on the Device (available): 0.0 GB (0 bytes)\n"))
+        #expect(!body.contains("Drive folder ("))
+
+        details.deviceFreeSpace = nil
+        details.driveFolderSet = true
+        let unread = details.body
+        #expect(unread.contains("\nFree space on the Device (important): Not reported\n"))
+        #expect(unread.contains("\nFree space on the Device (available): Not reported\n"))
+        #expect(unread.contains("\nFree space in the Drive folder (important): Not reported\n"))
+        #expect(unread.contains("\nFree space in the Drive folder (available): Not reported\n"))
     }
 
     @Test("Every interruption reason has a plain line")

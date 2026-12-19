@@ -15,14 +15,16 @@ enum AppTelemetry {
     /// GlitchTip's sink, kept so an out-of-space failure can carry its free-space figures (#992).
     private static var errors: SentrySink?
 
-    /// A failure the recorder caught (a Drive write, Repair). Out of space, it carries the Destination kind and the free
-    /// space on its volume, in bytes, as GlitchTip tags (#992); still sent only while sharing is on.
+    /// A failure the recorder caught (a Drive write, Repair). Out of space, in Debug and TestFlight builds only
+    /// (`FreeSpaceTagsAvailability`), it carries the Destination kind and the free space on its volume, in bytes, as
+    /// GlitchTip tags (#992); the App Store build sends the failure alone. Still sent only while sharing is on.
     static func report(_ failure: TelemetryFailure, outOfSpace detail: OutOfSpaceDetail?) {
-        guard let detail, let errors else {
+        let tags = FreeSpaceTagsAvailability.tagsInThisBuild(for: detail)
+        guard !tags.isEmpty, let errors else {
             shared.report(failure)
             return
         }
-        errors.withFailureTags(detail.tags) { shared.report(failure) }
+        errors.withFailureTags(tags) { shared.report(failure) }
     }
 
     /// The plan as owned (`ProStore.planLicense().tier`): on every usage event and as a tag on crashes and failures

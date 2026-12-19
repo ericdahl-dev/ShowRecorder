@@ -40,11 +40,16 @@ public struct SupportDiagnostics: Equatable, Sendable {
     public var lastInterruption: InterruptionPolicy.Reason?
     /// The Mixer Link's family and Mixer, or nil when it isn't linked.
     public var mixerLink: String?
+    /// Both free-space figures on the Device's volume (#992); nil when they weren't read.
+    public var deviceFreeSpace: VolumeFreeSpace?
+    /// Both free-space figures on the Drive folder's volume, when a Drive folder is set (#992); nil when they weren't read.
+    public var driveFreeSpace: VolumeFreeSpace?
 
     public init(
         version: String?, build: String?, distribution: Distribution, plan: Tier?, device: String, system: String,
         inputRoute: String?, channelCount: Int?, sampleRate: Int?, driveFolderSet: Bool,
-        lastInterruption: InterruptionPolicy.Reason?, mixerLink: String?
+        lastInterruption: InterruptionPolicy.Reason?, mixerLink: String?, deviceFreeSpace: VolumeFreeSpace? = nil,
+        driveFreeSpace: VolumeFreeSpace? = nil
     ) {
         self.version = version
         self.build = build
@@ -58,6 +63,8 @@ public struct SupportDiagnostics: Equatable, Sendable {
         self.driveFolderSet = driveFolderSet
         self.lastInterruption = lastInterruption
         self.mixerLink = mixerLink
+        self.deviceFreeSpace = deviceFreeSpace
+        self.driveFreeSpace = driveFreeSpace
     }
 
     /// "ShowRecorder support (v1.1.6 (34.1))": the version, then the build.
