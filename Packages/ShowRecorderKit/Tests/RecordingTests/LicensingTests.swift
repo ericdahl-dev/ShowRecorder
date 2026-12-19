@@ -273,12 +273,15 @@ struct LicensingTests {
         #expect(row.licensing.ownedPlan.packFooter == (shown ? row.plan.packFooter : nil))
     }
 
-    @Test("offerDue, the 14-day Trial on its own: a Free record press before any Trial", arguments: rows)
+    @Test("offerDue, the 14-day Trial on its own: the plan as owned is Free and no Trial was ever started (#1411)", arguments: rows)
     func trialOfferDue(row: Row) {
-        // Today's caller asks the record-press License, so a pack owner with their mixer Ready isn't offered the Trial
-        // here, though Settings (the plan as owned) still shows them Start 14-day Trial. An open question in #1322.
-        let due: Licensing.Offer? = row.limits && !row.plan.trialStarted ? .trial : nil
+        // The same answer as Settings' Start 14-day Trial (#1411): a pack owner who never started the Trial is offered it at
+        // launch whichever family is Ready, their pack's included.
+        let due: Licensing.Offer? = row.proOffered && row.plan.asOwned == .free && !row.plan.trialStarted ? .trial : nil
         #expect(row.due(.launch(alreadyOffered: false, recording: false, proPrice: "$4.99", anotherSheetOpen: false)) == due)
+        let plan = row.licensing.ownedPlan
+        let settingsOffers = row.proOffered && plan.tier == .free && !plan.trialStarted
+        #expect((due == .trial) == settingsOffers, "the launch offer and Settings agree")
         #expect(row.due(.launch(alreadyOffered: true, recording: false, proPrice: "$4.99", anotherSheetOpen: false)) == nil)
         #expect(row.due(.launch(alreadyOffered: false, recording: true, proPrice: "$4.99", anotherSheetOpen: false)) == nil)
         #expect(row.due(.launch(alreadyOffered: false, recording: false, proPrice: nil, anotherSheetOpen: false)) == nil)
