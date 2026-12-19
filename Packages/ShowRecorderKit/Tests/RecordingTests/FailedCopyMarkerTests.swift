@@ -52,7 +52,7 @@ struct FailedCopyMarkerTests {
             },
             destinationCheckInterval: nil)
         var reported: [TelemetryFailure] = []
-        recorder.reportFailure = { reported.append($0) }
+        recorder.reportFailure = { failure, _ in reported.append(failure) }
         let audio = FakeAudioDevice(inputChannelCount: 1)
         try recorder.getReady(audio)
         try recorder.startTake()

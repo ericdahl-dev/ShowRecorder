@@ -12,6 +12,18 @@ enum AppTelemetry {
     private static var launched = false
     /// The latest plan, kept so the hub made at launch starts with it.
     private static var tier: TelemetryTier?
+    /// GlitchTip's sink, kept so an out-of-space failure can carry its free-space figures (#992).
+    private static var errors: SentrySink?
+
+    /// A failure the recorder caught (a Drive write, Repair). Out of space, it carries the Destination kind and the free
+    /// space on its volume, in bytes, as GlitchTip tags (#992); still sent only while sharing is on.
+    static func report(_ failure: TelemetryFailure, outOfSpace detail: OutOfSpaceDetail?) {
+        guard let detail, let errors else {
+            shared.report(failure)
+            return
+        }
+        errors.withFailureTags(detail.tags) { shared.report(failure) }
+    }
 
     /// The plan as owned (`ProStore.planLicense().tier`): on every usage event and as a tag on crashes and failures
     /// (ADR 0007). Nil until the App Store has answered.
@@ -38,8 +50,10 @@ enum AppTelemetry {
         let isDebugBuild = false
         #endif
         let name = TelemetryEnvironment.name(isDebugBuild: isDebugBuild, isTestFlight: environment == .sandbox)
+        let errors = SentrySink(environment: name)
+        self.errors = errors
         shared = Telemetry(
-            sinks: [SentrySink(environment: name), PostHogSink(environment: name)],
+            sinks: [errors, PostHogSink(environment: name)],
             isAvailable: { TelemetryAvailability.isAvailableInThisBuild }
         )
         shared.start()

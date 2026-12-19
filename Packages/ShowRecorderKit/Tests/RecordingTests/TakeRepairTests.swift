@@ -118,7 +118,7 @@ struct TakeRepairTests {
     @Test("A queued Repair that can't fill a Stem reports it on the main actor, for crash reports (#1026)")
     func queuedRepairReportsFailure() async throws {
         var reported: [TelemetryFailure] = []
-        let queue = TakeRepair(freeSpace: { _ in .max }, report: { reported.append($0) })
+        let queue = TakeRepair(freeSpace: { _ in .max }, report: { failure, _ in reported.append(failure) })
         let folders = try folders("a", deviceFrames: 4800, driveFrames: 480)
         try Data(repeating: 0xAB, count: 37).write(to: folders[.drive]!.appending(path: "01 USB 01.wav"))
 
@@ -485,9 +485,37 @@ struct TakeRepairTests {
         _ = TakeRepair.fill(
             copies: [.init(kind: .device, folder: device), .init(kind: .drive, folder: drive)],
             metadata: metadata(take: 1, gaps: [.init(copy: .drive, start: 1_000, end: 2_000)]),
-            report: { reported.append($0) }
+            report: { failure, _ in reported.append(failure) }
         )
 
         #expect(reported.map(\.area) == [.repair])
+    }
+
+    @Test("A Stem Repair can't fill for a reason other than space carries no free-space figures, and reads none (#992)")
+    func unfillableStemCarriesNoFreeSpace() throws {
+        let stem = "01 USB 01.wav"
+        let info = StemWriter.Info(sampleRate: 48_000, description: "", originator: "", timeReference: 0, originationDate: RecordingTakeTests.showDay)
+        let device = root.appending(path: "Device/Take 01")
+        let drive = root.appending(path: "Drive/Take 01")
+        for folder in [device, drive] { try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true) }
+        let writer = try StemWriter.open(url: device.appending(path: stem), info: info, resumingAt: nil)
+        try (0..<4_800).map { counting()($0, 0) }.withUnsafeBufferPointer { try writer.append($0) }
+        try writer.finalize()
+        try Data(repeating: 0xAB, count: 37).write(to: drive.appending(path: stem))
+        var details: [OutOfSpaceDetail?] = []
+        var reads: [URL] = []
+
+        _ = TakeRepair.fill(
+            copies: [.init(kind: .device, folder: device), .init(kind: .drive, folder: drive)],
+            metadata: metadata(take: 1, gaps: [.init(copy: .drive, start: 1_000, end: 2_000)]),
+            readFreeSpace: { url in
+                reads.append(url)
+                return VolumeFreeSpace(importantBytes: 1_234, availableBytes: 5_678)
+            },
+            report: { _, detail in details.append(detail) }
+        )
+
+        #expect(details == [nil])
+        #expect(reads.isEmpty)
     }
 }

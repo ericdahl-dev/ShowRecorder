@@ -10,16 +10,19 @@ final class FailingStem: StemSink, @unchecked Sendable {
     struct Failure: Error {}
     private let real: StemWriter
     private let healthyFrames: Int
+    private let error: any Error
     private var frames = 0
     var frameCount: UInt64 { real.frameCount }
 
-    init(_ real: StemWriter, healthyFrames: Int) {
+    /// `error` is what each failed append throws: a Destination that went away, or one that ran out of space.
+    init(_ real: StemWriter, healthyFrames: Int, error: any Error = Failure()) {
         self.real = real
         self.healthyFrames = healthyFrames
+        self.error = error
     }
 
     func append(_ samples: UnsafeBufferPointer<Float>) throws {
-        if frames + samples.count > healthyFrames { throw Failure() }
+        if frames + samples.count > healthyFrames { throw error }
         frames += samples.count
         try real.append(samples)
     }

@@ -136,6 +136,25 @@ struct SentrySinkTests {
             "area": "repair", "error_type": failure.errorType, "error_domain": "TestDomain", "error_code": "7",
         ])
     }
+
+    @Test("Failure tags go on the failures reported inside, never after, and can't replace the four every failure has (#992)")
+    func failureTags() {
+        let client = FakeErrorReporting()
+        let sink = SentrySink(environment: "debug", client: client)
+        let failure = TelemetryFailure(area: .driveWrite, error: CocoaError(.fileWriteOutOfSpace))
+        let standard = [
+            "area": "drive_write", "error_type": failure.errorType, "error_domain": NSCocoaErrorDomain, "error_code": "640",
+        ]
+
+        sink.withFailureTags(["destination": "drive", "free_bytes_important": "1234", "free_bytes_available": "5678", "area": "x"]) {
+            sink.capture(failure)
+        }
+        #expect(client.tags == standard.merging(
+            ["destination": "drive", "free_bytes_important": "1234", "free_bytes_available": "5678"]) { kept, _ in kept })
+
+        sink.capture(failure)
+        #expect(client.tags == standard)
+    }
 }
 
 @MainActor
