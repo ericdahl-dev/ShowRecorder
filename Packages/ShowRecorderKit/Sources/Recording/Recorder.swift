@@ -1625,8 +1625,10 @@ public final class Recorder {
         }
     }
 
-    /// Rewrites the Show report and Reaper project, when the last Take's allowance includes them (Pro or Trial). Never
-    /// during a Take: a Repair that finishes mid-Take leaves them for its end (#320). A Copy Stop gave up on is skipped.
+    /// Rewrites the Show report and Reaper project by `Show.refreshExtras`' rule: each one when the last Take's allowance
+    /// includes it (Pro or Trial), or when it is already there. Before the first Take of a launch the allowance is
+    /// unknown and both are written. Never during a Take: a Repair that finishes mid-Take leaves them for its end (#320).
+    /// A Copy Stop gave up on is skipped.
     func regenerateReports(skipping skipped: Set<DestinationKind> = []) {
         guard let job = reportJob(skipping: skipped, whileFinishing: true) else { return }
         for copy in job.copies { reportWriter(copy, job.allowed) }
