@@ -302,21 +302,30 @@ struct LicensingTests {
         #expect(stopped(isRecording: true, driveConnected: true, mixerNamed: true) == nil, "never during a Take")
     }
 
-    @Test("offerDue, when a Show ends: the first-Show offer from the plan as owned (#969)", arguments: rows)
+    @Test("offerDue, when a Show ends: the first-Show offer from the plan as owned (#969), never while the Trial runs (#1412)", arguments: rows)
     func offerDueWhenAShowEnds(row: Row) {
-        #expect(row.due(.showEnded(show: "Friday", takeCount: 3)) == (row.offersPro ? .pro(.firstShowEnded) : nil))
+        // Only Free as owned gets it: not Pro, not before the App Store has answered, and not during a Trial, from its first
+        // day to its last (#1412). Once the Trial has ended, by date or on the clock, it comes as it does on Free.
+        let offered = row.proOffered && row.plan.asOwned == .free
+        #expect(row.due(.showEnded(show: "Friday", takeCount: 3)) == (offered ? .pro(.firstShowEnded) : nil))
         #expect(row.due(.showEnded(show: "Friday", takeCount: 0)) == nil, "a Show with no Take offers nothing")
     }
 
-    @Test("offerDue keeps what was offered: the Trial note and the first-Show offer come once")
+    @Test("offerDue keeps what was offered: the Trial note and the first-Show offer come once, the first-Show offer after the Trial")
     func offersComeOnce() {
-        let row = Row(plan: Self.plans.first { $0.name.contains("#961") }!, ready: .xAir, build: Self.builds[0], proOffered: true)
+        let plan = Self.plans.first { $0.name.contains("#961") }!
+        let row = Row(plan: plan, ready: .xAir, build: Self.builds[0], proOffered: true)
         var offers = ProOffers(defaults: UserDefaults(suiteName: "LicensingTests-\(UUID().uuidString)")!)
         let stopped = Licensing.Occasion.takeStopped(show: "Friday", isRecording: false, driveConnected: true, mixerNamed: true)
         #expect(row.licensing.offerDue(stopped, offers: &offers) == .pro(.trialEndingSoon(daysLeft: 2)))
         #expect(row.licensing.offerDue(stopped, offers: &offers) == nil)
-        #expect(row.licensing.offerDue(.showEnded(show: "Saturday", takeCount: 1), offers: &offers) == .pro(.firstShowEnded))
-        #expect(row.licensing.offerDue(.showEnded(show: "Sunday", takeCount: 1), offers: &offers) == nil)
+        // Shows that end during the Trial don't use up the first-Show offer (#1412): it comes once the Trial has ended.
+        #expect(row.licensing.offerDue(.showEnded(show: "Saturday", takeCount: 1), offers: &offers) == nil)
+        var ended = plan
+        ended.clock = Self.day(15)
+        let afterTheTrial = Row(plan: ended, ready: .xAir, build: Self.builds[0], proOffered: true)
+        #expect(afterTheTrial.licensing.offerDue(.showEnded(show: "Sunday", takeCount: 1), offers: &offers) == .pro(.firstShowEnded))
+        #expect(afterTheTrial.licensing.offerDue(.showEnded(show: "Monday", takeCount: 1), offers: &offers) == nil)
     }
 
     @Test("telemetryTier: the plan as owned, whatever is Ready", arguments: rows)
