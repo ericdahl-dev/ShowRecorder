@@ -43,7 +43,7 @@ export default function FeaturesPage() {
                 <dt>
                   <Tier tier="pro" />
                 </dt>
-                <dd>With Pro, a one-time {PRO_PRICE_TEXT}, and during the 14-day Trial.</dd>
+                <dd>With Pro, a one-time {PRO_PRICE_TEXT} purchase, and during the 14-day Trial.</dd>
               </div>
             </dl>
             <p className="features-links">
