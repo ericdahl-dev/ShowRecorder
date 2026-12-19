@@ -3,7 +3,7 @@
 /// reasons allow it off the device only in a support email the user reads and sends (`SupportDiagnostics`, 7D9E.1).
 public enum FreeSpaceTagsAvailability {
     /// Where it is on; moving it up a level is this one line.
-    public static let level: AvailabilityLevel = .everyone
+    public static let level: AvailabilityLevel = .debugAndTestFlight
 
     /// `environment` is nil until StoreKit has answered; only a sandbox (TestFlight) answer turns it on in a Release build.
     public static func isAvailable(isDebugBuild: Bool, environment: DistributionEnvironment?) -> Bool {
@@ -16,7 +16,8 @@ public enum FreeSpaceTagsAvailability {
     /// The tags `detail` adds to its crash report in this kind of build. Where the rule is off there are none at all, not
     /// even the Destination kind.
     public static func tags(for detail: OutOfSpaceDetail?, isDebugBuild: Bool, environment: DistributionEnvironment?) -> [String: String] {
-        detail?.tags ?? [:]
+        guard let detail, isAvailable(isDebugBuild: isDebugBuild, environment: environment) else { return [:] }
+        return detail.tags
     }
 
     /// `tags(for:isDebugBuild:environment:)` for the running app.

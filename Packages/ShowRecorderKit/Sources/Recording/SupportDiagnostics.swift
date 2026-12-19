@@ -1,3 +1,5 @@
+import Foundation
+
 /// The subject and body of the support email Settings opens (#722). Every fact is one line the user can read, edit or
 /// delete before sending; the app sends nothing itself. Only fixed facts about the app, the device and the audio
 /// setup go in (an input's name only when it is a USB interface's): no recordings, Show or file names, paths, UIDs or other identifiers.
@@ -96,6 +98,7 @@ public struct SupportDiagnostics: Equatable, Sendable {
         Audio input: \(inputRoute ?? "None")
         Channels: \(channels)
         Drive folder set: \(driveFolderSet ? "yes" : "no")
+        \(freeSpaceLines.joined(separator: "\n"))
         Last interruption: \(lastInterruption.map(Self.line) ?? "None")
         Mixer Link: \(mixerLink ?? "Not linked")
         """
@@ -116,6 +119,24 @@ public struct SupportDiagnostics: Equatable, Sendable {
         }
         guard let name, portType == nil || portType == "USBAudio" else { return words }
         return "\(words) \"\(name)\""
+    }
+
+    /// Both figures for the Device, then for the Drive folder when one is set (#992). A figure that wasn't read or that the
+    /// volume doesn't report says so, never 0.
+    private var freeSpaceLines: [String] {
+        func lines(_ place: String, _ free: VolumeFreeSpace?) -> [String] {
+            [
+                "Free space \(place) (important): \(Self.bytes(free?.importantBytes))",
+                "Free space \(place) (available): \(Self.bytes(free?.availableBytes))",
+            ]
+        }
+        return lines("on the Device", deviceFreeSpace) + (driveFolderSet ? lines("in the Drive folder", driveFreeSpace) : [])
+    }
+
+    /// "12.3 GB (12345678901 bytes)": decimal gigabytes to read, then the exact count.
+    private static func bytes(_ count: Int64?) -> String {
+        guard let count else { return "Not reported" }
+        return "\(String(format: "%.1f", Double(count) / 1_000_000_000)) GB (\(count) bytes)"
     }
 
     private static func line(_ reason: InterruptionPolicy.Reason) -> String {
