@@ -83,12 +83,25 @@ public final class SentrySink: TelemetrySink {
     }
 
     public func capture(_ failure: TelemetryFailure) {
-        client.captureMessage(failure.summary, tags: [
+        let tags = [
             "area": failure.area.rawValue,
             "error_type": failure.errorType,
             "error_domain": failure.domain,
             "error_code": String(failure.code),
-        ])
+        ]
+        client.captureMessage(failure.summary, tags: tags.merging(failureTags) { standard, _ in standard })
+    }
+
+    /// Added to each failure while `withFailureTags` runs; empty otherwise.
+    private var failureTags: [String: String] = [:]
+
+    /// Runs `body`, adding `tags` to each failure it reports, and only those (#992): an out-of-space failure's
+    /// Destination kind and free-space figures. A failure is still reported only through `Telemetry.report`, so only while
+    /// sharing is on. A tag can't replace one of the four every failure carries.
+    public func withFailureTags(_ tags: [String: String], _ body: () -> Void) {
+        failureTags = tags
+        defer { failureTags = [:] }
+        body()
     }
 }
 

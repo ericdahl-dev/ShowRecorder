@@ -62,7 +62,8 @@ struct AvailabilityLevelTests {
         .init(name: "Mixer packs", expected: .debugOnly, level: PackAvailability.level, isAvailable: { isDebug, _ in PackAvailability.isAvailable(isDebugBuild: isDebug) }),
         .init(name: "Drive folder on the Device's volume", expected: .debugOnly, level: SharedVolumeAvailability.level, isAvailable: { SharedVolumeAvailability.isAvailable(isDebugBuild: $0, environment: $1) }),
         .init(name: "Drive speed test", expected: .debugOnly, level: DriveSpeedTestAvailability.level, isAvailable: { isDebug, _ in DriveSpeedTestAvailability.isAvailable(isDebugBuild: isDebug) }),
-        .init(name: "WING Mixer Link", expected: .debugAndTestFlight, level: WingAvailability.level, isAvailable: { WingAvailability.isAvailable(isDebugBuild: $0, environment: $1) })
+        .init(name: "WING Mixer Link", expected: .debugAndTestFlight, level: WingAvailability.level, isAvailable: { WingAvailability.isAvailable(isDebugBuild: $0, environment: $1) }),
+        .init(name: "Free-space tags on crash reports", expected: .debugAndTestFlight, level: FreeSpaceTagsAvailability.level, isAvailable: { FreeSpaceTagsAvailability.isAvailable(isDebugBuild: $0, environment: $1) })
     ]
 
     @Test("Each feature's level today")

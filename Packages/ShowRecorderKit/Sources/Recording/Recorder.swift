@@ -51,8 +51,9 @@ public final class Recorder {
     /// change), once `lastTakeEnd` says so. One listener, the `TakeSequencer`, so it stays inside the module;
     /// others follow Take ends through the sequencer's events.
     @ObservationIgnored var onTakeEnded: (TakeEnd) -> Void = { _ in }
-    /// Told of a failure the recorder caught on purpose, for crash reports (ADR 0007, #1026). Main actor only.
-    public var reportFailure: (TelemetryFailure) -> Void {
+    /// Told of a failure the recorder caught on purpose, for crash reports (ADR 0007, #1026). Main actor only. An out-of-space
+    /// failure comes with the free space on its Destination's volume (#992); any other with nil.
+    public var reportFailure: (TelemetryFailure, OutOfSpaceDetail?) -> Void {
         get { failureReporter.handler }
         set { failureReporter.handler = newValue }
     }
@@ -131,6 +132,8 @@ public final class Recorder {
     public private(set) var driveCopyAllowed = true
     @ObservationIgnored private let now: () -> Date
     @ObservationIgnored private let freeSpace: @Sendable (URL) -> Int64
+    /// Both free-space figures on a volume, read only to report a write that ran out of space (#992). Tests set it.
+    @ObservationIgnored private let readFreeSpace: @Sendable (URL) -> VolumeFreeSpace
     /// Which volume a Destination is on (#992), so Copies on one volume count against its free space together. Nil for
     /// every folder unless the app passes the rule (`SharedVolumeAvailability`).
     @ObservationIgnored private let volume: @Sendable (URL) -> VolumeID?
@@ -231,6 +234,7 @@ public final class Recorder {
         driveProblem: @escaping @Sendable () -> String? = { nil },
         now: @escaping () -> Date = Date.init,
         freeSpace: @escaping @Sendable (URL) -> Int64 = { DriveFolderStore.availableBytes(at: $0) },
+        readFreeSpace: @escaping @Sendable (URL) -> VolumeFreeSpace = { VolumeFreeSpace.read(at: $0) },
         preRollSeconds: Double = 0,
         makeStem: @escaping (URL, StemWriter.Info, _ resumingAt: UInt64?) throws -> any StemSink = { try StemWriter.open(url: $0, info: $1, resumingAt: $2) },
         savedNames: UserDefaults = .standard,
@@ -260,11 +264,14 @@ public final class Recorder {
         self.savedNames = savedNames
         naming = ChannelNaming(saved: SavedChannelNames.load(from: savedNames))
         self.freeSpace = freeSpace
+        self.readFreeSpace = readFreeSpace
         self.volume = volume
         self.preRollSeconds = preRollSeconds
         let reporter = FailureReporter()
         failureReporter = reporter
-        repair = TakeRepair(freeSpace: freeSpace, volume: volume, writeAbandoned: writeAbandoned, report: { reporter.handler($0) })
+        repair = TakeRepair(
+            freeSpace: freeSpace, volume: volume, readFreeSpace: readFreeSpace, writeAbandoned: writeAbandoned,
+            report: { reporter.handler($0, $1) })
         self.makeStem = makeStem
         self.deviceFolder = deviceFolder
         self.driveFolder = driveFolder
@@ -1447,9 +1454,24 @@ public final class Recorder {
     /// A Copy's writer failed: a Drive's is reported (#1026). Once every Copy has, there's nowhere left to record: end the Take.
     private func copyFailed(in failed: TakeSession?, kind: DestinationKind, error: any Error) async {
         guard let session, session === failed else { return }
-        if kind == .drive { reportFailure(TelemetryFailure(area: .driveWrite, error: error)) }
+        if kind == .drive { reportCopyFailure(kind: kind, error: error, folder: session.copies.first { $0.kind == kind }?.folder) }
         guard isRecording, session.allFailed else { return }
         try? await stopTake(because: .noDestination)
+    }
+
+    /// Reports a Copy's failed write. Out of space, it first reads both free-space figures on the Copy's volume, off the main
+    /// actor (#992), without holding up what comes after: the Take still ends at once when no Copy is left.
+    private func reportCopyFailure(kind: DestinationKind, error: any Error, folder: URL?) {
+        let failure = TelemetryFailure(area: .driveWrite, error: error)
+        guard let folder, OutOfSpaceDetail.isOutOfSpace(error) else {
+            reportFailure(failure, nil)
+            return
+        }
+        let read = readFreeSpace, reporter = failureReporter
+        Task {
+            let detail = await runOffPool { OutOfSpaceDetail.make(for: error, destination: kind, folder: folder, read: read) }
+            reporter.handler(failure, detail)
+        }
     }
 
     /// Stops the Take and waits until every Stem is written and finalized.
@@ -2038,7 +2060,7 @@ public struct MarkerEntry: Equatable, Identifiable, Sendable {
 /// Where `Recorder.reportFailure` lives (#1026).
 @MainActor
 final class FailureReporter {
-    var handler: (TelemetryFailure) -> Void = { _ in }
+    var handler: (TelemetryFailure, OutOfSpaceDetail?) -> Void = { _, _ in }
 }
 
 /// A running Take's free-space read (#814): each Copy's free bytes and, where known, its volume (#992).

@@ -20,6 +20,9 @@ struct SupportSection: View {
     /// The newest Show report on the Device, found when the section appears; nil when there's none.
     @State private var report: URL?
     @State private var attachReport = false
+    /// Both free-space figures on the Device and on the Drive folder's volume, read when the section appears (#992).
+    @State private var deviceFreeSpace: VolumeFreeSpace?
+    @State private var driveFreeSpace: VolumeFreeSpace?
     #if canImport(MessageUI)
     @State private var composing = false
     #endif
@@ -39,13 +42,27 @@ struct SupportSection: View {
                 Toggle("Attach the last Show report (\(report.deletingLastPathComponent().lastPathComponent))", isOn: $attachReport)
             }
         } footer: {
-            Text("Opens an email to \(SupportMail.address) with the app version, your plan, this \(ThisHardware.word), the audio input, the Drive folder (set or not, never which) and the Mixer Link filled in under a heading you can delete. You see all of it before you send, and nothing is sent unless you do.")
+            Text("Opens an email to \(SupportMail.address) with the app version, your plan, this \(ThisHardware.word), the audio input, the Drive folder (set or not, never which), the free space on this \(ThisHardware.word) and the Drive folder, and the Mixer Link filled in under a heading you can delete. You see all of it before you send, and nothing is sent unless you do.")
         }
         .task {
             // The App Store answer arrives async; the email's Distribution line reads it.
             await DemoSignalAvailability.resolveEnvironment()
             let device = Recorder.defaultDeviceFolder
             report = await Task.detached { SupportMail.lastReport(showFolders: ShowList.read(device: device, drive: nil).map(\.folder)) }.value
+            // Off the main actor: a Drive's volume can be slow to answer. The Device's Shows folder may not exist yet.
+            var driveFolder: URL?
+            if case .available(let drive) = model.drive.status { driveFolder = drive.folder }
+            let read = await Task.detached { [driveFolder] in
+                let deviceURL = FileManager.default.fileExists(atPath: device.path) ? device : device.deletingLastPathComponent()
+                let drive = driveFolder.map { folder in
+                    let scoped = folder.startAccessingSecurityScopedResource()
+                    defer { if scoped { folder.stopAccessingSecurityScopedResource() } }
+                    return VolumeFreeSpace.read(at: folder)
+                }
+                return (VolumeFreeSpace.read(at: deviceURL), drive)
+            }.value
+            deviceFreeSpace = read.0
+            driveFreeSpace = read.1
         }
     }
 
@@ -75,7 +92,8 @@ struct SupportSection: View {
             plan: model.pro.planLicense().tier, device: Self.hardwareModel, system: Self.systemVersion,
             inputRoute: ready ? Self.inputRoute(name: model.compactInputSummary) : nil,
             channelCount: ready ? model.recorder.usbChannelCount : nil, sampleRate: ready ? model.recorder.sampleRate : nil,
-            driveFolderSet: driveSet, lastInterruption: model.interruptions.lastReason, mixerLink: mixerLink)
+            driveFolderSet: driveSet, lastInterruption: model.interruptions.lastReason, mixerLink: mixerLink,
+            deviceFreeSpace: deviceFreeSpace, driveFreeSpace: driveFreeSpace)
     }
 
     /// The Ready input as `USB Audio "X32"`. iOS says the port type; the Mac has none, so it is the name alone.

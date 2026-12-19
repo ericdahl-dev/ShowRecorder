@@ -39,17 +39,19 @@ final class TakeRepair {
     ///   - volume: which volume a Copy is on, read with its free space; nil (`SharedVolumeAvailability` off) counts it alone.
     ///   - run: does the Repair; replaced in tests.
     ///   - writeAbandoned: writes `Take.json` to a Copy Stop gave up on, off the main thread; replaced in tests.
+    ///   - readFreeSpace: both free-space figures on a volume, read to report a Stem that ran out of space (#992).
     ///   - report: told, on the main actor, of each Stem the default Repair couldn't fill (ADR 0007, #1026).
     init(
         freeSpace: @escaping (URL) -> Int64, volume: @escaping (URL) -> VolumeID? = { _ in nil }, run: Run? = nil,
+        readFreeSpace: @escaping @Sendable (URL) -> VolumeFreeSpace = { VolumeFreeSpace.read(at: $0) },
         writeAbandoned: @escaping @Sendable (TakeMetadata, URL) -> Void = { try? $0.write(to: $1) },
-        report: @escaping @MainActor (TelemetryFailure) -> Void = { _ in }
+        report: @escaping @MainActor (TelemetryFailure, OutOfSpaceDetail?) -> Void = { _, _ in }
     ) {
         self.freeSpace = freeSpace
         self.volume = volume
         self.run = run ?? { copies, metadata, skip in
-            TakeRepair.fill(copies: copies, metadata: metadata, skip: skip, report: { failure in
-                Task { @MainActor in report(failure) }
+            TakeRepair.fill(copies: copies, metadata: metadata, skip: skip, readFreeSpace: readFreeSpace, report: { failure, detail in
+                Task { @MainActor in report(failure, detail) }
             })
         }
         self.writeAbandoned = writeAbandoned
@@ -292,16 +294,28 @@ final class TakeRepair {
         return next >= range.upperBound
     }
 
+    /// Reports a Stem Repair couldn't fill in `target`. Out of space, the report carries both free-space figures on the
+    /// target's volume, where Repair was writing (#992).
+    nonisolated static func reportStemFailure(
+        _ error: any Error, writing target: Copy, readFreeSpace: (URL) -> VolumeFreeSpace,
+        to report: (TelemetryFailure, OutOfSpaceDetail?) -> Void
+    ) {
+        let detail = OutOfSpaceDetail.make(for: error, destination: target.kind, folder: target.folder, read: readFreeSpace)
+        report(TelemetryFailure(area: .repair, error: error), detail)
+    }
+
     /// Repairs every Copy that has Gaps from the other Copy and returns what happened to each Gap.
     /// A Gap is repaired only if the other Copy has the samples; where both Copies are missing the
     /// same stretch it stays silence and is reported as failed. Copies named in `skip` are left alone
     /// and get no entry: they stay as they were, with their Gaps.
     /// - Parameter shouldStop: asked between pieces of each Stem; a stopped Stem's Gaps are reported failed, so a caller
     ///   that stopped it leaves them unrecorded for a later Repair (#630).
+    /// - Parameter readFreeSpace: both free-space figures on a volume, read only when a Stem ran out of space (#992).
     /// - Parameter report: told of each Stem that couldn't be filled, for crash reports (ADR 0007, #1026).
     nonisolated static func fill(
         copies: [Copy], metadata: TakeMetadata, skip: Set<DestinationKind> = [], shouldStop: () -> Bool = { false },
-        report: (TelemetryFailure) -> Void = { _ in }
+        readFreeSpace: (URL) -> VolumeFreeSpace = { VolumeFreeSpace.read(at: $0) },
+        report: (TelemetryFailure, OutOfSpaceDetail?) -> Void = { _, _ in }
     ) -> [TakeMetadata.Repair] {
         let stems = metadata.usbChannels.map(\.stemFile)
         let length = length(copies: copies, metadata: metadata)
@@ -342,7 +356,7 @@ final class TakeRepair {
                         break
                     } catch {
                         copied = false
-                        report(TelemetryFailure(area: .repair, error: error))
+                        reportStemFailure(error, writing: target, readFreeSpace: readFreeSpace, to: report)
                     }
                 }
             }
