@@ -244,6 +244,21 @@ jobs:
           rm -f ~/Library/MobileDevice/Provisioning\ Profiles/*.mobileprovision ~/Library/MobileDevice/Provisioning\ Profiles/*.provisionprofile || true
           rm -f ~/Library/Developer/Xcode/UserData/Provisioning\ Profiles/*.mobileprovision ~/Library/Developer/Xcode/UserData/Provisioning\ Profiles/*.provisionprofile || true
 
+      # xcodebuild prints its whole command line, with the key ID, issuer ID and team ID expanded. GitHub masks
+      # secrets in the console log, not in artifacts, and this repo's artifacts are public: blank them out first.
+      # The values come from the job's env; an empty one is skipped, because an empty pattern would match everywhere.
+      - name: Remove the secrets from the logs
+        if: failure()
+        run: |
+          set +x
+          for log in "$RUNNER_TEMP/archive.log" "$RUNNER_TEMP/upload.log"; do
+            [ -f "$log" ] || continue
+            for value in "$ASC_KEY_ID" "$ASC_ISSUER_ID" "$DEVELOPMENT_TEAM"; do
+              [ -n "$value" ] || continue
+              VALUE="$value" perl -pi -e 's/\Q$ENV{VALUE}\E/<secret>/g' "$log"
+            done
+          done
+
       - name: Keep the logs when something failed
         if: failure()
         uses: actions/upload-artifact@v4
