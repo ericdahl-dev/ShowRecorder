@@ -69,6 +69,28 @@ class XAirTests(unittest.TestCase):
         self.assertEqual(support.osc.decode(data), ("/headamp/02/gain", []))
         self.assertAlmostEqual(self.ask("/headamp/02/gain")[0], 0.5, places=5)
 
+    def test_a_usb_send_is_set_by_its_source_and_tap_and_reads_back_whole(self):
+        # ShowKit's XAirDriver writes a USB send as two values, /src and /pos (Maillot's XAirSetSceneParse.c), and
+        # reads it back whole at /routing/usb/NN (#1400). Each set is echoed at its own address, never the send's.
+        self.client.send(self.port, support.osc.encode("/routing/usb/05/src", [36]))
+        data, _ = self.client.receive()
+        self.assertEqual(support.osc.decode(data), ("/routing/usb/05/src", []))
+        self.client.send(self.port, support.osc.encode("/routing/usb/05/pos", [8]))
+        data, _ = self.client.receive()
+        self.assertEqual(support.osc.decode(data), ("/routing/usb/05/pos", []))
+        self.assertEqual(self.ask("/routing/usb/05"), [36, 8])
+        self.assertEqual(self.ask("/routing/usb/06"), [5, 0])
+
+    def test_a_usb_send_set_is_pushed_whole_to_subscribers(self):
+        other = Client()
+        try:
+            self.client.send(self.port, support.osc.encode("/xremote"))
+            self.ask("/xinfo")
+            other.send(self.port, support.osc.encode("/routing/usb/18/pos", [10]))
+            self.assertIn(("/routing/usb/18", [17, 10]), self.client.messages(0.3))
+        finally:
+            other.close()
+
     def test_xremote_subscribers_get_changes_pushed_until_it_runs_out(self):
         self.client.send(self.port, support.osc.encode("/xremote"))
         self.ask("/xinfo")
@@ -125,6 +147,10 @@ class XAirSceneTests(unittest.TestCase):
         try:
             self.assertIsNone(client.query(sim.ports["osc"], "/routing/usb/01", timeout=0.3))
             self.assertEqual(client.query(sim.ports["osc"], "/ch/01/config/name")[1], [""])
+            # A set to a send it doesn't know is dropped, not echoed, and makes no send.
+            client.send(sim.ports["osc"], support.osc.encode("/routing/usb/01/src", [36]))
+            self.assertEqual(client.messages(0.3), [])
+            self.assertIsNone(client.query(sim.ports["osc"], "/routing/usb/01", timeout=0.3))
         finally:
             client.close()
             sim.stop()

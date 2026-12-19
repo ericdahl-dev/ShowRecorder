@@ -1,0 +1,226 @@
+import MixerLink
+@testable import Recording
+import Testing
+
+/// The routing check (#1400): what each USB Channel carries, as the Mixer reports it, and what's wrong with that for a
+/// multitrack, in plain words. Pure judges over a `USBSendRouting` snapshot, as the Soundcheck's are.
+@Suite("Routing check")
+struct RoutingCheckTests {
+    /// An X Air routing from [USB Channel: (source, tap)], in the Mixer's own numbers.
+    static func xAir(_ sends: [Int: (Int, Int)]) -> USBSendRouting {
+        .xAir(XAirUSBRouting(sends: sends.mapValues { XAirUSBRouting.Send(source: $0.0, tap: $0.1) }))
+    }
+
+    /// The X Air standard routing with some sends changed.
+    static func xAirStandard(lastTwo: LastTwoUSBChannels = .inputs, changing changes: [Int: (Int, Int)]) -> USBSendRouting {
+        var routing = XAirUSBRouting.standard(lastTwo: lastTwo)
+        for (usb, send) in changes { routing.sends[usb] = XAirUSBRouting.Send(source: send.0, tap: send.1) }
+        return .xAir(routing)
+    }
+
+    // X Air source numbers: 36-37 main L/R, 26 bus 1. Taps: 0 AIN, 4 PREEQ, 8 PRE, 9 PRE+M, 10 POST.
+
+    @Test("X Air: the standard routing has no problems, with either choice for USB 17-18", arguments: [LastTwoUSBChannels.inputs, .mainMix])
+    func xAirStandardIsFine(lastTwo: LastTwoUSBChannels) {
+        let report = RoutingCheck.judge(.xAir(.standard(lastTwo: lastTwo)), lastTwo: lastTwo)
+        #expect(report.problems.isEmpty)
+        #expect(report.cantCheck.isEmpty)
+        #expect(report.isFine)
+        #expect(report.rows.map(\.usbChannel) == Array(1...18))
+        #expect(report.rows[0].label == "USB 1 ← Ch 1")
+        #expect(report.rows[16].label == (lastTwo == .inputs ? "USB 17 ← Aux in L" : "USB 17 ← Main L"))
+        #expect(report.rows[17].label == (lastTwo == .inputs ? "USB 18 ← Aux in R" : "USB 18 ← Main R"))
+    }
+
+    @Test("X32: the standard routing has no problems, whether or not the model's input count is known", arguments: [32, nil] as [Int?])
+    func x32StandardIsFine(localInputs: Int?) {
+        let report = RoutingCheck.judge(.x32(.standard()), localInputs: localInputs)
+        #expect(report.problems.isEmpty)
+        #expect(report.cantCheck.isEmpty)
+        #expect(report.isFine)
+        #expect(report.rows.map(\.usbChannel) == Array(1...32))
+        #expect(report.rows[0].label == "USB 1 ← Input 1")
+        #expect(report.rows[31].label == "USB 32 ← Input 32")
+        #expect(report.rows.allSatisfy { !$0.isEmptySocket })
+    }
+
+    @Test("A routing with nothing read isn't fine: there is nothing to judge")
+    func emptyRoutingIsNotFine() {
+        #expect(!RoutingCheck.judge(.xAir(XAirUSBRouting())).isFine)
+        #expect(!RoutingCheck.judge(.x32(X32CardRouting())).isFine)
+    }
+
+    @Test("Each row says what the USB Channel carries, with the channel's name from the Mixer when it has one")
+    func rowLabels() {
+        let report = RoutingCheck.judge(.xAir(.standard(lastTwo: .inputs)), names: [1: "Kick", 5: "OH L"])
+        #expect(report.rows[0].label == "USB 1 ← Ch 1 Kick")
+        #expect(report.rows[1].label == "USB 2 ← Ch 2")
+        #expect(report.rows[4].label == "USB 5 ← Ch 5 OH L")
+        #expect(RoutingCheck.judge(Self.xAirStandard(changing: [3: (26, 0), 4: (19, 0), 7: (32, 0)])).rows.map(\.label)[2...6]
+            == ["USB 3 ← Bus 1", "USB 4 ← FX 1 return R", "USB 5 ← Ch 5", "USB 6 ← Ch 6", "USB 7 ← FX send 1"])
+        let x32 = X32CardRouting(cardBlocks: [0: 4, 1: 20, 2: 16, 3: 29], userOuts: [25: 0, 26: 161, 27: 207, 28: 1, 29: 0, 30: 0, 31: 0, 32: 0])
+        let labels = RoutingCheck.judge(.x32(x32)).rows.map(\.label)
+        #expect(labels[0] == "USB 1 ← AES50 A 1")
+        #expect(labels[8] == "USB 9 ← Output 1")
+        #expect(labels[16] == "USB 17 ← Card input 1")
+        #expect(labels[24...27] == ["USB 25 ← Nothing", "USB 26 ← Aux in 1", "USB 27 ← Monitor L", "USB 28 ← Input 1"])
+    }
+
+    @Test("Each row says whether it had signal in the test Take, and nothing when that isn't known")
+    func rowSignal() {
+        let known = RoutingCheck.judge(.xAir(.standard(lastTwo: .inputs)), withSignal: [1, 2])
+        #expect(known.rows[0].hadSignal == true)
+        #expect(known.rows[2].hadSignal == false)
+        #expect(RoutingCheck.judge(.xAir(.standard(lastTwo: .inputs))).rows.allSatisfy { $0.hadSignal == nil })
+    }
+
+    // MARK: Main mix
+
+    @Test("X Air: every USB Channel on the main mix, after the main fader, is one problem (the xr18-usb-main-mix scene)")
+    func xAirAllMainMix() {
+        let routing = Self.xAir(Dictionary(uniqueKeysWithValues: (1...18).map { ($0, ($0 % 2 == 1 ? 36 : 37, 10)) }))
+        let report = RoutingCheck.judge(routing)
+        #expect(report.problems == [.init(kind: .mainMix, usbChannels: Array(1...18),
+                                          message: "USB 1-18 all carry the main mix. For a multitrack, each should carry one input.")])
+        #expect(!report.isFine)
+    }
+
+    @Test("X Air: some USB Channels on the main mix are named, and not also called different from the standard")
+    func xAirSomeMainMix() {
+        let report = RoutingCheck.judge(Self.xAirStandard(changing: [3: (36, 8), 4: (37, 8), 5: (36, 8), 6: (37, 8), 9: (36, 0)]))
+        #expect(report.problems == [.init(kind: .mainMix, usbChannels: [3, 4, 5, 6, 9],
+                                          message: "USB 3-6 and 9 carry the main mix. For a multitrack, each should carry one input.")])
+        let one = RoutingCheck.judge(Self.xAirStandard(changing: [3: (36, 0)]))
+        #expect(one.problems.map(\.message) == ["USB 3 carries the main mix. For a multitrack, it should carry one input."])
+    }
+
+    @Test("X Air: the main mix on USB 17-18 is the standard when that is the choice, and a problem when the choice is the inputs")
+    func xAirMainMixOnLastTwo() {
+        let mainMix = RoutingCheck.judge(.xAir(.standard(lastTwo: .mainMix)), lastTwo: .mainMix)
+        #expect(mainMix.problems.isEmpty)
+        let inputs = RoutingCheck.judge(.xAir(.standard(lastTwo: .mainMix)), lastTwo: .inputs)
+        #expect(inputs.problems == [.init(kind: .mainMix, usbChannels: [17, 18],
+                                          message: "USB 17-18 carry the main mix. For a multitrack, each should carry one input.")])
+    }
+
+    // MARK: Nothing
+
+    @Test("X32: card outputs 25-32 on user outs that are all OFF carry nothing (the x32-usb-upper-empty scene)")
+    func x32UpperBlockCarriesNothing() {
+        let routing = X32CardRouting(cardBlocks: [0: 0, 1: 1, 2: 2, 3: 29], userOuts: Dictionary(uniqueKeysWithValues: (25...32).map { ($0, 0) }))
+        let report = RoutingCheck.judge(.x32(routing), localInputs: 32)
+        #expect(report.problems == [.init(kind: .nothing, usbChannels: Array(25...32), message: "USB 25-32 carry nothing.")])
+        #expect(!report.isFine)
+        var one = routing
+        one.userOuts = Dictionary(uniqueKeysWithValues: (25...32).map { ($0, $0) })
+        one.userOuts[30] = 0
+        #expect(RoutingCheck.judge(.x32(one)).problems.first == .init(kind: .nothing, usbChannels: [30], message: "USB 30 carries nothing."))
+    }
+
+    // MARK: After the fader, and following the mute
+
+    @Test("X Air: USB 5 taken after the fader, and USB 6 following the mute, are each named (the xr18-usb-post-fader scene)")
+    func xAirAfterFaderAndMute() {
+        let report = RoutingCheck.judge(Self.xAirStandard(changing: [5: (4, 10), 6: (5, 9)]), names: [5: "OH L", 6: "OH R"])
+        #expect(report.problems == [
+            .init(kind: .afterFader, usbChannels: [5], message: "USB 5 is taken after the fader, so muting the channel mutes the recording."),
+            .init(kind: .followsMute, usbChannels: [6], message: "USB 6 follows the channel's mute, so muting the channel mutes the recording."),
+        ])
+        #expect(report.rows[4].label == "USB 5 ← Ch 5 OH L")
+        let several = RoutingCheck.judge(Self.xAirStandard(changing: [5: (4, 10), 6: (5, 10), 7: (6, 1), 8: (7, 3)]))
+        #expect(several.problems.map(\.message) == [
+            "USB 5-6 are taken after the fader, so muting a channel mutes its recording.",
+            "USB 7-8 follow their channels' mutes, so muting a channel mutes its recording.",
+        ])
+    }
+
+    @Test("X Air: the main mix on USB 17-18 taken after the main fader is named as that, not as a channel's fader")
+    func xAirMainMixAfterMainFader() {
+        let report = RoutingCheck.judge(Self.xAirStandard(lastTwo: .mainMix, changing: [17: (36, 10), 18: (37, 10)]), lastTwo: .mainMix)
+        #expect(report.problems == [.init(kind: .afterFader, usbChannels: [17, 18],
+                                          message: "USB 17-18 are taken after the main fader, so moving it changes the recording.")])
+    }
+
+    // MARK: Differences from the standard routing
+
+    @Test("X Air: anything else off the standard routing is listed once, by USB Channel")
+    func xAirDiffers() {
+        // USB 3 from bus 1; USB 9 from channel 9 but after the EQ, still before the fader.
+        let report = RoutingCheck.judge(Self.xAirStandard(changing: [3: (26, 0), 9: (8, 4)]))
+        #expect(report.problems == [.init(kind: .differs, usbChannels: [3, 9],
+                                          message: "USB 3 and 9 differ from the standard multitrack routing.")])
+        #expect(RoutingCheck.judge(Self.xAirStandard(changing: [9: (8, 4)])).problems.map(\.message)
+            == ["USB 9 differs from the standard multitrack routing."])
+    }
+
+    @Test("X32: a block of card outputs on another bank than the local inputs differs from the standard")
+    func x32Differs() {
+        let report = RoutingCheck.judge(.x32(X32CardRouting(cardBlocks: [0: 0, 1: 4, 2: 2, 3: 3])), localInputs: 32)
+        #expect(report.problems == [.init(kind: .differs, usbChannels: Array(9...16),
+                                          message: "USB 9-16 differ from the standard multitrack routing.")])
+    }
+
+    // MARK: X32: can't check yet
+
+    @Test("X32: card outputs carrying Mixer outputs can't be checked for the main mix or the fader yet, and are never fine")
+    func x32OutputsCantCheck() {
+        let report = RoutingCheck.judge(.x32(X32CardRouting(cardBlocks: [0: 0, 1: 1, 2: 2, 3: 20])), localInputs: 32)
+        #expect(report.problems.isEmpty)
+        #expect(report.cantCheck == [.init(kind: .cantCheckOnX32, usbChannels: Array(25...32),
+                                           message: "USB 25-32: can't check on X32 yet whether they carry the main mix or are taken after the fader.")])
+        #expect(!report.isFine)
+        #expect(report.rows[24].tap == nil)
+    }
+
+    @Test("X32: a user out on a Mixer output, or a bank with no known list, can't be checked yet either")
+    func x32UserOutAndBankCantCheck() {
+        var routing = X32CardRouting(cardBlocks: [0: 24, 1: 1, 2: 2, 3: 29])
+        routing.userOuts = Dictionary(uniqueKeysWithValues: (25...32).map { ($0, $0) })
+        routing.userOuts[25] = 169  // Out 1
+        let report = RoutingCheck.judge(.x32(routing), localInputs: 32)
+        #expect(report.cantCheck.map(\.message) == [
+            "USB 1-8: can't check on X32 yet whether they carry the main mix or are taken after the fader.",
+            "USB 25: can't check on X32 yet whether it carries the main mix or is taken after the fader.",
+        ])
+        // USB 26-32 carry local inputs 26-32 through user outs: the same signal, by another route than the standard's.
+        #expect(report.problems == [.init(kind: .differs, usbChannels: Array(26...32),
+                                          message: "USB 26-32 differ from the standard multitrack routing.")])
+    }
+
+    // MARK: X32 with 16 local inputs
+
+    @Test("X32 with 16 local inputs: the standard routing leaves USB 17-32 on empty sockets, which isn't a fault")
+    func x32SixteenInputsStandard() {
+        let report = RoutingCheck.judge(.x32(.standard()), localInputs: 16, withSignal: Set(1...16))
+        #expect(report.problems.isEmpty)
+        #expect(report.cantCheck.isEmpty)
+        #expect(report.isFine)
+        #expect(report.rows[0...15].allSatisfy { !$0.isEmptySocket && $0.hadSignal == true })
+        #expect(report.rows[16...31].allSatisfy { $0.isEmptySocket && $0.hadSignal == false })
+    }
+
+    @Test("X32 with 16 local inputs: inputs it doesn't have, moved onto other USB Channels, are a problem")
+    func x32SixteenInputsMoved() {
+        let report = RoutingCheck.judge(.x32(X32CardRouting(cardBlocks: [0: 2, 1: 1, 2: 2, 3: 3])), localInputs: 16)
+        #expect(report.problems == [.init(kind: .emptySockets, usbChannels: Array(1...8),
+                                          message: "USB 1-8 carry inputs this Mixer doesn't have, so they record nothing.")])
+        #expect(report.rows[0].isEmptySocket)
+    }
+
+    @Test("X32 local inputs by model: 32 on the X32 and M32, 16 on the Compact, Producer, Rack and M32R, unknown otherwise",
+          arguments: [("X32", 32), ("M32", 32), ("X32C", 16), ("X32P", 16), ("X32RACK", 16), ("x32rack", 16), ("M32R", 16),
+                      ("M32C", nil), ("X32CORE", nil), ("XR18", nil), ("", nil)] as [(String, Int?)])
+    func x32LocalInputsByModel(model: String, inputs: Int?) {
+        #expect(RoutingCheck.x32LocalInputs(model: model) == inputs)
+    }
+
+    // MARK: Wording
+
+    @Test("USB Channel lists read as ranges: 1-4 and 9, or 1, 3 and 5-8")
+    func usbLists() {
+        #expect(RoutingCheck.usbList([3]) == "USB 3")
+        #expect(RoutingCheck.usbList([1, 2, 3, 4, 9]) == "USB 1-4 and 9")
+        #expect(RoutingCheck.usbList([8, 1, 3, 5, 6, 7]) == "USB 1, 3 and 5-8")
+        #expect(RoutingCheck.usbList([17, 18]) == "USB 17-18")
+    }
+}

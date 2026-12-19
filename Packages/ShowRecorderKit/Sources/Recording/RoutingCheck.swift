@@ -1,0 +1,290 @@
+import Foundation
+import MixerLink
+
+/// The routing check (#1400): what each USB Channel carries, as the Mixer reports it over the Mixer Link, and what is
+/// wrong with that for a multitrack, in plain words. Pure judges over a `USBSendRouting` snapshot, as the Soundcheck's
+/// are; reading and writing the routing is ShowKit's (`USBRoutingControl`).
+///
+/// For a multitrack each USB Channel should carry one input, taken before the fader. The standard routing is
+/// ShowKit's: on the X Air USB 1-16 from channels 1-16 and USB 17-18 from the aux line in or the main mix
+/// (`LastTwoUSBChannels`); on the X32 card outputs 1-32 from local inputs 1-32.
+///
+/// On the X32 a card output carrying a Mixer output can't be read as the main mix or as taken after a fader (#1406):
+/// those USB Channels are reported as "can't check on X32 yet", never as fine.
+public enum RoutingCheck {
+    /// One USB Channel: what it carries, as a row of the check.
+    public struct Row: Equatable, Sendable, Identifiable {
+        public var usbChannel: Int
+        /// "USB 1 ← Ch 1 Kick".
+        public var label: String
+        public var source: USBRouteSource
+        /// Nil when the Mixer's tap point can't be read. Never read nil as "before the fader".
+        public var tap: USBTapPoint?
+        /// Whether it had signal in the test Take; nil when that isn't known.
+        public var hadSignal: Bool?
+        /// An X32 local input the model doesn't have (USB 17-32 on a 16-input model): it records nothing.
+        public var isEmptySocket: Bool
+        public var id: Int { usbChannel }
+
+        public init(usbChannel: Int, label: String, source: USBRouteSource, tap: USBTapPoint?, hadSignal: Bool?, isEmptySocket: Bool) {
+            self.usbChannel = usbChannel
+            self.label = label
+            self.source = source
+            self.tap = tap
+            self.hadSignal = hadSignal
+            self.isEmptySocket = isEmptySocket
+        }
+    }
+
+    /// What's wrong with some USB Channels, or what can't be checked on them, in plain words.
+    public struct Problem: Equatable, Sendable {
+        public enum Kind: Equatable, Sendable {
+            /// The main mix, where one input belongs.
+            case mainMix
+            /// Nothing: an X32 user out set to OFF.
+            case nothing
+            /// An X32 local input the model doesn't have, away from where the standard routing puts it.
+            case emptySockets
+            /// Taken after the fader: the fader and the mute change the recording.
+            case afterFader
+            /// Before the fader, but follows the mute (the X Air's "+M" taps).
+            case followsMute
+            /// Anything else that isn't the standard routing.
+            case differs
+            /// An X32 Mixer output (or a source with no confirmed list): whether it is the main mix, or taken after a
+            /// fader, can't be read yet (#1406).
+            case cantCheckOnX32
+        }
+
+        public var kind: Kind
+        /// In order, from 1.
+        public var usbChannels: [Int]
+        public var message: String
+
+        public init(kind: Kind, usbChannels: [Int], message: String) {
+            self.kind = kind
+            self.usbChannels = usbChannels
+            self.message = message
+        }
+    }
+
+    public struct Report: Equatable, Sendable {
+        public var rows: [Row]
+        /// What's wrong, in the order the check lists it.
+        public var problems: [Problem]
+        /// What can't be checked yet (X32 only). Not a fault, and not a pass either.
+        public var cantCheck: [Problem]
+
+        /// Only when there is a routing to judge, nothing is wrong and nothing went unchecked.
+        public var isFine: Bool { !rows.isEmpty && problems.isEmpty && cantCheck.isEmpty }
+    }
+
+    /// Judges `routing` for a multitrack.
+    ///
+    /// - Parameters:
+    ///   - lastTwo: the choice for the X Air's USB 17-18. The X32 offers only the inputs there (#1406), so it is
+    ///     ignored for an X32 routing.
+    ///   - names: USB Channel to the name the Mixer has for what it carries. Leave out a channel with no Mixer name
+    ///     (`Source.hasMixerName`), or its row reads "Ch 1 USB 01".
+    ///   - localInputs: how many local inputs the X32 model has (`x32LocalInputs(model:)`), nil when not known. With
+    ///     16, the standard routing's USB 17-32 are empty sockets and not a fault.
+    ///   - withSignal: the USB Channels that had signal in the test Take, nil when that isn't known.
+    public static func judge(
+        _ routing: USBSendRouting, lastTwo: LastTwoUSBChannels = .inputs, names: [Int: String] = [:], localInputs: Int? = nil,
+        withSignal: Set<Int>? = nil
+    ) -> Report {
+        let isXAir: Bool
+        let differing: Set<Int>
+        switch routing {
+        case .xAir(let read):
+            isXAir = true
+            differing = Set(XAirUSBRouting.standard(lastTwo: lastTwo).changes(from: read).sends.keys)
+        case .x32(let read):
+            isXAir = false
+            // The standard routing is blocks only: a block that differs differs on all eight of its card outputs.
+            differing = Set(X32CardRouting.standard().changes(from: read).cardBlocks.keys.flatMap { block in (1...8).map { block * 8 + $0 } })
+        }
+        let routes = routing.channels
+
+        func isEmptySocket(_ source: USBRouteSource) -> Bool {
+            guard !isXAir, let localInputs, case .localInput(let input) = source else { return false }
+            return input > localInputs
+        }
+
+        let rows = routes.map { route in
+            Row(usbChannel: route.usbChannel, label: label(route, isXAir: isXAir, name: names[route.usbChannel]), source: route.source,
+                tap: route.tap, hadSignal: withSignal.map { $0.contains(route.usbChannel) }, isEmptySocket: isEmptySocket(route.source))
+        }
+
+        var mainMix: [Int] = [], nothing: [Int] = [], emptySockets: [Int] = [], cantCheck: [Int] = []
+        var afterFader: [Int] = [], afterMainFader: [Int] = [], followsMute: [Int] = [], followsMainMute: [Int] = []
+        for route in routes {
+            let usb = route.usbChannel
+            let isMain = route.source == .mainLeft || route.source == .mainRight
+            if isMain && differing.contains(usb) && !isExpectedMain(usb: usb, isXAir: isXAir, lastTwo: lastTwo) {
+                mainMix.append(usb)
+                continue
+            }
+            if route.source == .off {
+                nothing.append(usb)
+                continue
+            }
+            if !isXAir && cannotRead(route.source) {
+                cantCheck.append(usb)
+                continue
+            }
+            if isEmptySocket(route.source) && differing.contains(usb) {
+                emptySockets.append(usb)
+                continue
+            }
+            guard let tap = route.tap, takesAnInput(route.source) || isMain else { continue }
+            if tap.isAfterFader {
+                if isMain { afterMainFader.append(usb) } else { afterFader.append(usb) }
+            } else if tap.followsMute {
+                if isMain { followsMainMute.append(usb) } else { followsMute.append(usb) }
+            }
+        }
+        let named = Set(mainMix + nothing + emptySockets + cantCheck + afterFader + afterMainFader + followsMute + followsMainMute)
+        let differs = differing.subtracting(named).filter { usb in routes.contains { $0.usbChannel == usb } }.sorted()
+
+        var problems: [Problem] = []
+        if !mainMix.isEmpty {
+            let all = mainMix.count == routes.count
+            let message = all
+                ? "\(usbList(mainMix)) all carry the main mix. For a multitrack, each should carry one input."
+                : mainMix.count == 1
+                    ? "\(usbList(mainMix)) carries the main mix. For a multitrack, it should carry one input."
+                    : "\(usbList(mainMix)) carry the main mix. For a multitrack, each should carry one input."
+            problems.append(Problem(kind: .mainMix, usbChannels: mainMix, message: message))
+        }
+        if !nothing.isEmpty {
+            problems.append(Problem(kind: .nothing, usbChannels: nothing,
+                                    message: "\(usbList(nothing)) \(nothing.count == 1 ? "carries" : "carry") nothing."))
+        }
+        if !emptySockets.isEmpty {
+            let message = emptySockets.count == 1
+                ? "\(usbList(emptySockets)) carries an input this Mixer doesn't have, so it records nothing."
+                : "\(usbList(emptySockets)) carry inputs this Mixer doesn't have, so they record nothing."
+            problems.append(Problem(kind: .emptySockets, usbChannels: emptySockets, message: message))
+        }
+        if !afterFader.isEmpty {
+            let message = afterFader.count == 1
+                ? "\(usbList(afterFader)) is taken after the fader, so muting the channel mutes the recording."
+                : "\(usbList(afterFader)) are taken after the fader, so muting a channel mutes its recording."
+            problems.append(Problem(kind: .afterFader, usbChannels: afterFader, message: message))
+        }
+        if !afterMainFader.isEmpty {
+            problems.append(Problem(kind: .afterFader, usbChannels: afterMainFader,
+                                    message: "\(usbList(afterMainFader)) \(afterMainFader.count == 1 ? "is" : "are") taken after the main fader, so moving it changes the recording."))
+        }
+        if !followsMute.isEmpty {
+            let message = followsMute.count == 1
+                ? "\(usbList(followsMute)) follows the channel's mute, so muting the channel mutes the recording."
+                : "\(usbList(followsMute)) follow their channels' mutes, so muting a channel mutes its recording."
+            problems.append(Problem(kind: .followsMute, usbChannels: followsMute, message: message))
+        }
+        if !followsMainMute.isEmpty {
+            problems.append(Problem(kind: .followsMute, usbChannels: followsMainMute,
+                                    message: "\(usbList(followsMainMute)) \(followsMainMute.count == 1 ? "follows" : "follow") the main mute, so muting the main mix mutes the recording."))
+        }
+        if !differs.isEmpty {
+            problems.append(Problem(kind: .differs, usbChannels: differs,
+                                    message: "\(usbList(differs)) \(differs.count == 1 ? "differs" : "differ") from the standard multitrack routing."))
+        }
+
+        // One line per run of USB Channels, so a bank and a user out far apart read as two.
+        let cantCheckLines = runs(cantCheck).map { run in
+            Problem(kind: .cantCheckOnX32, usbChannels: run, message: run.count == 1
+                ? "\(usbList(run)): can't check on X32 yet whether it carries the main mix or is taken after the fader."
+                : "\(usbList(run)): can't check on X32 yet whether they carry the main mix or are taken after the fader.")
+        }
+        return Report(rows: rows, problems: problems, cantCheck: cantCheckLines)
+    }
+
+    /// How many local inputs an X32 or M32 model has, from the model it names itself in `/xinfo`: 32 on the X32 and
+    /// M32, 16 on the X32 Compact ("X32C"), Producer ("X32P") and Rack ("X32RACK") and the M32R. Nil for any other
+    /// model, the X32 Core and M32C included: only the X32's model name has been seen from a real desk (#199).
+    public static func x32LocalInputs(model: String) -> Int? {
+        switch model.uppercased() {
+        case "X32", "M32": 32
+        case "X32C", "X32P", "X32RACK", "M32R": 16
+        default: nil
+        }
+    }
+
+    /// "USB 3", "USB 17-18", "USB 1-4 and 9", "USB 1, 3 and 5-8".
+    public static func usbList(_ usbChannels: [Int]) -> String {
+        let parts = runs(usbChannels).map { $0.count == 1 ? "\($0[0])" : "\($0.first!)-\($0.last!)" }
+        guard let last = parts.last else { return "USB" }
+        let rest = parts.dropLast()
+        return "USB " + (rest.isEmpty ? last : "\(rest.joined(separator: ", ")) and \(last)")
+    }
+
+    /// "USB 1 ← Ch 1 Kick": the USB Channel, what the Mixer routes to it, and the name it has for that.
+    public static func label(_ route: USBChannelRoute, isXAir: Bool, name: String?) -> String {
+        let carried = describe(route.source, isXAir: isXAir)
+        guard route.source != .off, let name = name?.trimmingCharacters(in: .whitespaces), !name.isEmpty else {
+            return "USB \(route.usbChannel) ← \(carried)"
+        }
+        return "USB \(route.usbChannel) ← \(carried) \(name)"
+    }
+
+    /// What a source is called on a row.
+    static func describe(_ source: USBRouteSource, isXAir: Bool) -> String {
+        switch source {
+        case .channel(let n): "Ch \(n)"
+        case .localInput(let n): "Input \(n)"
+        case .auxIn(let n): isXAir ? (n == 1 ? "Aux in L" : "Aux in R") : "Aux in \(n)"
+        case .mainLeft: "Main L"
+        case .mainRight: "Main R"
+        case .bus(let n): "Bus \(n)"
+        case .fxReturn(let n, let right): "FX \(n) return \(right ? "R" : "L")"
+        case .fxSend(let n): "FX send \(n)"
+        case .aes50A(let n): "AES50 A \(n)"
+        case .aes50B(let n): "AES50 B \(n)"
+        case .cardInput(let n): "Card input \(n)"
+        case .output(let n): "Output \(n)"
+        case .ultranet(let n): "Ultranet \(n)"
+        case .auxOut(let n): "Aux out \(n)"
+        case .monitorLeft: "Monitor L"
+        case .monitorRight: "Monitor R"
+        case .talkback(let external): external ? "Talkback (external)" : "Talkback"
+        case .userOut(let n): "User out \(n)"
+        case .userIn(let n): "User in \(n)"
+        case .off: "Nothing"
+        case .x32Bank(let bank, let slot): "Card bank \(bank), slot \(slot)"
+        case .unknown(let n): "Source \(n)"
+        }
+    }
+
+    /// The main mix where the standard routing puts it: the X Air's USB 17-18 when that is the choice.
+    private static func isExpectedMain(usb: Int, isXAir: Bool, lastTwo: LastTwoUSBChannels) -> Bool {
+        isXAir && lastTwo == .mainMix && (usb == 17 || usb == 18)
+    }
+
+    /// One input, whose tap point says whether its channel's fader or mute reaches the recording.
+    private static func takesAnInput(_ source: USBRouteSource) -> Bool {
+        switch source {
+        case .channel, .localInput, .auxIn, .aes50A, .aes50B, .cardInput: true
+        default: false
+        }
+    }
+
+    /// X32 sources whose content can't be read: a Mixer output, Ultranet, the aux and monitor outs (mixes, whose source
+    /// list isn't confirmed, #1406), a bank with no confirmed list, a user out or in not read, and a number not known.
+    private static func cannotRead(_ source: USBRouteSource) -> Bool {
+        switch source {
+        case .output, .ultranet, .auxOut, .monitorLeft, .monitorRight, .x32Bank, .userOut, .userIn, .unknown: true
+        default: false
+        }
+    }
+
+    /// Consecutive runs, in order: [1, 2, 3, 9] as [[1, 2, 3], [9]].
+    private static func runs(_ usbChannels: [Int]) -> [[Int]] {
+        var runs: [[Int]] = []
+        for usb in Set(usbChannels).sorted() {
+            if let last = runs.last?.last, last + 1 == usb { runs[runs.count - 1].append(usb) } else { runs.append([usb]) }
+        }
+        return runs
+    }
+}
