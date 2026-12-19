@@ -1,7 +1,6 @@
 import { trackAttrs } from "@/lib/analytics";
 import { BEST_APP_GUIDE, GUIDES_HUB, MIXER_GUIDES, TAP_POINT_GUIDE } from "@/lib/mixerGuides";
 import { NAV, SITE_NAME, appStoreLink } from "@/lib/site";
-import { PriceBanner } from "@/components/PriceBanner";
 
 const Chev = () => (
   <svg className="chev" viewBox="0 0 12 12" aria-hidden="true">
@@ -183,8 +182,6 @@ export function Header() {
           </svg>
         </button>
       </div>
-      {/* After the bar in the DOM, so Skip to content stays the first tab stop; the CSS pins it to the top. */}
-      <PriceBanner />
     </header>
   );
 }

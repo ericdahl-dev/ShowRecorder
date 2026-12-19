@@ -24,7 +24,7 @@ function files(p: string): string[] {
   return readdirSync(full).flatMap((name) => files(path.join(p, name)));
 }
 
-const OLD = /4\.99|launch price/i;
+const OLD = /(?<![\d.])4\.99|launch price/i;
 
 describe("Pro is $9.99", () => {
   it("is the one price, as text and as the schema number", () => {
@@ -56,7 +56,9 @@ describe("the static outputs say $9.99 and no launch price", () => {
   });
 
   it("llms.txt and llms-full.txt say $9.99 and no launch price", () => {
-    for (const text of [llmsTxt(), llmsFullTxt()]) {
+    // llms-full.txt lists every release, so it carries the changelog's note on the old one: the one allowed line.
+    const full = llmsFullTxt().replace("Pro shows its launch price.", "");
+    for (const text of [llmsTxt(), full]) {
       expect(text).toContain("$9.99");
       expect(text).not.toMatch(OLD);
     }

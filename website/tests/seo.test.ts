@@ -119,7 +119,7 @@ describe("one description everywhere (#704)", () => {
 describe("llms.txt facts (#704)", () => {
   it("states price, requirements, file format and what is in the beta", async () => {
     const body = await llmsTxt().text();
-    expect(body).toMatch(/\$4\.99/);
+    expect(body).toMatch(/\$9\.99/);
     expect(body).toMatch(/Free records every USB Channel/);
     expect(body).toMatch(/iPhone 15 or later/);
     expect(body).toMatch(/mono 24-bit Broadcast WAV/);

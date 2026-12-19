@@ -6,7 +6,6 @@ import { CONTACT_EMAIL, PRO_PRICE_TEXT, TESTFLIGHT_URL } from "@/lib/site";
 import { PAGES, pageMetadata } from "@/lib/metadata";
 import { Screenshot } from "@/components/Screenshot";
 import { SitePage } from "@/components/SitePage";
-import { PriceText } from "@/components/PriceText";
 import { newestRelease } from "@/lib/changelog";
 import { SHOTS } from "@/lib/screenshots";
 
@@ -44,9 +43,7 @@ export default function FeaturesPage() {
                 <dt>
                   <Tier tier="pro" />
                 </dt>
-                <dd>
-                  <PriceText text={`With Pro, a one-time ${PRO_PRICE_TEXT} at its launch price, and during the 14-day Trial.`} />
-                </dd>
+                <dd>With Pro, a one-time {PRO_PRICE_TEXT}, and during the 14-day Trial.</dd>
               </div>
             </dl>
             <p className="features-links">
