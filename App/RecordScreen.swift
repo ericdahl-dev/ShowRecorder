@@ -790,6 +790,8 @@ final class RecordScreenModel {
     let pro: ProStore
     /// When the app offers Pro (#62); what was offered is kept on the device.
     @ObservationIgnored private var proOffers = ProOffers()
+    /// The plan on usage events and crash tags (ADR 0007), sent again when the Trial's end passes on the clock (#1413).
+    @ObservationIgnored private let tierTelemetry: TierTelemetry
     /// When to ask for an App Store rating (after clean Takes, never during one), kept on the device.
     @ObservationIgnored private var ratingPrompt = RatingPromptPolicy.load()
     /// The paywall to show, when one is due. Never during a Take.
@@ -1184,6 +1186,7 @@ final class RecordScreenModel {
         // The screenshot build Gets ready only demo inputs, never a microphone or USB interface (#374).
         let inputs: any InputDeviceSource = DemoOnlyInputSource.isScreenshotBuild() ? DemoOnlyInputSource(AppInputDevices()) : AppInputDevices()
         sequencer = TakeSequencer(recorder: recorder, devices: inputs, capsAt48k: { !pro.licensing().canUse(.rateAbove48k) })
+        tierTelemetry = TierTelemetry(licensing: { pro.licensing(now: $0) }, send: { AppTelemetry.setTier($0) })
         // Checking the linked Mixer is the USB one (#1018): Debug and TestFlight only.
         mixer = MixerSession(checksUSBMixer: { USBMixerCheckAvailability.isAvailableInThisBuild })
         // Failures the recorder catches on purpose (a Drive write, Repair) go to crash reports (ADR 0007, #1026).
@@ -1501,7 +1504,7 @@ final class RecordScreenModel {
     /// input may run at changed (#316). A Take that's running keeps its rate; the change applies at the next get-ready.
     private func tierChanged() {
         sequencer.tierChanged()
-        AppTelemetry.setTier(pro.licensing().telemetryTier)
+        tierTelemetry.refresh()
     }
 
     /// At launch with no Show open: the default Template readies the next Show (its channel names now, its name when
@@ -1674,7 +1677,7 @@ final class RecordScreenModel {
         guard loop == nil else { return }
         loop = Task { await run() }
         pro.onTierChange = { [weak self] in self?.tierChanged() }
-        AppTelemetry.setTier(pro.licensing().telemetryTier)
+        tierTelemetry.refresh()
         applyDefaultTemplate()
         Task { await offerDemoSignalIfAvailable() }
         Task { await offerDriveOnlyMovesIfAvailable() }

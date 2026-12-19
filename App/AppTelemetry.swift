@@ -27,8 +27,8 @@ enum AppTelemetry {
         errors.withFailureTags(tags) { shared.report(failure) }
     }
 
-    /// The plan as owned (`Licensing.telemetryTier`): on every usage event and as a tag on crashes and failures
-    /// (ADR 0007). Nil until the App Store has answered.
+    /// The plan as owned (`Licensing.telemetryTier`, from `TierTelemetry`): on every usage event and as a tag on crashes and
+    /// failures (ADR 0007). Nil until the App Store has answered.
     static func setTier(_ tier: TelemetryTier?) {
         self.tier = tier
         shared.setTier(tier)
