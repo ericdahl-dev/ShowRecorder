@@ -150,11 +150,18 @@ too, as the simulator reads it.
 | `network_name`, `model`, `firmware` | What `/xinfo` answers, after the host's own address. `model` `XR18` or `MR18` (18 USB Channels); `XR12`, `XR16` have none. |
 | `channels` | `[{"channel": 1, "name": "Kick", "color": 1, "insrc": 0, "on": 1, "fader": 0.75, "usb_return": 0}]`, channels 1-16: `/ch/01/config/name`, `/color` (0-15), `/insrc` (0-15 In01-16, 16-17 aux line in), `/mix/on`, `/mix/fader` (0..1), `/preamp/rtnsw`. Anything left out: no name, color 0, channel n on In n, on, fader 0.75. |
 | `aux_return` | `{"name": "Playback", "color": 5, "on": 1, "fader": 0.75}`: `/rtn/aux/...` |
-| `usb_routing` | `[{"usb": 18, "source": 26, "tap": 4}]`: `/routing/usb/18`. Default: USB 1-16 on channels 1-16 (source 0-15), 17-18 on the aux return (16-17). |
+| `usb_routing` | `[{"usb": 18, "source": 26, "tap": 4}]`: `/routing/usb/18`. Default: USB 1-16 on channels 1-16 (source 0-15), 17-18 on the aux return (16-17), tap 0 (AIN). A client sets one half of a send at `/routing/usb/18/src` or `/pos`, as ShowKit's XAirDriver writes it (#1400); the send reads back whole. |
 | `headamps` | `[{"headamp": 1, "gain_db": 32}]`: `/headamp/01/gain`, -12 to +60 dB (1-16) or -12 to +20 dB (17-18). Default 0 dB. |
 | `links`, `link_preamps` | `["5-6"]` stereo-links channels 5 and 6 (`/config/chlink/5-6`); `true` links their preamps too (`/config/linkcfg/preamp`). |
 | `osc` | `{"/ch/01/gate/on": [1]}`: any address, as is, for a setting the format has no key for. The gate, compressor and sends Mix Hold reads default to off and silent. |
 | `remove` | `["/routing/usb/*"]`: leaves those addresses unanswered, as older firmware that doesn't know them. |
+
+Wrong USB routing for a multitrack (#1400, copied from ShowKit 0.7.4): `scenes/xr18-usb-main-mix.json` (every USB
+send on the main mix, after the main fader) and `scenes/xr18-usb-post-fader.json` (USB 5 after the fader, USB 6
+following the mute).
+
+Routing that differs from the standard but records fine (#1400, ShowRecorder only for now): `scenes/xr18-usb-pre-tap.json`
+(every USB Channel on its own input, at the PRE tap instead of AIN). The routing check shows a note, not a problem.
 
 ### X32 (`scenes/x32-band.json`)
 
@@ -167,6 +174,9 @@ too, as the simulator reads it.
 | `headamps` | `[{"headamp": 10, "gain_db": 38.5}]`: `/headamp/010/gain`, -12 to +60 dB. Default 0 dB. |
 | `links`, `link_preamps` | `["9-10"]`: `/config/chlink/9-10`; `true` links the headamps too (`/config/linkcfg/hadly`). |
 | `osc`, `remove` | As for the X-Air. The Record/Play switch (`/config/routing/routswitch`, default 0, REC) and the Play table (`/config/routing/PLAY/1-8` .. `25-32`, default the card, 16-19) have no key: set them with `osc`, or `remove` them for firmware that doesn't know them. Both defaults are from second-hand sources, not confirmed on a real X32 or M32. |
+
+Wrong USB routing for a multitrack (#1400, copied from ShowKit 0.7.4): `scenes/x32-usb-upper-empty.json` (card
+outputs 25-32 on user outs that are all OFF, so USB 25-32 carry nothing).
 
 ### WING (`scenes/wing-band.json`)
 
