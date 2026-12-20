@@ -18,7 +18,7 @@ export const worksNow: MixerEntry[] = [
     name: "Behringer X32 and Midas M32",
     href: "/mixers/x32",
     guides: ["x32", "m32"],
-    body: "All 32 USB Channels from the X-USB or DN32-USB card, names and colors from the mixer over Mixer Link, and each file named after what is patched to that USB Channel. Tested only against an emulator so far: try it at a rehearsal first.",
+    body: "All 32 USB Channels from the X-USB or DN32-USB card, names and colors from the mixer over Mixer Link, and each file named after what is patched to that USB Channel. Run on real desks; the X-LIVE and DN32-LIVE cards are untested.",
   },
   {
     name: "Other class-compliant USB audio interfaces",
