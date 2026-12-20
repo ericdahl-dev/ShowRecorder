@@ -115,6 +115,9 @@ public final class Recorder {
     @ObservationIgnored private var stemNames: [Int: String] = [:]
     /// The shown name of each raw Source name this Take has seen, so the re-patch warning can say "Snare" for "Snare_03".
     @ObservationIgnored private var shownByRawName: [String: String] = [:]
+    /// Whether the License allows a Show's extras now (`Licensing.canUse(.showExtras)`): what a rewrite before the first
+    /// Take of a launch follows, when no Take's allowance is known yet (#1414).
+    @ObservationIgnored private let extrasRule: () -> Bool
     @ObservationIgnored private var namingTask: Task<Void, Never>?
 
     /// The Device Destination: Documents/Shows.
@@ -259,8 +262,12 @@ public final class Recorder {
         // Off unless the app passes the rule (#1088): a recorder made elsewhere (a test) keeps two mono Stems at 2 inputs.
         stereoPairAvailable: @escaping () -> Bool = { false },
         // Off unless the app passes the rule (#992): each Destination counts alone, as before.
-        volume: @escaping @Sendable (URL) -> VolumeID? = { _ in nil }
+        volume: @escaping @Sendable (URL) -> VolumeID? = { _ in nil },
+        // Everything unless the app passes the License's answer (#1414): a recorder made elsewhere (a test) writes both
+        // extras before its first Take, as when Pro isn't offered.
+        extrasAllowed: @escaping () -> Bool = { true }
     ) {
+        extrasRule = extrasAllowed
         asyncStopRule = asyncStopAvailable
         channelArmingRule = channelArmingAvailable
         stereoPairRule = stereoPairAvailable
