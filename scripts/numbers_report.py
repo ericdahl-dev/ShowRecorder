@@ -622,6 +622,16 @@ def render(n, ads=None, glitchtip=None, notes=None, apple_ads=None):
     rate = pct(pro, downloads)
     tiles.append((rate, "Downloads that bought Pro" + (f' ({esc(check["label"])} needs ≥ {check["needs"]:.1%})'
                                                        if check else "")))
+    if n.get("weeks"):
+        published = [w for w in n["weeks"] if w["proceeds_usd"] is not None]
+        tiles.append((money(sum(w["proceeds_usd"] for w in published)),
+                      f'Proceeds since launch, {long_day(wn.LAUNCH.isoformat())} on · USD at today\'s rates'))
+    if store["last"]:
+        last = datetime.date.fromisoformat(store["last"])
+        first = (last - datetime.timedelta(days=6)).isoformat()
+        week = [r for r in store["daily"] if first <= r["day"] <= store["last"]]
+        tiles.append((money(sum(r["proceeds_usd"] or 0 for r in week)),
+                      f'Proceeds, {long_day(first)} – {long_day(store["last"])} · the last 7 days of App Store reports'))
     strip = '<div class="strip" aria-label="Summary">' + "".join(
         f'<div><span class="big">{esc(v)}</span><span class="lbl">{l}</span></div>' for v, l in tiles) + "</div>"
 
@@ -960,7 +970,7 @@ p { margin: 0; max-width: 68ch; }
 .eyebrow { font-family: var(--font-data); font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
 header { display: grid; gap: 10px; } header .lede { color: var(--muted); }
 .num { font-family: var(--font-data); font-variant-numeric: tabular-nums; }
-.strip { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.strip { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
 .strip > div { background: var(--surface); padding: 16px; display: grid; gap: 4px; align-content: start; }
 .strip .big { font-family: var(--font-display); font-size: 28px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .strip .lbl { font-size: 13px; color: var(--muted); }
