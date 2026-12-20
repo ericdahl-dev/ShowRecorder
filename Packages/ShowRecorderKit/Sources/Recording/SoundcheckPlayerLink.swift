@@ -34,11 +34,15 @@ public enum SoundcheckPlayerLink {
         string: "https://apps.apple.com/app/id\(appID)?pt=\(providerToken)&ct=\(campaignToken)&mt=8"
     )!
 
-    /// PLACEHOLDER until SoundcheckPlayer's team confirms the address: `soundcheckplayer://show?name=<Show name>`.
-    /// Everything but unreserved characters is percent-encoded, so `&`, `#`, `?`, `/`, `+`, spaces and emoji round-trip.
-    public static func openURL(showName: String) -> URL {
-        let encoded = showName.addingPercentEncoding(withAllowedCharacters: unreserved) ?? ""
-        return URL(string: "\(scheme)://show?name=\(encoded)")!
+    /// PLACEHOLDER until SoundcheckPlayer's team confirms the address: `soundcheckplayer://show?name=<folder name>`, with
+    /// no other parameter. `folderName` is the Show's folder name, `ShowSummary.name` (not the name typed at creation, not
+    /// Show.json's). It is normalized to NFC, then every UTF-8 byte but `A-Z a-z 0-9 - . _ ~` is percent-encoded (a space
+    /// is `%20`, never `+`). Nil for an empty name.
+    public static func openURL(folderName: String) -> URL? {
+        guard !folderName.isEmpty else { return nil }
+        let normalized = folderName.precomposedStringWithCanonicalMapping
+        let encoded = normalized.addingPercentEncoding(withAllowedCharacters: unreserved) ?? ""
+        return URL(string: "\(scheme)://show?name=\(encoded)")
     }
 
     private static let unreserved = CharacterSet(
@@ -46,13 +50,15 @@ public enum SoundcheckPlayerLink {
     )
 
     /// - Parameters:
+    ///   - folderName: the Show's folder name, `ShowSummary.name`.
     ///   - installed: SoundcheckPlayer is on this device.
     ///   - openOn / storeOn: the two levels of `SoundcheckPlayerLinkAvailability`.
     public static func decide(
-        installed: Bool, openOn: Bool, storeOn: Bool, platform: Platform, showName: String
+        installed: Bool, openOn: Bool, storeOn: Bool, platform: Platform, folderName: String
     ) -> Action {
         if installed {
-            return openOn ? .open(openURL(showName: showName)) : .hidden
+            guard openOn, let url = openURL(folderName: folderName) else { return .hidden }
+            return .open(url)
         }
         guard storeOn else { return .hidden }
         switch platform {

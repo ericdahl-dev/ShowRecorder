@@ -32,14 +32,14 @@ struct SoundcheckPlayerLinkAvailabilityTests {
 @Suite("SoundcheckPlayer link: decision")
 struct SoundcheckPlayerLinkDecisionTests {
     private func decide(
-        installed: Bool, openOn: Bool, storeOn: Bool, platform: SoundcheckPlayerLink.Platform, name: String = "Friday"
+        installed: Bool, openOn: Bool, storeOn: Bool, platform: SoundcheckPlayerLink.Platform, folderName: String = "2026-12-19 Show"
     ) -> SoundcheckPlayerLink.Action {
-        SoundcheckPlayerLink.decide(installed: installed, openOn: openOn, storeOn: storeOn, platform: platform, showName: name)
+        SoundcheckPlayerLink.decide(installed: installed, openOn: openOn, storeOn: storeOn, platform: platform, folderName: folderName)
     }
 
     @Test("Installed and open on: open that Show's Takes, on both platforms, whatever the store level")
     func installedOpens() throws {
-        let url = try #require(URL(string: "soundcheckplayer://show?name=Friday"))
+        let url = try #require(URL(string: "soundcheckplayer://show?name=2026-12-19%20Show"))
         for platform in [SoundcheckPlayerLink.Platform.iOS, .macOS] {
             for storeOn in [false, true] {
                 #expect(decide(installed: true, openOn: true, storeOn: storeOn, platform: platform) == .open(url))
@@ -94,39 +94,59 @@ struct SoundcheckPlayerLinkDecisionTests {
     }
 }
 
-@Suite("SoundcheckPlayer link: Show name in the URL")
+@Suite("SoundcheckPlayer link: Show folder name in the URL")
 struct SoundcheckPlayerLinkURLTests {
-    @Test("Exact strings for plain, spaced, reserved-character, emoji and empty names")
-    func exactStrings() {
-        let cases: [(String, String)] = [
-            ("Friday", "soundcheckplayer://show?name=Friday"),
-            ("Friday Night", "soundcheckplayer://show?name=Friday%20Night"),
-            ("A&B", "soundcheckplayer://show?name=A%26B"),
-            ("Q#1?", "soundcheckplayer://show?name=Q%231%3F"),
-            ("a/b", "soundcheckplayer://show?name=a%2Fb"),
-            ("1+1=2", "soundcheckplayer://show?name=1%2B1%3D2"),
-            ("100%", "soundcheckplayer://show?name=100%25"),
-            ("Caf\u{E9}", "soundcheckplayer://show?name=Caf%C3%A9"),
-            ("Rock \u{1F3B8}", "soundcheckplayer://show?name=Rock%20%F0%9F%8E%B8"),
-            ("", "soundcheckplayer://show?name="),
-        ]
-        for (name, expected) in cases {
-            #expect(SoundcheckPlayerLink.openURL(showName: name).absoluteString == expected, "name: \(name)")
+    /// The shared vectors with SoundcheckPlayer's tests: the Show's folder name (`ShowSummary.name`) and the exact URL.
+    static let sharedVectors: [(folderName: String, url: String)] = [
+        ("2026-12-19 Show", "soundcheckplayer://show?name=2026-12-19%20Show"),
+        ("2026-12-19 Bar & Grill #2?", "soundcheckplayer://show?name=2026-12-19%20Bar%20%26%20Grill%20%232%3F"),
+        ("2026-12-19 Rock \u{1F3B8} Night", "soundcheckplayer://show?name=2026-12-19%20Rock%20%F0%9F%8E%B8%20Night"),
+        ("2026-12-19 Caf\u{E9} 100%", "soundcheckplayer://show?name=2026-12-19%20Caf%C3%A9%20100%25"),
+        ("2026-12-19 A+B Show 2", "soundcheckplayer://show?name=2026-12-19%20A%2BB%20Show%202"),
+        ("2026-12-19 AC-DC", "soundcheckplayer://show?name=2026-12-19%20AC-DC"),
+    ]
+
+    @Test("The shared vectors give exactly these URLs")
+    func sharedVectorsExact() {
+        for (folderName, url) in Self.sharedVectors {
+            #expect(SoundcheckPlayerLink.openURL(folderName: folderName)?.absoluteString == url, "folder: \(folderName)")
         }
     }
 
-    @Test("The name comes back unchanged when the URL is read")
+    @Test("An NFD folder name encodes the same as its NFC form")
+    func nfd() {
+        let nfd = "2026-12-19 Cafe\u{301} 100%"
+        #expect(nfd.unicodeScalars.count != "2026-12-19 Caf\u{E9} 100%".unicodeScalars.count)
+        #expect(SoundcheckPlayerLink.openURL(folderName: nfd)?.absoluteString == Self.sharedVectors[3].url)
+    }
+
+    @Test("The encoder escapes a slash and a plus, and a space is %20, never +")
+    func encoderEdges() {
+        #expect(SoundcheckPlayerLink.openURL(folderName: "a/b")?.absoluteString == "soundcheckplayer://show?name=a%2Fb")
+        #expect(SoundcheckPlayerLink.openURL(folderName: "a b+c")?.absoluteString == "soundcheckplayer://show?name=a%20b%2Bc")
+        #expect(SoundcheckPlayerLink.openURL(folderName: "A~z-0._")?.absoluteString == "soundcheckplayer://show?name=A~z-0._")
+    }
+
+    @Test("The folder name comes back unchanged when the URL is read, and there is one parameter only")
     func roundTrip() throws {
-        let names = ["Friday", "Friday Night", "A&B", "Q#1?", "a/b", "1+1=2", "100%", "Caf\u{E9}", "Rock \u{1F3B8}", "", "x=y&z=w#f?"]
+        let names = Self.sharedVectors.map(\.folderName) + ["a/b", "x=y&z=w#f?", "1+1=2"]
         for name in names {
-            let url = SoundcheckPlayerLink.openURL(showName: name)
+            let url = try #require(SoundcheckPlayerLink.openURL(folderName: name))
             let components = try #require(URLComponents(url: url, resolvingAgainstBaseURL: false))
             #expect(components.scheme == "soundcheckplayer")
             #expect(components.host == "show")
+            #expect(components.path.isEmpty)
             #expect(components.queryItems?.count == 1)
             #expect(components.queryItems?.first?.name == "name")
-            #expect((components.queryItems?.first?.value ?? "") == name, "name: \(name)")
+            #expect(components.queryItems?.first?.value == name.precomposedStringWithCanonicalMapping, "folder: \(name)")
         }
+    }
+
+    @Test("An empty folder name gives no URL, and the button is hidden")
+    func emptyName() {
+        #expect(SoundcheckPlayerLink.openURL(folderName: "") == nil)
+        #expect(SoundcheckPlayerLink.decide(installed: true, openOn: true, storeOn: true, platform: .iOS, folderName: "") == .hidden)
+        #expect(SoundcheckPlayerLink.decide(installed: false, openOn: true, storeOn: true, platform: .macOS, folderName: "") != .hidden)
     }
 }
 
