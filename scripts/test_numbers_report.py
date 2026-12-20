@@ -354,6 +354,23 @@ class RenderTests(unittest.TestCase):
             self.assertIn(text, page)
         self.assertNotIn("Since launch, by week", nr.render(numbers()))
 
+    def test_summary_shows_proceeds_since_launch_and_for_the_last_7_report_days(self):
+        n = numbers()
+        n["weeks"] = [{"start": "2026-10-28", "end": "2026-11-01", "visitors": 30, "facebook": 0, "downloads": 40,
+                       "pro": 2, "pro_codes": 0, "proceeds_usd": 7.0, "report_days": 5},
+                      {"start": "2026-11-02", "end": "2026-11-08", "visitors": 30, "facebook": 0, "downloads": 40,
+                       "pro": 2, "pro_codes": 0, "proceeds_usd": 10.5, "report_days": 7},
+                      {"start": "2026-11-16", "end": "2026-11-17", "visitors": 12, "facebook": 5, "downloads": None,
+                       "pro": None, "pro_codes": None, "proceeds_usd": None, "report_days": 0}]
+        strip = nr.render(n).split('<div class="strip"', 1)[1].split("</div></div>", 1)[0]
+        # Since launch: the published weeks. The last 7 report days, Nov 11-17: four Pro days at $3.50.
+        for text in (">$17.50<", "Proceeds since launch", ">$14.00<", "Proceeds, Nov 11 – Nov 17"):
+            self.assertIn(text, strip)
+        self.assertNotIn("Proceeds since launch", nr.render(numbers()))
+        no_reports = numbers()
+        no_reports["store"].update(first=None, last=None, total=None)
+        self.assertNotIn("the last 7 days of App Store reports", nr.render(no_reports))
+
     def test_compares_downloads_in_the_week_from_the_ads_start_with_the_week_before(self):
         page = nr.render(numbers(), ADS)
         self.assertIn("Downloads were <strong>84</strong> in the 7 days from Nov 10, against 35", page)
