@@ -310,6 +310,14 @@ public enum RoutingCheck {
         return (reading, after)
     }
 
+    /// The all-clear, only for a fine routing with no notes: with notes it would say more than the check found.
+    public static func allClear(_ report: Report) -> String? {
+        report.isFine && report.notes.isEmpty ? "The routing check found nothing wrong." : nil
+    }
+
+    /// The heading the notes go under on the routing check's screen.
+    public static let notesHeading = "Differs from the standard, but records fine"
+
     /// The report for a routing read; nil when there's no routing to judge.
     public static func check(
         _ reading: Reading, lastTwo: LastTwoUSBChannels = .inputs, names: [Int: String] = [:], localInputs: Int? = nil,

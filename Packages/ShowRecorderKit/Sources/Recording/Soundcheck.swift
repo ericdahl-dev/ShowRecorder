@@ -80,8 +80,10 @@ public enum Soundcheck {
         guard let signal, signal.withSignal > 0 else {
             return Step(kind: .channels, passed: false, message: "No signal on any USB Channel. Play something through the Mixer and check its USB routing.")
         }
-        if routing != nil {
-            return Step(kind: .channels, passed: true, message: "\(usbChannelCount) USB Channels, \(signal.withSignal) with signal. The routing check found nothing wrong.")
+        if let routing {
+            // Notes record fine, so they don't fail the step, but they're said instead of the all-clear.
+            let after = RoutingCheck.allClear(routing) ?? routing.notes.map(\.message).joined(separator: " ")
+            return Step(kind: .channels, passed: true, message: "\(usbChannelCount) USB Channels, \(signal.withSignal) with signal. \(after)")
         }
         return Step(kind: .channels, passed: true, message: "\(usbChannelCount) USB Channels, \(signal.withSignal) with signal.")
     }

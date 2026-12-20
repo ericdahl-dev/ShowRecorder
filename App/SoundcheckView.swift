@@ -147,16 +147,25 @@ struct RoutingCheckView: View {
 
     @ViewBuilder
     private func findings(_ report: RoutingCheck.Report) -> some View {
-        Section {
-            if report.isFine {
-                Label("The routing check found nothing wrong.", systemImage: "checkmark.circle.fill")
-                    .foregroundStyle(.green)
+        if RoutingCheck.allClear(report) != nil || !report.problems.isEmpty || !report.cantCheck.isEmpty {
+            Section {
+                if let clear = RoutingCheck.allClear(report) {
+                    Label(clear, systemImage: "checkmark.circle.fill")
+                        .foregroundStyle(.green)
+                }
+                ForEach(Array(report.problems.enumerated()), id: \.offset) { _, problem in
+                    Label(problem.message, systemImage: "xmark.octagon.fill").labelStyle(FindingLabelStyle(color: .red))
+                }
+                ForEach(Array(report.cantCheck.enumerated()), id: \.offset) { _, line in
+                    Label(line.message, systemImage: "questionmark.circle").labelStyle(FindingLabelStyle(color: .secondary))
+                }
             }
-            ForEach(Array(report.problems.enumerated()), id: \.offset) { _, problem in
-                Label(problem.message, systemImage: "xmark.octagon.fill").labelStyle(FindingLabelStyle(color: .red))
-            }
-            ForEach(Array(report.cantCheck.enumerated()), id: \.offset) { _, line in
-                Label(line.message, systemImage: "questionmark.circle").labelStyle(FindingLabelStyle(color: .secondary))
+        }
+        if !report.notes.isEmpty {
+            Section(RoutingCheck.notesHeading) {
+                ForEach(Array(report.notes.enumerated()), id: \.offset) { _, note in
+                    Label(note.message, systemImage: "info.circle").labelStyle(FindingLabelStyle(color: .secondary))
+                }
             }
         }
     }
