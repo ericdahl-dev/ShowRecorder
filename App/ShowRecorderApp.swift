@@ -89,7 +89,12 @@ struct ShowRecorderApp: App {
                         }
                     }
                 }
+                .incomingLinks()
         }
+        // A `showrecorder://` link must never open a second window: the open window takes it (its view prefers every
+        // event, see `incomingLinks`), and the scene takes it only when no window is open, so the link opens the one
+        // window. Without this, a WindowGroup can answer a link with a new window.
+        .handlesExternalEvents(matching: ["*"])
         .defaultSize(width: 1100, height: 720)
         #else
         WindowGroup {
@@ -97,7 +102,33 @@ struct ShowRecorderApp: App {
                 .showRecorderAppearance(model.appearance)
                 // Crash reports and usage (ADR 0007): once per run.
                 .task { await AppTelemetry.launch() }
+                .incomingLinks()
         }
+        .handlesExternalEvents(matching: ["*"])
         #endif
+    }
+}
+
+private extension View {
+    /// Incoming `showrecorder://` links (Eric, 2026-12-19) only bring ShowRecorder to the front. `IncomingLink` reads
+    /// no path or query, so a link never starts, stops or arms a Take, changes a setting or touches a file. The window
+    /// showing this view claims every link, so an open window takes it rather than a new one.
+    func incomingLinks() -> some View {
+        handlesExternalEvents(preferring: ["*"], allowing: ["*"])
+            .onOpenURL { url in
+                switch IncomingLink.action(for: url) {
+                case .bringToFront:
+                    #if os(macOS)
+                    // Opening the link activates the app; a minimized window also comes back up.
+                    NSApplication.shared.activate()
+                    for window in NSApplication.shared.windows where window.isMiniaturized && window.canBecomeMain {
+                        window.deminiaturize(nil)
+                    }
+                    #endif
+                // iOS brings the app forward itself.
+                case .ignore:
+                    break
+                }
+            }
     }
 }
