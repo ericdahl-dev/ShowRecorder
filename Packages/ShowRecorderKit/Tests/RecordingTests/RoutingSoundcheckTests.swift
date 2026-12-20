@@ -50,6 +50,24 @@ struct RoutingSoundcheckTests {
         #expect(x32 == .init(kind: .channels, passed: true, message: "32 USB Channels, 16 with signal. The routing check found nothing wrong."))
     }
 
+    @Test("Channels: a routing with only notes passes, says them instead of the all-clear, and isn't fine-and-silent about them")
+    func routingNotesPass() {
+        let pre = RoutingCheck.judge(.xAir(XAirUSBRouting(sends: Dictionary(uniqueKeysWithValues: (1...18).map {
+            ($0, XAirUSBRouting.Send(source: $0 - 1, tap: 8))
+        }))))
+        #expect(pre.isFine)
+        let step = Soundcheck.judgeChannels(usbChannelCount: 18, expected: 18, signal: TakeSignal(recorded: 18, withSignal: 12), routing: pre)
+        #expect(step == .init(kind: .channels, passed: true, message: "18 USB Channels, 12 with signal. USB 1-18 use the PRE tap; the standard is AIN."))
+        let x32 = RoutingCheck.judge(.x32(X32CardRouting(cardBlocks: [0: 0, 1: 1, 2: 2, 3: 29],
+                                                         userOuts: Dictionary(uniqueKeysWithValues: (25...32).map { ($0, $0) }))), localInputs: 32)
+        let x32Step = Soundcheck.judgeChannels(usbChannelCount: 32, expected: 32, signal: TakeSignal(recorded: 32, withSignal: 32), routing: x32)
+        #expect(x32Step.passed)
+        #expect(x32Step.message == "32 USB Channels, 32 with signal. USB 25-32 go through user outs 25-32; the standard takes Local In 25-32 directly.")
+        #expect(RoutingCheck.allClear(pre) == nil)
+        #expect(RoutingCheck.allClear(RoutingCheck.judge(.xAir(.standard(lastTwo: .inputs)))) == "The routing check found nothing wrong.")
+        #expect(RoutingCheck.notesHeading == "Differs from the standard, but records fine")
+    }
+
     @Test("Channels: no audio interface, or fewer USB Channels than the Mixer sends, still come first; no signal still fails")
     func interfaceFirst() {
         #expect(Soundcheck.judgeChannels(usbChannelCount: 0, expected: 18, signal: nil, routing: Self.mainMix).message
