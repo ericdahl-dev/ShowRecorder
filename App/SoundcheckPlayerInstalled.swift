@@ -9,6 +9,7 @@ import AppKit
 #endif
 
 /// Whether SoundcheckPlayer is on this device. A closure so a view's tests and previews can feed it.
+@MainActor
 struct SoundcheckPlayerInstalledCheck {
     let isInstalled: () -> Bool
 
