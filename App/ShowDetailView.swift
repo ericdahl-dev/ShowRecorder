@@ -14,11 +14,17 @@ struct ShowDetailView: View {
     @State private var deletingFile: (take: Int, channel: Int)?
     @State private var savingTemplate = false
     @State private var templateName = ""
+    @State private var playerInstalled = false
+    @State private var showingStorePage = false
+    @Environment(\.openURL) private var openURL
+    @Environment(\.scenePhase) private var scenePhase
+    private let installedCheck = SoundcheckPlayerInstalledCheck.system
 
     var body: some View {
         Group {
             if let takes {
                 List {
+                    soundcheckPlayerSection
                     if takes.isEmpty {
                         Text("No Takes yet").secondaryText()
                     }
@@ -83,6 +89,15 @@ struct ShowDetailView: View {
         .navigationBarTitleDisplayMode(.inline)
         #endif
         .task { await reload() }
+        .task {
+            // TestFlight is known only after StoreKit answers; a Debug build needs no answer.
+            if !SoundcheckPlayerLinkAvailability.isOpenOnInThisBuild { await DemoSignalAvailability.resolveEnvironment() }
+            playerInstalled = installedCheck.isInstalled()
+        }
+        // SoundcheckPlayer may have been installed while this app was in the background.
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { playerInstalled = installedCheck.isInstalled() }
+        }
         // Leaving the Show stops playback, and the recorder gets Ready again.
         .onDisappear { model.player.stop(reason: "left the Show") }
         .sheet(item: Binding(get: { deletingFile.map { FileID(take: $0.take, channel: $0.channel) } }, set: { deletingFile = $0.map { ($0.take, $0.channel) } })) { id in
@@ -104,6 +119,49 @@ struct ShowDetailView: View {
             TextField("Name", text: $newName)
             Button("Cancel", role: .cancel) {}
             Button("Rename") { if let renaming { Task { await rename(renaming.marker, inTake: renaming.take) } } }
+        }
+    }
+
+    private var soundcheckPlayerButton: SoundcheckPlayerButton? {
+        SoundcheckPlayerButton.make(
+            installed: playerInstalled,
+            openOn: SoundcheckPlayerLinkAvailability.isOpenOnInThisBuild,
+            storeOn: SoundcheckPlayerLinkAvailability.isStoreOnInThisBuild,
+            platform: .current,
+            folderName: show.name,
+            takeBusy: model.takeBusy || SoundcheckPlayerButtonOverride.current.takeBusy)
+    }
+
+    @ViewBuilder private var soundcheckPlayerSection: some View {
+        if let button = soundcheckPlayerButton {
+            Section {
+                Button { perform(button.action) } label: { Label(button.title, systemImage: button.systemImage) }
+                    .disabled(!button.isEnabled)
+                    #if os(iOS)
+                    .sheet(isPresented: $showingStorePage) {
+                        SoundcheckPlayerStoreSheet(
+                            appID: SoundcheckPlayerLink.appID, campaignToken: SoundcheckPlayerLink.campaignToken,
+                            providerToken: SoundcheckPlayerLink.providerToken,
+                            onFinish: { showingStorePage = false },
+                            onFailure: { showingStorePage = false; openURL(SoundcheckPlayerLink.webStoreURL) })
+                    }
+                    #endif
+            } footer: {
+                if let caption = button.caption { Text(caption) }
+            }
+        }
+    }
+
+    private func perform(_ action: SoundcheckPlayerLink.Action) {
+        switch action {
+        case .open(let url), .openStoreURL(let url): openURL(url)
+        case .showStorePage:
+            #if os(iOS)
+            showingStorePage = true
+            #else
+            openURL(SoundcheckPlayerLink.macStoreURL)
+            #endif
+        case .hidden: break
         }
     }
 
