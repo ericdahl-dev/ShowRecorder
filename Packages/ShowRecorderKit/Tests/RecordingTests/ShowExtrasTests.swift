@@ -43,6 +43,8 @@ struct ShowExtrasTests {
     @Test("Each rewrite runs off the main thread, one at a time, in the order asked for")
     func offMainOneAtATime() async {
         let extras = ShowExtras()
+        // Room for a loaded CI runner: the order is checked here, not the wait limit.
+        extras.waitLimit = .seconds(60)
         let log = Mutex<(onMain: [Bool], order: [String], running: Int, overlapped: Bool)>(([], [], 0, false))
         extras.write = { copy, _ in
             log.withLock {
