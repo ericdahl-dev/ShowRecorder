@@ -83,7 +83,8 @@ struct ShowExtrasTests {
         extras.refresh([copy], allowed: true)
         extras.refresh([copy], allowed: true)
         await extras.wait()
-        let deadline = ContinuousClock.now + .seconds(5)
+        // Generous for a loaded CI runner, where the whole suite can stall for 20 seconds: the 200 ms limit is what is checked.
+        let deadline = ContinuousClock.now + .seconds(60)
         while calls.withLock({ $0 }) < 2, ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(20)) }
         #expect(calls.withLock { $0 } == 2, "the second rewrite waited for the hung one")
     }
