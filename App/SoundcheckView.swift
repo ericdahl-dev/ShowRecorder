@@ -119,6 +119,13 @@ struct RoutingCheckView: View {
     let model: RecordScreenModel
     /// From the Soundcheck; nil reads the Mixer when the screen opens.
     @State var outcome: RoutingCheck.Outcome?
+    /// The changes to confirm, while the confirm sheet is up.
+    @State private var confirming: RoutingFix.Confirmation?
+
+    private var fix: RoutingFix { model.routingFix }
+    private var recording: Bool {
+        RoutingFix.takeUnderWay(isRecording: model.recorder.isRecording, isStarting: model.recorder.isStarting, startRequested: model.startRequested)
+    }
 
     var body: some View {
         List {
@@ -126,6 +133,7 @@ struct RoutingCheckView: View {
             if let outcome {
                 if let report = outcome.report {
                     findings(report)
+                    if case .routing(let current) = outcome.reading { setUp(current, readOn: outcome.mixer) }
                     Section("USB Channels") {
                         ForEach(report.rows) { row in
                             channelRow(row.label, hadSignal: row.hadSignal, note: row.isEmptySocket ? "This model has no such input" : nil)
@@ -138,7 +146,7 @@ struct RoutingCheckView: View {
                             // Several Mixers of this kind (#1018): pick the USB one here, then read again.
                             FindMixersRow(model: model, disabled: model.takeBusy)
                             Button("Check Again") {
-                                Task { self.outcome = await model.routingCheckNow() }
+                                Task { self.outcome = await model.routingCheckNow(keepingSignalOf: outcome) }
                             }
                             .disabled(model.takeBusy)
                         } else {
@@ -158,6 +166,51 @@ struct RoutingCheckView: View {
         .navigationBarTitleDisplayMode(.inline)
         #endif
         .task { if outcome == nil { outcome = await model.routingCheckNow() } }
+        .sheet(item: $confirming) { confirming in
+            RoutingFixConfirmSheet(lines: confirming.lines, mixer: confirming.mixer, undoNote: RoutingFix.undoNote(canUndo: fix.canUndo)) {
+                self.confirming = nil
+                Task {
+                    await fix.setUp(confirming, lastTwo: model.routingLastTwo)
+                    outcome = await model.routingCheckNow(keepingSignalOf: outcome)
+                    // The routing changed on the Mixer since the check: the changes as they are now, to confirm again.
+                    if let again = fix.reconfirm { self.confirming = again }
+                }
+            }
+            .showRecorderAppearance(model.appearance)
+        }
+    }
+
+    /// "Set it up for recording" and Undo (#1400). Never offered during a Take; the fix refuses one that starts while
+    /// the confirm sheet is up, too.
+    @ViewBuilder
+    private func setUp(_ current: USBSendRouting, readOn mixer: String?) -> some View {
+        let confirmation = RoutingFix.confirmation(for: current, mixer: mixer, lastTwo: model.routingLastTwo)
+        let offered = model.usbRoutingControl != nil && RoutingFix.offersSetUp(changes: confirmation?.changes, isRecording: recording)
+        if offered || fix.canUndo || fix.message != nil {
+            Section {
+                if offered, let confirmation {
+                    Button("Set It Up for Recording…") { confirming = confirmation }
+                        .disabled(fix.isWriting)
+                }
+                if fix.canUndo {
+                    Button("Undo") {
+                        Task {
+                            await fix.undo()
+                            outcome = await model.routingCheckNow(keepingSignalOf: outcome)
+                        }
+                    }
+                    .disabled(fix.isWriting || recording)
+                }
+                if fix.isWriting { ProgressView("Writing to the Mixer…") }
+                if let message = fix.message { Text(message) }
+            } footer: {
+                if recording {
+                    Text("Not during a Take.")
+                } else if offered {
+                    Text("Writes the standard routing to the Mixer: each USB Channel from its own input, before the fader. You see every change first, and Undo puts it back.")
+                }
+            }
+        }
     }
 
     @ViewBuilder
@@ -209,5 +262,40 @@ private struct FindingLabelStyle: LabelStyle {
             configuration.icon.foregroundStyle(color).accessibilityHidden(true)
             configuration.title.fixedSize(horizontal: false, vertical: true)
         }
+    }
+}
+
+/// Every change "Set it up for recording" will write, shown before anything is written (#1400).
+private struct RoutingFixConfirmSheet: View {
+    let lines: [String]
+    let mixer: String?
+    /// What Undo will put back (`RoutingFix.undoNote`).
+    let undoNote: String
+    let confirm: () -> Void
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    ForEach(lines, id: \.self) { Text($0) }
+                } header: {
+                    Text(mixer.map { "Changes on \($0)" } ?? "Changes on the Mixer")
+                } footer: {
+                    Text(undoNote)
+                }
+            }
+            .navigationTitle("Set Up for Recording")
+            #if os(iOS)
+            .navigationBarTitleDisplayMode(.inline)
+            #endif
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) { Button("Set Up") { confirm() } }
+            }
+        }
+        #if os(macOS)
+        .frame(minWidth: 420, minHeight: 420)
+        #endif
     }
 }

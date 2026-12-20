@@ -22,6 +22,7 @@ extension RecordScreenModel {
                 // The last Take's Stop was accepted but its Stems are still being written (#652).
                 guard !recorder.isFinishing else { return RecorderError.finishing.errorDescription }
                 guard !speedTest.isRunning else { return "A Drive speed test is running." }
+                if let busy = routingFix.refusesTakeStart { return busy }
                 // The Record button's own path: the tier, the Trial and the Destinations are judged here.
                 record()
                 // The Take is starting off the main thread (#914): the watch hears of it when it runs; a start that then fails shows on the
