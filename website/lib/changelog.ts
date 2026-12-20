@@ -14,6 +14,16 @@ export type Release = {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "1.3.6",
+    date: "2026-12-20",
+    channel: "TestFlight beta",
+    summary: "The Mac app opens again, and a Trial fix.",
+    changes: [
+      "The Mac app crashed at launch in 1.3.3 to 1.3.5. This build fixes it.",
+      "Ending a Show while the Trial runs no longer brings up the Pro offer.",
+    ],
+  },
+  {
     version: "1.3.5",
     date: "2026-12-19",
     channel: "TestFlight beta",
