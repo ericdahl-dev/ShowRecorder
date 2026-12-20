@@ -34,7 +34,7 @@ describe("visible text and the site's placeholder guard", () => {
   it("finds no text the guard would outline in a red box", () => {
     const hits: string[] = [];
     for (const file of mdxFiles(path.join(ROOT, "app"))) {
-      visibleLines(readFileSync(file, "utf8")).forEach((line, i) => {
+      visibleLines(readFileSync(file, "utf8")).forEach((line) => {
         const m = line.match(PLACEHOLDER);
         if (m) hits.push(`${path.relative(ROOT, file)}: "${m[0]}" in "${line.trim().slice(0, 80)}"`);
       });
