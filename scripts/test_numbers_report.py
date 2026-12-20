@@ -367,6 +367,9 @@ class RenderTests(unittest.TestCase):
         for text in (">$17.50<", "Proceeds since launch", ">$14.00<", "Proceeds, Nov 11 – Nov 17"):
             self.assertIn(text, strip)
         self.assertNotIn("Proceeds since launch", nr.render(numbers()))
+        no_reports = numbers()
+        no_reports["store"].update(first=None, last=None, total=None)
+        self.assertNotIn("the last 7 days of App Store reports", nr.render(no_reports))
 
     def test_compares_downloads_in_the_week_from_the_ads_start_with_the_week_before(self):
         page = nr.render(numbers(), ADS)

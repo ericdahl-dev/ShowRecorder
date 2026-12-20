@@ -970,8 +970,8 @@ p { margin: 0; max-width: 68ch; }
 .eyebrow { font-family: var(--font-data); font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
 header { display: grid; gap: 10px; } header .lede { color: var(--muted); }
 .num { font-family: var(--font-data); font-variant-numeric: tabular-nums; }
-.strip { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
-.strip > div { background: var(--surface); padding: 16px; display: grid; gap: 4px; align-content: start; }
+.strip { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1px; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.strip > div { background: var(--surface); box-shadow: 1px 0 0 var(--line), 0 1px 0 var(--line), 1px 1px 0 var(--line); padding: 16px; display: grid; gap: 4px; align-content: start; }
 .strip .big { font-family: var(--font-display); font-size: 28px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .strip .lbl { font-size: 13px; color: var(--muted); }
 @media (max-width: 640px) { .strip { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
