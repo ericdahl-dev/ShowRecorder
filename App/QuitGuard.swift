@@ -8,9 +8,10 @@ import SwiftUI
 /// Command-Q (or Quit from the Dock) during a Take asks "Stop the Take?" first, as closing the window does.
 /// Keep Going cancels the quit; Stop Take ends the Take and quits (see `TakeSequencer.quitRequested`).
 ///
-/// It also takes every incoming `showrecorder://` link (`application(_:open:)`). While the delegate answers that,
-/// SwiftUI doesn't hand the link to a scene, so a link no longer opens a second record window (stack #1445); a
-/// second window would share the model, show the same Take and ask to stop it once per window.
+/// It also takes every incoming `showrecorder://` link (`application(_:open:)`). The intent: with the delegate
+/// answering links, SwiftUI no longer hands them to the WindowGroup, which answered each one with another record
+/// window (stack #1445; a second window shares the model, shows the same Take and asks to stop it once per window).
+/// That rests on reported SwiftUI behavior, not on Apple's docs, so a real-Mac check of the stack confirms it.
 final class QuitGuard: NSObject, NSApplicationDelegate {
     /// Set by the app once its model exists.
     @MainActor static weak var model: RecordScreenModel?
