@@ -38,4 +38,10 @@ public enum IncomingLinkWindow {
         }
         return .create
     }
+
+    /// A link that launched the app, checked again once launch has finished: a launch for a link sometimes opens no
+    /// window (seen on a Mac, stack #1445), so with no record window up the link opens one. Never waits.
+    public static func planAfterLaunch(windows: [Window]) -> Plan {
+        plan(windows: windows, recordWindowHasAppeared: true)
+    }
 }

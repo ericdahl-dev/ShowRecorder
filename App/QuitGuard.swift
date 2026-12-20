@@ -2,6 +2,7 @@
 import AppKit
 import Recording
 import SwiftUI
+import os
 
 /// The app's delegate on the Mac.
 ///
@@ -22,17 +23,21 @@ final class QuitGuard: NSObject, NSApplicationDelegate {
     @MainActor static let recordWindows = NSHashTable<NSWindow>.weakObjects()
     /// Opens the record window. Set when the first one appears, so it is nil while the app is still launching.
     @MainActor static var openRecordWindow: (() -> Void)?
+    /// A link came in while the app was launching, and its check once launched is already queued.
+    @MainActor private static var launchCheckQueued = false
 
     /// Before launch finishes, so a link that launches the app comes here too (AppKit delivers it after this).
     @MainActor
     func applicationWillFinishLaunching(_ notification: Notification) {
         installLinkHandler()
+        linkLog("handler installed (will finish launching); log file \(LinkLogFile.url.path)")
     }
 
     /// Again once launched, in case SwiftUI put its own handler back in between.
     @MainActor
     func applicationDidFinishLaunching(_ notification: Notification) {
         installLinkHandler()
+        linkLog("handler installed (did finish launching)")
     }
 
     /// Replaces whatever handler the Get URL Apple Event had (SwiftUI's), so links come only to `handleGetURL`.
@@ -45,44 +50,106 @@ final class QuitGuard: NSObject, NSApplicationDelegate {
 
     @objc private func handleGetURL(_ event: NSAppleEventDescriptor, withReplyEvent reply: NSAppleEventDescriptor) {
         let url = event.paramDescriptor(forKeyword: keyDirectObject)?.stringValue.flatMap { URL(string: $0) }
-        MainActor.assumeIsolated { Self.open(url.map { [$0] } ?? []) }
+        MainActor.assumeIsolated { Self.open(url.map { [$0] } ?? [], from: "Get URL Apple Event") }
     }
 
     /// Kept in case a link ever reaches the delegate this way: the same handling.
     @MainActor
     func application(_ application: NSApplication, open urls: [URL]) {
-        Self.open(urls)
+        Self.open(urls, from: "application(_:open:)")
     }
 
     /// A `showrecorder://` link only brings ShowRecorder to the front (`IncomingLink`): it never starts, stops or arms
     /// a Take. The one record window comes forward (back up if minimized), and one opens only if none is left.
     @MainActor
-    private static func open(_ urls: [URL]) {
-        guard urls.contains(where: { IncomingLink.action(for: $0) == .bringToFront }) else { return }
-        let application = NSApplication.shared
-        application.unhide(nil)
-        application.activate()
-        let windows = application.windows
-        let plan = IncomingLinkWindow.plan(
-            windows: windows.map {
-                IncomingLinkWindow.Window(
-                    isRecordWindow: recordWindows.contains($0), isVisible: $0.isVisible,
-                    isMiniaturized: $0.isMiniaturized)
-            },
-            recordWindowHasAppeared: openRecordWindow != nil)
-        #if DEBUG
-        // For checking on a Mac: log stream --predicate 'eventMessage CONTAINS "Incoming link"'
-        NSLog("Incoming link: %@ windows, plan %@", "\(windows.count)", "\(plan)")
-        #endif
+    private static func open(_ urls: [URL], from source: String) {
+        linkLog("\(source): schemes \(urls.map { $0.scheme ?? "none" })")
+        guard urls.contains(where: { IncomingLink.action(for: $0) == .bringToFront }) else {
+            linkLog("not a showrecorder link: ignored")
+            return
+        }
+        bringAppForward()
+        let windows = NSApplication.shared.windows
+        let plan = IncomingLinkWindow.plan(windows: snapshot(windows), recordWindowHasAppeared: openRecordWindow != nil)
+        linkLog("plan \(plan) (\(windows.count) windows)")
+        carryOut(plan, in: windows)
+    }
+
+    /// Activation is cooperative since macOS 14: the app comes to the front when the sender yields, as an app opening
+    /// the link through NSWorkspace does; from a shell's `open` it may stay behind.
+    @MainActor
+    private static func bringAppForward() {
+        NSApplication.shared.unhide(nil)
+        NSRunningApplication.current.activate(options: [.activateAllWindows])
+        NSApplication.shared.activate()
+    }
+
+    /// A link that launched the app: the launch usually opens the record window, but sometimes opens none (1 launch
+    /// in 6 on a Mac, stack #1445). Once launched, the link brings the window forward, opening one if there is none.
+    @MainActor
+    private static func queueLaunchCheck() {
+        guard !launchCheckQueued else { return }
+        launchCheckQueued = true
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(1))
+            launchCheckQueued = false
+            bringAppForward()
+            let windows = NSApplication.shared.windows
+            let plan = IncomingLinkWindow.planAfterLaunch(windows: snapshot(windows))
+            linkLog("after launch: plan \(plan) (\(windows.count) windows, active \(NSApplication.shared.isActive))")
+            carryOut(plan, in: windows)
+        }
+    }
+
+    @MainActor
+    private static func carryOut(_ plan: IncomingLinkWindow.Plan, in windows: [NSWindow]) {
         switch plan {
         case .reuse(let index, let deminiaturize):
             if deminiaturize { windows[index].deminiaturize(nil) }
             windows[index].makeKeyAndOrderFront(nil)
+            linkLog("reused the record window (deminiaturized: \(deminiaturize))")
         case .create:
-            openRecordWindow?()
+            if let openRecordWindow {
+                linkLog("opening a record window with openWindow")
+                openRecordWindow()
+            } else {
+                openFirstRecordWindow()
+            }
         case .waitForLaunch:
-            // A link that launched the app: the launch opens the record window itself.
-            break
+            queueLaunchCheck()
+        }
+    }
+
+    /// No record window has ever appeared, so there is no `openWindow` yet: ask SwiftUI to reopen the app, as a click
+    /// on the Dock icon does, which opens the WindowGroup's window. If that opened none, try New Window's action.
+    @MainActor
+    private static func openFirstRecordWindow() {
+        linkLog("no record window yet: asking SwiftUI to reopen the app")
+        let app = NSApplication.shared
+        _ = app.delegate?.applicationShouldHandleReopen?(app, hasVisibleWindows: false)
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(500))
+            if hasRecordWindow {
+                linkLog("reopen opened the record window")
+                return
+            }
+            linkLog("reopen opened nothing: sending newWindowForTab")
+            let sent = app.sendAction(#selector(NSResponder.newWindowForTab(_:)), to: nil, from: nil)
+            try? await Task.sleep(for: .milliseconds(500))
+            linkLog("newWindowForTab sent: \(sent); record window now: \(hasRecordWindow)")
+        }
+    }
+
+    @MainActor
+    private static var hasRecordWindow: Bool {
+        openRecordWindow != nil || recordWindows.allObjects.contains { $0.isVisible || $0.isMiniaturized }
+    }
+
+    @MainActor
+    private static func snapshot(_ windows: [NSWindow]) -> [IncomingLinkWindow.Window] {
+        windows.map {
+            IncomingLinkWindow.Window(
+                isRecordWindow: recordWindows.contains($0), isVisible: $0.isVisible, isMiniaturized: $0.isMiniaturized)
         }
     }
 
@@ -127,8 +194,38 @@ struct RecordWindowTag: NSViewRepresentable {
     }
 
     @MainActor private static func tag(_ window: NSWindow?) {
-        guard let window else { return }
+        guard let window, !QuitGuard.recordWindows.contains(window) else { return }
         QuitGuard.recordWindows.add(window)
+        linkLog("record window tagged (\(QuitGuard.recordWindows.allObjects.count) so far)")
+    }
+}
+
+/// Debug builds only: what happened to each incoming link and window, for checking on a Mac. In the unified log
+/// (`log stream --predicate 'subsystem == "dev.ericdahl.ShowRecorder" AND category == "IncomingLink"' --level debug`)
+/// and appended to `LinkLogFile.url`, in case the unified log drops it.
+@MainActor func linkLog(_ message: String) {
+    #if DEBUG
+    Logger(subsystem: "dev.ericdahl.ShowRecorder", category: "IncomingLink").notice("\(message, privacy: .public)")
+    LinkLogFile.append(message)
+    #endif
+}
+
+enum LinkLogFile {
+    /// In the app's temporary folder: for the sandboxed app,
+    /// ~/Library/Containers/<bundle id>/Data/tmp/IncomingLink.log.
+    static var url: URL { FileManager.default.temporaryDirectory.appendingPathComponent("IncomingLink.log") }
+
+    static func append(_ message: String) {
+        let stamp = Date().formatted(.iso8601)
+        let line = Data("\(stamp) [\(ProcessInfo.processInfo.processIdentifier)] \(message)\n".utf8)
+        if let handle = try? FileHandle(forWritingTo: url) {
+            defer { try? handle.close() }
+            _ = try? handle.seekToEnd()
+            try? handle.write(contentsOf: line)
+        } else {
+            try? line.write(to: url)
+        }
     }
 }
 #endif
+

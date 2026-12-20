@@ -119,6 +119,7 @@ private struct RecordWindowLinks: ViewModifier {
             .onAppear {
                 let openWindow = openWindow
                 QuitGuard.openRecordWindow = { openWindow(id: QuitGuard.recordWindowID) }
+                linkLog("record window appeared")
             }
     }
 }
