@@ -116,6 +116,7 @@ The campaigns (40 characters or fewer; the list is `APP_STORE_CAMPAIGNS`):
 | `site-guide-xr12-xr16-mr12` | Behringer XR12 / XR16 and Midas MR12 recording guide, after "on Mac, iPad and iPhone" |
 | `site-guide-yamaha-tf` | Yamaha TF recording guide, "Where ShowRecorder fits" |
 | `site-guide-yamaha-dm3` | Yamaha DM3 recording guide, "Where ShowRecorder fits" |
+| `site-guide-pioneer-djm` | Pioneer DJM recording guide, "Where ShowRecorder fits" |
 | `site-guide-yamaha-mgx` | Yamaha MGX recording guide, after "on Mac, iPad and iPhone" |
 | `site-guide-yamaha-mg-xu` | Yamaha MG XU recording guide, after "on Mac, iPad and iPhone" |
 | `site-guide-ah-avantis` | Allen & Heath Avantis recording guide, "Where ShowRecorder fits" |

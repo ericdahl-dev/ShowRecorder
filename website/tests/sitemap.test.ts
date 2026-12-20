@@ -38,6 +38,7 @@ describe("sitemap", () => {
       "https://showrecorder.app/guides/record/xr12-xr16-mr12",
       "https://showrecorder.app/guides/record/yamaha-tf",
       "https://showrecorder.app/guides/record/yamaha-dm3",
+      "https://showrecorder.app/guides/record/pioneer-djm",
       "https://showrecorder.app/guides/record/yamaha-mgx",
       "https://showrecorder.app/guides/record/yamaha-mg-xu",
       "https://showrecorder.app/guides/record/ah-avantis",

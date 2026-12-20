@@ -235,9 +235,10 @@ export const MIXER_ROWS: readonly MixerRow[] = [
     note: "DJ mixers. Every USB send is a stereo pair.",
     usb: "6 stereo pairs (12 channels) on the A9, V10, 900NXS2 and 750MK2; 4 pairs (8 channels) on the 450 and 250MK2. What each pair carries is set in Pioneer's Setting Utility; the FX Send pair is fixed.",
     onboard: "None for multitrack. Pioneer's DJM-REC iPhone app records the stereo mix.",
-    mac: "A9: no audio driver needed (maker), class compliance not stated. The other five need Pioneer's Mac driver (maker).",
+    mac: "A9: Pioneer installs only its Setting Utility on a Mac, no audio driver; class compliance not stated. The other five install Pioneer's audio driver (maker).",
     ipad: "No multitrack support from Pioneer. The A9 manual says not to connect mobile devices to its computer USB ports; the other five need a Mac driver.",
     iphone: "No multitrack support from Pioneer. The A9 manual says not to connect mobile devices to its computer USB ports; the other five need a Mac driver.",
+    guide: "/guides/record/pioneer-djm",
   },
 ];
 
@@ -389,7 +390,7 @@ export const titleOf = (g: MixerGuide) =>
   g.searchTitle ?? guideTitle(g.short, g.title ?? (g.noMultitrack ? headlineOf(g) : undefined));
 
 // The makers of the mixers with a guide, as the start of each guide's full name (its `mixer`).
-export const MAKERS = ["Allen & Heath", "Behringer", "Mackie", "Midas", "PreSonus", "Soundcraft", "Yamaha", "Zoom"] as const;
+export const MAKERS = ["Allen & Heath", "Behringer", "Mackie", "Midas", "Pioneer DJ", "PreSonus", "Soundcraft", "Yamaha", "Zoom"] as const;
 export function makerOf(g: MixerGuide): string {
   const maker = MAKERS.find((m) => g.mixer.startsWith(`${m} `));
   if (!maker) throw new Error(`No maker for the ${g.slug} guide`);
@@ -1036,6 +1037,39 @@ export const AH_AVANTIS_GUIDE_FAQS: readonly Faq[] = [
   },
 ];
 
+// The questions on the Pioneer DJ DJM guide (#1089). Facts: docs/research/mixer-recording/pioneer-djm.md, each checked
+// against Pioneer's own manuals when the guide was written.
+export const PIONEER_DJM_GUIDE_FAQS: readonly Faq[] = [
+  {
+    q: "Can I multitrack record a Pioneer DJM mixer to an iPhone or iPad?",
+    a: "Pioneer doesn't document it, and we haven't tested it. The DJM-A9 manual says: \"Do not connect mobile devices to the USB Type-B or Type-C ports.\" Mobile devices go on a separate USB port that Pioneer describes for effects apps and its DJM-REC app. No Pioneer document we read calls any DJM class compliant (works without a driver), and five of the six models install a Pioneer audio driver on a Mac.",
+  },
+  {
+    q: "How many channels does a Pioneer DJM send over USB?",
+    a: "The DJM-A9, DJM-V10, DJM-V10-LF, DJM-900NXS2 and DJM-750MK2 send 6 stereo pairs (12 channels) to a computer. The DJM-450 and DJM-250MK2 send 4 pairs (8 channels). You choose what each pair carries in Pioneer's Setting Utility. Except on the V10 and V10-LF, the last pair is fixed to FX SEND, for rekordbox's effects.",
+  },
+  {
+    q: "Does a Pioneer DJM need a driver on a Mac?",
+    a: "The DJM-V10, V10-LF, 900NXS2, 750MK2, 450 and 250MK2 manuals each install Pioneer's audio driver on a Mac. For the DJM-A9, Pioneer says: \"If you use a Mac, only the Setting Utility will be installed.\" That doesn't say the A9 is class compliant, and no Pioneer document we read says that of any DJM. Pioneer's manuals list only older macOS versions, so check Pioneer's support page for your model.",
+  },
+  {
+    q: "What is Control Tone on a Pioneer DJM, and which should I record?",
+    a: "CH# Control Tone is Pioneer's name for a channel's input signal. In the DJM-A9 and DJM-900NXS2 block diagrams it is taken before the channel's trim, EQ and fader (our reading), and Pioneer says it ignores the USB Output Level. Pioneer also says it is \"available for software applications that support the function\", so record a 30 s test first. Post CH# Fader follows the channel fader and goes silent when the fader is down.",
+  },
+  {
+    q: "What sample rate and bit depth does a Pioneer DJM send over USB?",
+    a: "Pioneer gives it for some models only. DJM-900NXS2: USB audio compatible with 96 kHz/24-bit. DJM-750MK2: the USB sound card is compatible with 48 kHz 24-bit. DJM-A9 and DJM-V10: the mixer's sampling rate is 96 kHz, with the USB rate and bit depth not stated. DJM-450 and DJM-250MK2: 48 kHz, with 24-bit converters and the USB bit depth not stated.",
+  },
+  {
+    q: "Does a Pioneer DJM charge my phone?",
+    a: "Pioneer lists the USB Type-A port at 5 V / 2.1 A or less on the DJM-A9, V10, V10-LF and 750MK2, and 5 V/1 A or less on the DJM-450, but never says it charges a phone. We found no figure for the DJM-900NXS2, and the DJM-250MK2 has no Type-A port. We haven't tested any.",
+  },
+  {
+    q: "Does ShowRecorder support Pioneer DJM mixers?",
+    a: "Not specifically. ShowRecorder records every USB Channel from a class-compliant mixer or audio interface, one WAV file per channel, and has no DJM-specific support. No DJM has been tested with it. Each stereo pair would arrive as two mono files, named USB 01, USB 02 and so on. Pioneer's own DJM-REC app for iPhone and iPad records the mix.",
+  },
+];
+
 // The X32 guide's Method A, card out blocks of 8: the page lists these steps and its HowTo data repeats them.
 export const X32_METHOD_A: readonly { name: string; text: string }[] = [
   { name: "Open card out", text: "Press ROUTING and go to the card out tab." },
@@ -1552,5 +1586,37 @@ export const MIXER_GUIDES: readonly MixerGuide[] = [
     campaign: "site-guide-ah-avantis",
     tapPick: "Record Send in I/O > Virtual SoundCheck for raw, pre-trim tracks, or Direct Outs with the Global Direct Output Source on the Routing screen for processed ones",
     noMultitrack: true,
+  },
+  {
+    slug: "pioneer-djm",
+    path: "/guides/record/pioneer-djm",
+    pageKey: "guidePioneerDjm",
+    short: "DJM",
+    searchTitle: "Pioneer DJ DJM multitrack recording: USB pairs, drivers",
+    linkName: "Pioneer DJ DJM",
+    mixer: "Pioneer DJ DJM mixer",
+    pick: "4 or 6 stereo pairs over USB to a computer, set in the Pioneer Setting Utility. No recording by itself. iPhone and iPad: not documented by Pioneer, not tested yet.",
+    description:
+      "Multitrack record a Pioneer DJM-A9, V10, 900NXS2, 750MK2, 450 or 250MK2: 4 or 6 stereo pairs over USB, the Setting Utility, drivers, Control Tone and taps.",
+    published: "2026-12-19",
+    faqs: PIONEER_DJM_GUIDE_FAQS,
+    faqsName: "PIONEER_DJM_GUIDE_FAQS",
+    sources: [
+      "https://downloads.support.alphatheta.com/manuals/DJM_A9_DRI1785B_manual.pdf",
+      "https://djcenter.ee/images/kasutusjuhendid/Pioneer-DJM-V10.pdf",
+      "https://www.adorama.com/col/productManuals/PIDJMV10LF.pdf",
+      "https://downloads.support.alphatheta.com/manuals/dj-mixers/DJM-900/DJM-900NXS2_DRI1300A_manual.pdf",
+      "https://www.pioneerdj.com/en-us/product/mixer/djm-900nxs2/black/specifications/",
+      "https://leisuretec.co.uk/cdn/shop/files/DJM-750MK2_User_Manual.pdf",
+      "https://cdn.korn.eu/documents/product/257702_i.pdf",
+      "https://djcenter.ee/images/kasutusjuhendid/Pioneer-DJM-450.pdf",
+      "https://downloads.support.alphatheta.com/manuals/DJM_450_DRH1396C_quickstart_manual.pdf",
+      "https://imagescdn.juno.co.uk/manual/642661-01U.pdf",
+      "https://downloads.support.alphatheta.com/manuals/DJM_250MK2_DRH1425D_quickstart_manual.pdf",
+      "https://www.pioneerdj.com/en/product/software/djm-rec/dj-app/overview/",
+      "https://community.algoriddim.com/t/pioneer-djm-a9-class-compliant/19713",
+    ],
+    campaign: "site-guide-pioneer-djm",
+    tapPick: "CH# Control Tone on each channel's own pair, before the trim, EQ and fader (our reading of the block diagrams); Post CH# Fader for what the crowd heard",
   },
 ];
