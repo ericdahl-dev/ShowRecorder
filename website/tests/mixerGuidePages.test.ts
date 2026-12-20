@@ -20,7 +20,7 @@ const body = (slug: string) => read("app", "guides", "record", slug, "content.md
 const shell = (slug: string) => read("app", "guides", "record", slug, "page.tsx");
 
 // "an X32", "an XR18", but "a Qu": the article before a guide's short name, by how the name is said.
-const A_SHORT: Record<string, string> = { Qu: "a", DL32R: "a", WING: "a", DL32S: "a", Ui24R: "a", CQ: "a", StudioLive: "a", TF: "a", "Signature MTK": "a", DM3: "a" };
+const A_SHORT: Record<string, string> = { Qu: "a", DL32R: "a", WING: "a", DL32S: "a", Ui24R: "a", CQ: "a", StudioLive: "a", TF: "a", "Signature MTK": "a", DM3: "a", DJM: "a" };
 const waysHeading = (short: string) => `Ways to record ${A_SHORT[short] ?? "an"} ${short}`;
 // The virtual soundcheck section is about recording for one (SoundcheckPlayer's site covers the playing back):
 // "Record for a virtual soundcheck on an X32". The L-12 guide covers two mixers, so it says "or".
@@ -152,6 +152,7 @@ describe.each(MIXER_GUIDES)("the $slug recording guide (template)", (guide) => {
         "yamaha-mgx",
         "yamaha-mg-xu",
         "ah-avantis",
+        "pioneer-djm",
       ].includes(guide.slug),
     );
     if (guide.productPage === undefined) return;
@@ -167,7 +168,7 @@ describe.each(MIXER_GUIDES)("the $slug recording guide (template)", (guide) => {
   it("cites its sources: the maker's documents, with forum posts marked as such", () => {
     const sources = mdx.slice(mdx.indexOf("## Sources"));
     expect(sources).toMatch(
-      /\]\(https:\/\/(cdn-media\.empowertribe\.com|www\.behringer\.com|support\.allen-heath\.com|www\.allen-heath\.com|zoomcorp\.com|mackie\.com|help\.mackie\.com|www\.soundcraft\.com|harman\.helpjuice\.com|www\.fmicassets\.com|support\.presonus\.com|www\.midasconsoles\.com|usa\.yamaha\.com)\//,
+      /\]\(https:\/\/(cdn-media\.empowertribe\.com|www\.behringer\.com|support\.allen-heath\.com|www\.allen-heath\.com|zoomcorp\.com|mackie\.com|help\.mackie\.com|www\.soundcraft\.com|harman\.helpjuice\.com|www\.fmicassets\.com|support\.presonus\.com|www\.midasconsoles\.com|usa\.yamaha\.com|downloads\.support\.alphatheta\.com|www\.pioneerdj\.com)\//,
     );
   });
 

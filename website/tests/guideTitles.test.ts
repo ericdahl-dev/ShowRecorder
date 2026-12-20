@@ -32,6 +32,7 @@ const SEARCH_TITLES: Record<string, string> = {
   "ah-avantis": "Allen & Heath Avantis recording: option cards, no USB audio",
   "xr12-xr16-mr12": "How to record a Behringer XR12, XR16 or Midas MR12",
   "yamaha-mg-xu": "How to record a Yamaha MG XU (stereo USB only)",
+  "pioneer-djm": "Pioneer DJ DJM multitrack recording: USB pairs, drivers",
 };
 
 describe("mixer guide titles", () => {

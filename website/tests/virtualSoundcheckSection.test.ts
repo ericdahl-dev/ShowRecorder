@@ -97,12 +97,14 @@ describe("each mixer guide's link to SoundcheckPlayer's virtual soundcheck guide
   };
   const plain = (s: string) => s.replace(/\]\([^)]*\)/g, "]").replace(/\s+/g, " ");
 
-  // These three can't take a full multitrack back over USB, so they don't link (Eric, 2026-12-06).
-  const NO_LINK = ["xr12-xr16-mr12", "yamaha-mg-xu", "zoom-l12"];
+  // These three can't take a full multitrack back over USB, so they don't link (Eric, 2026-12-06). The DJM guide
+  // doesn't link either: Pioneer doesn't say a DJM takes a recording back over USB, and SoundcheckPlayer's pages
+  // name no DJM (#1089).
+  const NO_LINK = ["xr12-xr16-mr12", "yamaha-mg-xu", "zoom-l12", "pioneer-djm"];
   const linked = slugs.filter((s) => !NO_LINK.includes(s));
 
-  it("links 16 of the 19 mixer guides", () => {
-    expect(slugs).toHaveLength(19);
+  it("links 16 of the 20 mixer guides", () => {
+    expect(slugs).toHaveLength(20);
     expect(linked).toHaveLength(16);
   });
 
