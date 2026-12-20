@@ -99,6 +99,14 @@ targets:
         UIBackgroundModes:
           - audio
         NSSupportsLiveActivities: true
+        # Our own address, for SoundcheckPlayer to bring ShowRecorder forward (showrecorder://).
+        CFBundleURLTypes:
+          - CFBundleURLName: dev.ericdahl.ShowRecorder
+            CFBundleURLSchemes:
+              - showrecorder
+        # The one app we ask canOpenURL about: SoundcheckPlayer, to offer "Play in SoundcheckPlayer" (iOS only; the Mac ignores it).
+        LSApplicationQueriesSchemes:
+          - soundcheckplayer
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
           - UIInterfaceOrientationLandscapeLeft
