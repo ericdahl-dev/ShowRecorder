@@ -110,6 +110,8 @@ public final class Recorder {
     @ObservationIgnored private let stereoPairRule: () -> Bool
     /// What the current or last Take was allowed, frozen at its record press. Nil: everything (no allowance given).
     @ObservationIgnored private var lastAllowance: TakeAllowance?
+    /// Whether a Take has started this launch, so `lastAllowance` is a Take's (nil there means everything was allowed).
+    @ObservationIgnored private var takeStartedThisLaunch = false
     /// Whether the License allows a Show's extras now (`Licensing.canUse(.showExtras)`): what a rewrite before the first
     /// Take of a launch follows, when no Take's allowance is known yet (#1414).
     @ObservationIgnored private let extrasRule: () -> Bool
@@ -1207,6 +1209,7 @@ public final class Recorder {
         }
         let recorded = allowance?.recordedChannels ?? Set(channels.map(\.usbChannel))
         lastAllowance = allowance
+        takeStartedThisLaunch = true
         // A 2-input interface with both channels armed records one stereo file named "Stereo" (#1088): Take.json lists it once,
         // as USB Channel 1 with 2 channels. With one channel armed, or where the rule is off, each channel is its own mono Stem.
         let stereo = StereoTake.isStereo(channelCount: channels.count, recorded: recorded, available: stereoPairRule())
@@ -1633,8 +1636,8 @@ public final class Recorder {
     }
 
     /// Rewrites the Show report and Reaper project by `Show.refreshExtras`' rule: each one when the last Take's allowance
-    /// includes it (Pro or Trial), or when it is already there. Before the first Take of a launch the allowance is
-    /// unknown and both are written. Never during a Take: a Repair that finishes mid-Take leaves them for its end (#320).
+    /// includes it (Pro or Trial), or when it is already there. Before the first Take of a launch there is no Take's
+    /// allowance, so the License's answer now decides (`extrasAllowed`, #1414). Never during a Take: a Repair that finishes mid-Take leaves them for its end (#320).
     /// A Copy Stop gave up on is skipped.
     func regenerateReports(skipping skipped: Set<DestinationKind> = []) {
         guard let job = reportJob(skipping: skipped, whileFinishing: true) else { return }
@@ -1659,11 +1662,12 @@ public final class Recorder {
         // A Repair's rewrite is not made while a Take is being saved either: Stop rewrites them when it is published (that
         // call is `whileFinishing`), and the Drive it is waiting on may be the one that hangs.
         guard !isRecording, whileFinishing || !isFinishing else { return nil }
-        let allowance = lastAllowance
+        // Asked here, on the main actor, never from the writing off it.
+        let allowed = takeStartedThisLaunch ? (lastAllowance?.showReport ?? true) : extrasRule()
         let shows = currentShow?.copies ?? [:]
         let skip = skipped.union(suspectCopies)
         let copies = DestinationKind.allCases.filter { !skip.contains($0) }.compactMap { shows[$0] }
-        return (copies, allowance?.showReport ?? true)
+        return (copies, allowed)
     }
 
     /// Writes the Show's end-of-Take state into every Copy's `Show.json` but those skipped, and returns the Show as it is then:

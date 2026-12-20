@@ -1180,7 +1180,10 @@ final class RecordScreenModel {
         }, preRollSeconds: PreRollSetting.load(), stereoPairAvailable: { StereoPairAvailability.isAvailableInThisBuild },
         // A Drive folder on the Device's own volume counts both Copies against its free space (#992), where the rule offers it.
         // Only local-only storage ("On My iPad"): an iCloud Drive or File Provider folder counts alone, as before.
-        volume: { SharedVolumeAvailability.isAvailableInThisBuild ? VolumeID.ofLocalOnly($0) : nil })
+        volume: { SharedVolumeAvailability.isAvailableInThisBuild ? VolumeID.ofLocalOnly($0) : nil },
+        // Before the first Take of a launch (the cut-off Take's recovery runs inside init), a Free Show gets no extras it
+        // didn't have (#1414): the same question Delete asks. Pro not offered, or not known yet, allows them.
+        extrasAllowed: { pro.licensing().canUse(.showExtras) })
         self.recorder = recorder
         self.pro = pro
         // The screenshot build Gets ready only demo inputs, never a microphone or USB interface (#374).
