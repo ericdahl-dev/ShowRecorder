@@ -159,7 +159,7 @@ struct RoutingCheckTests {
 
     // MARK: Notes: off the standard, but records fine
 
-    @Test("X Air: the right input at a tap before the fader that doesn't follow the mute is a note, not a problem",
+    @Test("X Air: the right input at a tap before the fader that doesn't follow the mute is a note, not a problem (PRE: the xr18-usb-pre-tap scene)",
           arguments: [(2, "IN"), (4, "PREEQ"), (6, "POSTEQ"), (8, "PRE")])
     func xAirPreFaderTapIsANote(tap: Int, name: String) {
         let all = RoutingCheck.judge(.xAir(XAirUSBRouting(sends: Dictionary(uniqueKeysWithValues: (1...18).map {
@@ -220,6 +220,10 @@ struct RoutingCheckTests {
         let single = X32CardRouting(cardBlocks: [0: 26, 1: 1, 2: 2, 3: 3], userOuts: [1: 1, 2: 3, 3: 4, 4: 5, 5: 6, 6: 7, 7: 8, 8: 9])
         #expect(RoutingCheck.judge(.x32(single), localInputs: 32).notes.map(\.message)
             == ["USB 1 goes through user out 1; the standard takes Local In 1 directly."])
+        // On a 16-input model, a user out on Local In 25 records nothing: a problem, not a note.
+        let compact = RoutingCheck.judge(.x32(routing), localInputs: 16)
+        #expect(compact.notes.isEmpty)
+        #expect(compact.problems.map(\.kind) == [.emptySockets])
     }
 
     @Test("X32: a block of card outputs on another bank than the local inputs differs from the standard")

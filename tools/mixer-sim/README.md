@@ -160,6 +160,9 @@ Wrong USB routing for a multitrack (#1400, copied from ShowKit 0.7.4): `scenes/x
 send on the main mix, after the main fader) and `scenes/xr18-usb-post-fader.json` (USB 5 after the fader, USB 6
 following the mute).
 
+Routing that differs from the standard but records fine (#1400, ShowRecorder only for now): `scenes/xr18-usb-pre-tap.json`
+(every USB Channel on its own input, at the PRE tap instead of AIN). The routing check shows a note, not a problem.
+
 ### X32 (`scenes/x32-band.json`)
 
 | Key | Meaning |

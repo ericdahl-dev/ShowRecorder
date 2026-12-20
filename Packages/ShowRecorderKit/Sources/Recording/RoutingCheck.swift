@@ -36,7 +36,8 @@ public enum RoutingCheck {
         }
     }
 
-    /// What's wrong with some USB Channels, or what can't be checked on them, in plain words.
+    /// What's wrong with some USB Channels, what can't be checked on them, or how they differ from the standard and
+    /// still record fine, in plain words.
     public struct Problem: Equatable, Sendable {
         public enum Kind: Equatable, Sendable {
             /// The main mix, where one input belongs.
@@ -54,6 +55,11 @@ public enum RoutingCheck {
             /// An X32 Mixer output (or a source with no confirmed list): whether it is the main mix, or taken after a
             /// fader, can't be read yet (#1406).
             case cantCheckOnX32
+            /// A note, not a problem: the right input on the X Air, at another tap before the fader that doesn't
+            /// follow the mute (IN, PREEQ, POSTEQ or PRE where the standard has AIN).
+            case otherTap
+            /// A note, not a problem: the right local input on the X32, through user outs instead of directly.
+            case throughUserOuts
         }
 
         public var kind: Kind
@@ -74,8 +80,11 @@ public enum RoutingCheck {
         public var problems: [Problem]
         /// What can't be checked yet (X32 only). Not a fault, and not a pass either.
         public var cantCheck: [Problem]
+        /// Off the standard routing, but records fine: the right input by another way (`otherTap`, `throughUserOuts`).
+        /// Never a fault, and never in the way of `isFine`. "Set it up for recording" still offers the standard.
+        public var notes: [Problem] = []
 
-        /// Only when there is a routing to judge, nothing is wrong and nothing went unchecked.
+        /// Only when there is a routing to judge, nothing is wrong and nothing went unchecked. Notes don't count.
         public var isFine: Bool { !rows.isEmpty && problems.isEmpty && cantCheck.isEmpty }
     }
 
@@ -95,14 +104,31 @@ public enum RoutingCheck {
     ) -> Report {
         let isXAir: Bool
         let differing: Set<Int>
+        // Notes: USB Channel to the X Air tap it uses and the standard's; USB Channel to the X32 user out it goes through.
+        var otherTaps: [Int: (tap: Int, standard: Int)] = [:]
+        var userOutsCarried: [Int: Int] = [:]
         switch routing {
         case .xAir(let read):
             isXAir = true
-            differing = Set(XAirUSBRouting.standard(lastTwo: lastTwo).changes(from: read).sends.keys)
+            let standard = XAirUSBRouting.standard(lastTwo: lastTwo)
+            differing = Set(standard.changes(from: read).sends.keys)
+            for usb in differing {
+                guard let send = read.sends[usb], let wanted = standard.sends[usb], send.source == wanted.source,
+                      let tap = XAirUSBRouting.tap(ofNumber: send.tap), !tap.isAfterFader, !tap.followsMute else { continue }
+                otherTaps[usb] = (send.tap, wanted.tap)
+            }
         case .x32(let read):
             isXAir = false
             // The standard routing is blocks only: a block that differs differs on all eight of its card outputs.
             differing = Set(X32CardRouting.standard().changes(from: read).cardBlocks.keys.flatMap { block in (1...8).map { block * 8 + $0 } })
+            for (block, bank) in read.cardBlocks where (0...3).contains(block) {
+                guard let outs = X32CardRouting.userOuts(ofBank: bank) else { continue }
+                for slot in 1...8 {
+                    let usb = block * 8 + slot, out = outs.lowerBound + slot - 1
+                    // The standard's card output N carries local input N.
+                    if read.userOuts[out].map(X32CardRouting.userOutSource(ofNumber:)) == .localInput(usb) { userOutsCarried[usb] = out }
+                }
+            }
         }
         let routes = routing.channels
 
@@ -144,7 +170,10 @@ public enum RoutingCheck {
                 if isMain { followsMainMute.append(usb) } else { followsMute.append(usb) }
             }
         }
-        let named = Set(mainMix + nothing + emptySockets + cantCheck + afterFader + afterMainFader + followsMute + followsMainMute)
+        // A user out on a local input this model doesn't have records nothing: that is the problem, not a note.
+        for usb in emptySockets { userOutsCarried[usb] = nil }
+        let named = Set(mainMix + nothing + emptySockets + cantCheck + afterFader + afterMainFader + followsMute + followsMainMute
+                        + otherTaps.keys + userOutsCarried.keys)
         let differs = differing.subtracting(named).filter { usb in routes.contains { $0.usbChannel == usb } }.sorted()
 
         var problems: [Problem] = []
@@ -198,7 +227,28 @@ public enum RoutingCheck {
                 ? "\(usbList(run)): can't check on X32 yet whether it carries the main mix or is taken after the fader."
                 : "\(usbList(run)): can't check on X32 yet whether they carry the main mix or are taken after the fader.")
         }
-        return Report(rows: rows, problems: problems, cantCheck: cantCheckLines)
+        var notes: [Problem] = []
+        // One note per tap, in the Mixer's order of taps.
+        for (tap, standardTap) in Set(otherTaps.values.map { [$0.tap, $0.standard] }).sorted(by: { $0.lexicographicallyPrecedes($1) }).map({ ($0[0], $0[1]) }) {
+            let usbs = otherTaps.filter { $0.value.tap == tap && $0.value.standard == standardTap }.keys.sorted()
+            notes.append(Problem(kind: .otherTap, usbChannels: usbs,
+                                 message: "\(usbList(usbs)) \(usbs.count == 1 ? "uses" : "use") the \(xAirTapName(tap)) tap; the standard is \(xAirTapName(standardTap))."))
+        }
+        // One note per block of eight, as the Mixer routes them.
+        for block in Set(userOutsCarried.keys.map { ($0 - 1) / 8 }).sorted() {
+            let usbs = userOutsCarried.keys.filter { ($0 - 1) / 8 == block }.sorted()
+            let outs = usbs.compactMap { userOutsCarried[$0] }
+            notes.append(Problem(kind: .throughUserOuts, usbChannels: usbs, message: usbs.count == 1
+                ? "\(usbList(usbs)) goes through user out \(numberList(outs)); the standard takes Local In \(numberList(usbs)) directly."
+                : "\(usbList(usbs)) go through user outs \(numberList(outs)); the standard takes Local In \(numberList(usbs)) directly."))
+        }
+        return Report(rows: rows, problems: problems, cantCheck: cantCheckLines, notes: notes)
+    }
+
+    /// The X Air's tap names, as X AIR Edit shows them.
+    static func xAirTapName(_ tap: Int) -> String {
+        let names = ["AIN", "AIN+M", "IN", "IN+M", "PREEQ", "PREEQ+M", "POSTEQ", "POSTEQ+M", "PRE", "PRE+M", "POST"]
+        return names.indices.contains(tap) ? names[tap] : "tap \(tap)"
     }
 
     /// How many local inputs an X32 or M32 model has, from the model it names itself in `/xinfo`: 32 on the X32 and
@@ -214,10 +264,15 @@ public enum RoutingCheck {
 
     /// "USB 3", "USB 17-18", "USB 1-4 and 9", "USB 1, 3 and 5-8".
     public static func usbList(_ usbChannels: [Int]) -> String {
-        let parts = runs(usbChannels).map { $0.count == 1 ? "\($0[0])" : "\($0.first!)-\($0.last!)" }
-        guard let last = parts.last else { return "USB" }
+        usbChannels.isEmpty ? "USB" : "USB " + numberList(usbChannels)
+    }
+
+    /// "3", "17-18", "1-4 and 9", "1, 3 and 5-8".
+    static func numberList(_ numbers: [Int]) -> String {
+        let parts = runs(numbers).map { $0.count == 1 ? "\($0[0])" : "\($0.first!)-\($0.last!)" }
+        guard let last = parts.last else { return "" }
         let rest = parts.dropLast()
-        return "USB " + (rest.isEmpty ? last : "\(rest.joined(separator: ", ")) and \(last)")
+        return rest.isEmpty ? last : "\(rest.joined(separator: ", ")) and \(last)"
     }
 
     /// "USB 1 ← Ch 1 Kick": the USB Channel, what the Mixer routes to it, and the name it has for that.
