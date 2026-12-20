@@ -251,6 +251,141 @@ public enum RoutingCheck {
         return names.indices.contains(tap) ? names[tap] : "tap \(tap)"
     }
 
+    // MARK: The screen
+
+    /// What the screen opens with: what a multitrack needs, in the glossary's words.
+    public static let explanation = "Each USB Channel becomes one Stem. For a multitrack, each should carry one input from the Mixer, taken before the fader."
+
+    /// The Mixer's USB routing, as the app could read it.
+    public enum Reading: Equatable, Sendable {
+        case routing(USBSendRouting)
+        /// The Mixer was asked and didn't answer all of it; why, in the app's words (`MixerLinkWording`).
+        case unreadable(String)
+        /// No Mixer whose routing ShowRecorder reads: a WING, another interface, or no Mixer Link.
+        case notOffered
+        /// A Mixer whose routing ShowRecorder reads, but several of its kind are on the network and none is picked as
+        /// the one plugged in by USB (#1018): `count` of them.
+        case mixerUnsure(count: Int)
+        /// A Mixer whose routing ShowRecorder reads, while the network is still asked for others of its kind (#1018).
+        case checkingOtherMixers
+    }
+
+    /// One USB Channel without a routing: its name and whether it carried signal in the test Take.
+    public struct SignalRow: Equatable, Sendable, Identifiable {
+        public var usbChannel: Int
+        /// "USB 1 Kick".
+        public var label: String
+        public var hadSignal: Bool?
+        public var id: Int { usbChannel }
+
+        public init(usbChannel: Int, label: String, hadSignal: Bool?) {
+            self.usbChannel = usbChannel
+            self.label = label
+            self.hadSignal = hadSignal
+        }
+    }
+
+    /// What the Soundcheck hands the screen: the routing as read, its report when there is one, each USB Channel's
+    /// signal for when there isn't, and the Mixer the routing was read on, so nothing is written to another one.
+    public struct Outcome: Equatable, Sendable {
+        public var reading: Reading
+        public var report: Report?
+        public var signalRows: [SignalRow]
+        /// The linked Mixer when the routing was read ("FOH · XR18"); nil when none was.
+        public var mixer: String?
+
+        public init(reading: Reading, report: Report?, signalRows: [SignalRow], mixer: String? = nil) {
+            self.reading = reading
+            self.report = report
+            self.signalRows = signalRows
+            self.mixer = mixer
+        }
+    }
+
+    static let linkMovedDuringRead = "The Mixer Link moved to another Mixer while the routing was being read. Run the check again."
+
+    /// Reads the routing and names the Mixer it came from. A Mixer Link that moves to another Mixer during the read
+    /// gives no routing: it can't be told which Mixer answered.
+    @MainActor
+    public static func read(_ read: () async -> Reading, mixerName: () -> String?) async -> (reading: Reading, mixer: String?) {
+        let before = mixerName()
+        let reading = await read()
+        let after = mixerName()
+        guard before == after else { return (.unreadable(linkMovedDuringRead), after) }
+        return (reading, after)
+    }
+
+    /// The all-clear, only for a fine routing with no notes: with notes it would say more than the check found.
+    public static func allClear(_ report: Report) -> String? {
+        report.isFine && report.notes.isEmpty ? "The routing check found nothing wrong." : nil
+    }
+
+    /// The heading the notes go under on the routing check's screen.
+    public static let notesHeading = "Differs from the standard, but records fine"
+
+    /// The report for a routing read; nil when there's no routing to judge.
+    public static func check(
+        _ reading: Reading, lastTwo: LastTwoUSBChannels = .inputs, names: [Int: String] = [:], localInputs: Int? = nil,
+        withSignal: Set<Int>? = nil
+    ) -> Report? {
+        guard case .routing(let routing) = reading else { return nil }
+        return judge(routing, lastTwo: lastTwo, names: names, localInputs: localInputs, withSignal: withSignal)
+    }
+
+    /// Why there are no routing rows, and what's shown instead; nil when there is a routing.
+    public static func fallbackMessage(_ reading: Reading) -> String? {
+        let instead = "Below is what each USB Channel carried in the test Take. The recording guide shows how to set the Mixer up for a multitrack."
+        switch reading {
+        case .routing: return nil
+        case .notOffered: return "ShowRecorder can't read this Mixer's USB routing. \(instead)"
+        case .unreadable(let why): return "Couldn't read the Mixer's USB routing: \(why) \(instead)"
+        case .mixerUnsure(let count):
+            return "\(count) Mixers of this kind are on the network. The routing check reads the USB routing only on the one plugged in by USB: tap Find Mixers and pick it, then Check Again."
+        case .checkingOtherMixers:
+            return "Looking for other Mixers of this kind on the network. The routing check can read the USB routing in a few seconds: tap Check Again then."
+        }
+    }
+
+    /// Whether the screen offers Find Mixers and Check Again: the routing can be read once the Mixer plugged in by USB
+    /// is known.
+    public static func offersFindMixers(_ reading: Reading) -> Bool {
+        switch reading {
+        case .mixerUnsure, .checkingOtherMixers: true
+        case .routing, .unreadable, .notOffered: false
+        }
+    }
+
+    /// Why the Soundcheck's USB Routing step couldn't check the routing, said after the signal; nil when it was read.
+    /// The step then warns instead of passing.
+    public static func notCheckedMessage(_ reading: Reading) -> String? {
+        let lead = "The USB routing wasn't checked:"
+        switch reading {
+        case .routing: return nil
+        case .unreadable(let why): return "\(lead) \(why)"
+        case .notOffered: return "\(lead) ShowRecorder can't read this Mixer's USB routing. The routing check shows how to check it on the Mixer."
+        case .mixerUnsure(let count):
+            return "\(lead) \(count) Mixers of this kind are on the network. Tap Find Mixers in Settings › Mixer Link, pick the one plugged in by USB, and run the Soundcheck again."
+        case .checkingOtherMixers:
+            return "\(lead) ShowRecorder is still looking for other Mixers of this kind on the network. Run the Soundcheck again in a few seconds."
+        }
+    }
+
+    /// One row per USB Channel the input sends, from the test Take alone.
+    public static func signalRows(usbChannelCount: Int, names: [Int: String], withSignal: Set<Int>?) -> [SignalRow] {
+        guard usbChannelCount > 0 else { return [] }
+        return (1...usbChannelCount).map { usb in
+            let name = names[usb]?.trimmingCharacters(in: .whitespaces) ?? ""
+            return SignalRow(usbChannel: usb, label: name.isEmpty ? "USB \(usb)" : "USB \(usb) \(name)", hadSignal: withSignal.map { $0.contains(usb) })
+        }
+    }
+
+    /// The Mixer's recording guide on showrecorder.app (`slug`, as the site names it), or the guides page; tagged like
+    /// Settings' Help link, so PostHog shows the visit came from the app.
+    public static func guideURL(slug: String?) -> URL {
+        let path = slug.map { "/guides/record/\($0)" } ?? "/guides/record"
+        return URL(string: "https://showrecorder.app\(path)?utm_source=app&utm_campaign=routing-check")!
+    }
+
     /// How many local inputs an X32 or M32 model has, from the model it names itself in `/xinfo`: 32 on the X32 and
     /// M32, 16 on the X32 Compact ("X32C"), Producer ("X32P") and Rack ("X32RACK") and the M32R. Nil for any other
     /// model, the X32 Core and M32C included: only the X32's model name has been seen from a real desk (#199).
