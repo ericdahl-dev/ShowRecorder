@@ -58,6 +58,19 @@ struct IncomingLinkWindowTests {
         #expect(plan([closed, minimized]) == .reuse(index: 1, deminiaturize: true))
     }
 
+    @Test("Once a link-launched app has finished launching, no record window means open one: the launch may skip it")
+    func afterLaunchNoWindow() {
+        #expect(IncomingLinkWindow.planAfterLaunch(windows: []) == .create)
+        #expect(IncomingLinkWindow.planAfterLaunch(windows: [settings]) == .create)
+        #expect(IncomingLinkWindow.planAfterLaunch(windows: [closed]) == .create)
+    }
+
+    @Test("Once launched with the record window up, the link reuses it and opens no second one")
+    func afterLaunchWindowUp() {
+        #expect(IncomingLinkWindow.planAfterLaunch(windows: [record]) == .reuse(index: 0, deminiaturize: false))
+        #expect(IncomingLinkWindow.planAfterLaunch(windows: [settings, record]) == .reuse(index: 1, deminiaturize: false))
+    }
+
     @Test("A minimized window is brought back up even if AppKit also reports it visible")
     func minimizedAndVisible() {
         let both = Window(isRecordWindow: true, isVisible: true, isMiniaturized: true)
