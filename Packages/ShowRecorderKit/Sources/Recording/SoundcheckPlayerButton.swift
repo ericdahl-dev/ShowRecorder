@@ -8,6 +8,13 @@ public struct SoundcheckPlayerButton: Sendable, Equatable {
     public let isEnabled: Bool
     /// Shown under the button only while it is disabled.
     public let caption: String?
+    /// Stop ShowRecorder's own Take playback before acting: SoundcheckPlayer is about to play. Never the recorder.
+    public let stopsPlaybackFirst: Bool
+    /// The note ShowRecorder shows, staying in the app, if the action fails.
+    public let failureMessage: String
+
+    public static let openFailedMessage = "Couldn't open SoundcheckPlayer."
+    public static let storeFailedMessage = "Couldn't open the App Store. Check your internet connection and try again."
 
     public static func make(
         installed: Bool, openOn: Bool, storeOn: Bool, platform: SoundcheckPlayerLink.Platform, folderName: String, takeBusy: Bool
@@ -15,13 +22,18 @@ public struct SoundcheckPlayerButton: Sendable, Equatable {
         let action = SoundcheckPlayerLink.decide(
             installed: installed, openOn: openOn, storeOn: storeOn, platform: platform, folderName: folderName)
         if action == .hidden { return nil }
-        let enabled = SoundcheckPlayerLink.isEnabled(takeBusy: takeBusy)
+        // Disabled, not hidden, during a Take: SoundcheckPlayer's audio session can interrupt the recording.
+        let enabled = !takeBusy
+        let opens: Bool
+        if case .open = action { opens = true } else { opens = false }
         return SoundcheckPlayerButton(
             action: action,
             title: installed ? "Play in SoundcheckPlayer" : "Get SoundcheckPlayer",
             systemImage: installed ? "play.circle" : "arrow.down.circle",
             isEnabled: enabled,
-            caption: enabled ? nil : "Not during a Take.")
+            caption: enabled ? nil : "Not during a Take.",
+            stopsPlaybackFirst: opens,
+            failureMessage: opens ? openFailedMessage : storeFailedMessage)
     }
 }
 

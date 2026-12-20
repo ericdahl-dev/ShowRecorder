@@ -15,7 +15,12 @@ struct ShowDetailView: View {
     @State private var savingTemplate = false
     @State private var templateName = ""
     @State private var playerInstalled = false
-    @State private var showingStorePage = false
+    /// The two availability levels, read once StoreKit has said whether this is TestFlight. Held here so the view
+    /// redraws when the answer arrives rather than whenever something else happens to change.
+    @State private var linkOpenOn = false
+    @State private var linkStoreOn = false
+    /// The button's action failed: say so under it until the next tap. ShowRecorder stays in front.
+    @State private var linkFailure: String?
     @Environment(\.openURL) private var openURL
     @Environment(\.scenePhase) private var scenePhase
     private let installedCheck = SoundcheckPlayerInstalledCheck.system
@@ -92,6 +97,8 @@ struct ShowDetailView: View {
         .task {
             // TestFlight is known only after StoreKit answers; a Debug build needs no answer.
             if !SoundcheckPlayerLinkAvailability.isOpenOnInThisBuild { await DemoSignalAvailability.resolveEnvironment() }
+            linkOpenOn = SoundcheckPlayerLinkAvailability.isOpenOnInThisBuild
+            linkStoreOn = SoundcheckPlayerLinkAvailability.isStoreOnInThisBuild
             playerInstalled = installedCheck.isInstalled()
         }
         // SoundcheckPlayer may have been installed while this app was in the background.
@@ -125,8 +132,8 @@ struct ShowDetailView: View {
     private var soundcheckPlayerButton: SoundcheckPlayerButton? {
         SoundcheckPlayerButton.make(
             installed: playerInstalled,
-            openOn: SoundcheckPlayerLinkAvailability.isOpenOnInThisBuild,
-            storeOn: SoundcheckPlayerLinkAvailability.isStoreOnInThisBuild,
+            openOn: linkOpenOn,
+            storeOn: linkStoreOn,
             platform: .current,
             folderName: show.name,
             takeBusy: model.takeBusy || SoundcheckPlayerButtonOverride.current.takeBusy)
@@ -135,31 +142,41 @@ struct ShowDetailView: View {
     @ViewBuilder private var soundcheckPlayerSection: some View {
         if let button = soundcheckPlayerButton {
             Section {
-                Button { perform(button.action) } label: { Label(button.title, systemImage: button.systemImage) }
-                    .disabled(!button.isEnabled)
-                    #if os(iOS)
-                    .sheet(isPresented: $showingStorePage) {
-                        SoundcheckPlayerStoreSheet(
-                            appID: SoundcheckPlayerLink.appID, campaignToken: SoundcheckPlayerLink.campaignToken,
-                            providerToken: SoundcheckPlayerLink.providerToken,
-                            onFinish: { showingStorePage = false },
-                            onFailure: { showingStorePage = false; openURL(SoundcheckPlayerLink.webStoreURL) })
-                    }
-                    #endif
+                Button { perform(button) } label: {
+                    Label(button.title, systemImage: button.systemImage)
+                        #if os(iOS)
+                        // In a List a Label's title doesn't take the disabled look by itself (it turned black while the
+                        // icon stayed blue): color the whole label, gray when disabled like Run Soundcheck.
+                        .foregroundStyle(button.isEnabled ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
+                        #endif
+                }
+                .disabled(!button.isEnabled)
             } footer: {
-                if let caption = button.caption { Text(caption) }
+                if let caption = button.caption {
+                    Text(caption)
+                } else if let linkFailure {
+                    Text(linkFailure)
+                }
             }
         }
     }
 
-    private func perform(_ action: SoundcheckPlayerLink.Action) {
-        switch action {
-        case .open(let url), .openStoreURL(let url): openURL(url)
-        case .showStorePage:
+    private func perform(_ button: SoundcheckPlayerButton) {
+        linkFailure = nil
+        // SoundcheckPlayer is about to play: stop this Show's playback first. The recorder is never touched here.
+        if button.stopsPlaybackFirst { model.player.stop(reason: "opened SoundcheckPlayer") }
+        let failed: @MainActor () -> Void = { linkFailure = button.failureMessage }
+        switch button.action {
+        case .open(let url), .openStoreURL(let url):
+            // Not accepted, e.g. SoundcheckPlayer is installed but doesn't declare its scheme yet: say so, stay here.
+            openURL(url) { accepted in if !accepted { failed() } }
+        case .showStorePage(let appID, let campaignToken, let providerToken):
             #if os(iOS)
-            showingStorePage = true
+            SoundcheckPlayerStorePage.present(
+                appID: appID, campaignToken: campaignToken, providerToken: providerToken, failed: failed)
             #else
-            openURL(SoundcheckPlayerLink.macStoreURL)
+            // The Mac gets `.openStoreURL`, never this.
+            failed()
             #endif
         case .hidden: break
         }

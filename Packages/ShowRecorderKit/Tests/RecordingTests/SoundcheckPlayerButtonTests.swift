@@ -29,13 +29,42 @@ struct SoundcheckPlayerButtonTests {
         #expect(make(installed: false, platform: .macOS)?.action == .openStoreURL(SoundcheckPlayerLink.macStoreURL))
     }
 
-    @Test("Disabled, not hidden, during a Take, with the caption")
-    func takeBusy() {
-        for installed in [true, false] {
-            let button = make(installed: installed, takeBusy: true)
-            #expect(button?.isEnabled == false)
-            #expect(button?.caption == "Not during a Take.")
+    /// Every input the decision reads, so the table below covers every button that can appear.
+    private static let decisionInputs: [(installed: Bool, openOn: Bool, storeOn: Bool, platform: SoundcheckPlayerLink.Platform)] =
+        [true, false].flatMap { installed in [true, false].flatMap { openOn in [true, false].flatMap { storeOn in
+            [SoundcheckPlayerLink.Platform.iOS, .macOS].map { (installed, openOn, storeOn, $0) } } } }
+
+    @Test("A Take disables every visible button, with the caption, and changes nothing else about it")
+    func takeBusyTable() {
+        for input in Self.decisionInputs {
+            let idle = make(installed: input.installed, openOn: input.openOn, storeOn: input.storeOn, platform: input.platform)
+            let busy = make(installed: input.installed, openOn: input.openOn, storeOn: input.storeOn, platform: input.platform,
+                            takeBusy: true)
+            // A Take never shows or hides the button: SoundcheckPlayer's audio session could interrupt it, so it is off.
+            #expect((idle == nil) == (busy == nil), "\(input)")
+            guard let idle, let busy else { continue }
+            #expect(idle.isEnabled && idle.caption == nil, "\(input)")
+            #expect(!busy.isEnabled && busy.caption == "Not during a Take.", "\(input)")
+            #expect(busy.action == idle.action && busy.title == idle.title && busy.systemImage == idle.systemImage, "\(input)")
         }
+    }
+
+    @Test("Only opening SoundcheckPlayer stops ShowRecorder's own playback first; the store page leaves it alone")
+    func stopsPlaybackFirst() {
+        #expect(make(installed: true)?.stopsPlaybackFirst == true)
+        #expect(make(installed: true, platform: .macOS)?.stopsPlaybackFirst == true)
+        #expect(make(installed: false, platform: .iOS)?.stopsPlaybackFirst == false)
+        #expect(make(installed: false, platform: .macOS)?.stopsPlaybackFirst == false)
+    }
+
+    @Test("If the action fails, the note says which: SoundcheckPlayer, or the App Store and the connection")
+    func failureMessage() {
+        let openFailed = "Couldn't open SoundcheckPlayer."
+        let storeFailed = "Couldn't open the App Store. Check your internet connection and try again."
+        #expect(make(installed: true)?.failureMessage == openFailed)
+        #expect(make(installed: true, platform: .macOS)?.failureMessage == openFailed)
+        #expect(make(installed: false, platform: .iOS)?.failureMessage == storeFailed)
+        #expect(make(installed: false, platform: .macOS)?.failureMessage == storeFailed)
     }
 
     @Test("Hidden when the rule is off")
@@ -51,6 +80,7 @@ struct SoundcheckPlayerButtonTests {
             let button = make(installed: installed, takeBusy: true)
             #expect(button?.title.contains("\u{2014}") == false)
             #expect(button?.caption?.contains("\u{2014}") == false)
+            #expect(button?.failureMessage.contains("\u{2014}") == false)
         }
     }
 }
