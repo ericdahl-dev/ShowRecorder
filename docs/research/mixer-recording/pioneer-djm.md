@@ -69,7 +69,7 @@ Pioneer uses the same send names on all six. Each name sits at the same place in
   - Mobile devices go to the rear MULTI I/O USB Type-A port ("Do not use a USB hub") [P-1 p.22-23].
   - The block diagram's outputs from the mix include "USB: DJM-REC" (with and without MIC) [P-1 p.93]. That's the stereo feed DJM-REC records.
   - The same port also sends to and returns from an FX app (MULTI I/O) [P-1 p.42-45].
-  - Per user reports, the A9 works driverless on iOS with djay. Another user in the same thread reported no input on an iPhone with a USB-C to Lightning cable: https://community.algoriddim.com/t/pioneer-djm-a9-class-compliant/19713 [S-1].
+  - An Algoriddim forum thread (https://community.algoriddim.com/t/pioneer-djm-a9-class-compliant/19713 [S-1]): posts 1-2 only assert the A9 is "class compliant", untested; post 21 says djay on iOS "doesn't work" with a USB-C to Lightning cable; post 22 says "You have to use a Mfi apple camera kit adapter"; post 23 (same user) says "you are golden! Thank you!". No post says which A9 port, and the manual says not to connect mobile devices to the Type-B/C ports. djay is a stereo DJ app, not multitrack.
 - **Rate:** "Sampling rate ... 96 kHz"; A/D 32-bit for channels; master/booth/rec/send D/A 32-bit [P-1 p.89]. The USB stream's rate and word length aren't stated. The SAMPLING RATE setting (44.1/48/88.2/96 kHz) is for DIGITAL MASTER OUT [P-1 p.76].
 - **Power:** "USB Type-A ... Power supply 5 V / 2.1 A or less" [P-1 p.91]. Pioneer doesn't say it charges a phone. The computer ports list no power figure.
 
@@ -204,7 +204,7 @@ List these plainly in a guide, or leave them out:
 - **Class compliance, every model:** no Pioneer source calls a DJM class compliant.
   - The A9 manual installs no audio driver on a Mac [P-1 p.13], but that isn't a class-compliance statement.
   - The other five install a Mac audio driver.
-  - Per user reports, the A9 works on iOS [S-1], with conflicting results.
+  - A user thread [S-1] disagrees about djay on iOS with the A9; it names no port and tests no multitrack.
   - Untested by us.
 - **iPhone/iPad multitrack, every model:** not supported in any Pioneer text. The A9 manual forbids mobile devices on its computer ports [P-1 p.22]. A powered-hub test (#364) would be against that instruction.
 - **USB sample rate and word length:**
