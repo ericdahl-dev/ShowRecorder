@@ -145,12 +145,81 @@ struct RoutingCheckTests {
 
     @Test("X Air: anything else off the standard routing is listed once, by USB Channel")
     func xAirDiffers() {
-        // USB 3 from bus 1; USB 9 from channel 9 but after the EQ, still before the fader.
-        let report = RoutingCheck.judge(Self.xAirStandard(changing: [3: (26, 0), 9: (8, 4)]))
-        #expect(report.problems == [.init(kind: .differs, usbChannels: [3, 9],
-                                          message: "USB 3 and 9 differ from the standard multitrack routing.")])
-        #expect(RoutingCheck.judge(Self.xAirStandard(changing: [9: (8, 4)])).problems.map(\.message)
-            == ["USB 9 differs from the standard multitrack routing."])
+        // USB 3 from bus 1; USB 4 from channel 5 at AIN: the wrong input.
+        let report = RoutingCheck.judge(Self.xAirStandard(changing: [3: (26, 0), 4: (4, 0)]))
+        #expect(report.problems == [.init(kind: .differs, usbChannels: [3, 4],
+                                          message: "USB 3-4 differ from the standard multitrack routing.")])
+        #expect(RoutingCheck.judge(Self.xAirStandard(changing: [3: (26, 0)])).problems.map(\.message)
+            == ["USB 3 differs from the standard multitrack routing."])
+        // The wrong input at a pre-fader tap still differs, and isn't a note.
+        let wrongAtPre = RoutingCheck.judge(Self.xAirStandard(changing: [4: (4, 8)]))
+        #expect(wrongAtPre.problems.map(\.kind) == [.differs])
+        #expect(wrongAtPre.notes.isEmpty)
+    }
+
+    // MARK: Notes: off the standard, but records fine
+
+    @Test("X Air: the right input at a tap before the fader that doesn't follow the mute is a note, not a problem",
+          arguments: [(2, "IN"), (4, "PREEQ"), (6, "POSTEQ"), (8, "PRE")])
+    func xAirPreFaderTapIsANote(tap: Int, name: String) {
+        let all = RoutingCheck.judge(.xAir(XAirUSBRouting(sends: Dictionary(uniqueKeysWithValues: (1...18).map {
+            ($0, XAirUSBRouting.Send(source: $0 - 1, tap: tap))
+        }))))
+        #expect(all.problems.isEmpty)
+        #expect(all.cantCheck.isEmpty)
+        #expect(all.notes == [.init(kind: .otherTap, usbChannels: Array(1...18), message: "USB 1-18 use the \(name) tap; the standard is AIN.")])
+        #expect(all.isFine)
+        let one = RoutingCheck.judge(Self.xAirStandard(changing: [3: (2, tap)]))
+        #expect(one.notes.map(\.message) == ["USB 3 uses the \(name) tap; the standard is AIN."])
+        #expect(one.isFine)
+    }
+
+    @Test("X Air: a mix of taps gives one note per tap, in the Mixer's order, beside any problems")
+    func xAirMixedTaps() {
+        let report = RoutingCheck.judge(Self.xAirStandard(changing: [1: (0, 8), 2: (1, 8), 5: (4, 2), 7: (6, 10), 9: (8, 9), 12: (11, 6)]))
+        #expect(report.notes.map(\.message) == [
+            "USB 5 uses the IN tap; the standard is AIN.",
+            "USB 12 uses the POSTEQ tap; the standard is AIN.",
+            "USB 1-2 use the PRE tap; the standard is AIN.",
+        ])
+        #expect(report.problems.map(\.kind) == [.afterFader, .followsMute])
+        #expect(!report.isFine)
+    }
+
+    @Test("X Air: POST and the +M taps are still problems, never notes", arguments: [1, 3, 5, 7, 9, 10])
+    func xAirMuteAndPostStillFlagged(tap: Int) {
+        let report = RoutingCheck.judge(Self.xAirStandard(changing: [5: (4, tap)]))
+        #expect(report.notes.isEmpty)
+        #expect(report.problems.map(\.kind) == [tap == 10 ? .afterFader : .followsMute])
+        #expect(!report.isFine)
+    }
+
+    @Test("X Air: the main mix on USB 17-18 at another tap before the main fader is a note against its own standard tap")
+    func xAirMainMixOtherTap() {
+        let report = RoutingCheck.judge(Self.xAirStandard(lastTwo: .mainMix, changing: [17: (36, 4), 18: (37, 4)]), lastTwo: .mainMix)
+        #expect(report.problems.isEmpty)
+        #expect(report.notes.map(\.message) == ["USB 17-18 use the PREEQ tap; the standard is PRE."])
+        #expect(report.isFine)
+    }
+
+    @Test("X32: user outs carrying the right Local In are a note, not a problem")
+    func x32UserOutsOnTheRightInput() {
+        let routing = X32CardRouting(cardBlocks: [0: 0, 1: 1, 2: 2, 3: 29], userOuts: Dictionary(uniqueKeysWithValues: (25...32).map { ($0, $0) }))
+        let report = RoutingCheck.judge(.x32(routing), localInputs: 32)
+        #expect(report.problems.isEmpty)
+        #expect(report.cantCheck.isEmpty)
+        #expect(report.notes == [.init(kind: .throughUserOuts, usbChannels: Array(25...32),
+                                       message: "USB 25-32 go through user outs 25-32; the standard takes Local In 25-32 directly.")])
+        #expect(report.isFine)
+        // User outs 1-8 on block 1-8, carrying local inputs 1-8.
+        let low = X32CardRouting(cardBlocks: [0: 26, 1: 1, 2: 2, 3: 3], userOuts: [1: 1, 2: 2, 3: 3, 4: 4, 5: 5, 6: 6, 7: 7, 8: 30])
+        let lowReport = RoutingCheck.judge(.x32(low), localInputs: 32)
+        #expect(lowReport.notes.map(\.message) == ["USB 1-7 go through user outs 1-7; the standard takes Local In 1-7 directly."])
+        // A user out on the wrong input still differs.
+        #expect(lowReport.problems == [.init(kind: .differs, usbChannels: [8], message: "USB 8 differs from the standard multitrack routing.")])
+        let single = X32CardRouting(cardBlocks: [0: 26, 1: 1, 2: 2, 3: 3], userOuts: [1: 1, 2: 3, 3: 4, 4: 5, 5: 6, 6: 7, 7: 8, 8: 9])
+        #expect(RoutingCheck.judge(.x32(single), localInputs: 32).notes.map(\.message)
+            == ["USB 1 goes through user out 1; the standard takes Local In 1 directly."])
     }
 
     @Test("X32: a block of card outputs on another bank than the local inputs differs from the standard")
@@ -183,8 +252,9 @@ struct RoutingCheckTests {
             "USB 25: can't check on X32 yet whether it carries the main mix or is taken after the fader.",
         ])
         // USB 26-32 carry local inputs 26-32 through user outs: the same signal, by another route than the standard's.
-        #expect(report.problems == [.init(kind: .differs, usbChannels: Array(26...32),
-                                          message: "USB 26-32 differ from the standard multitrack routing.")])
+        #expect(report.problems.isEmpty)
+        #expect(report.notes.map(\.message) == ["USB 26-32 go through user outs 26-32; the standard takes Local In 26-32 directly."])
+        #expect(!report.isFine)
     }
 
     // MARK: X32 with 16 local inputs
