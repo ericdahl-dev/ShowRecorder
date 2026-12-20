@@ -146,7 +146,7 @@ struct RoutingCheckView: View {
                             // Several Mixers of this kind (#1018): pick the USB one here, then read again.
                             FindMixersRow(model: model, disabled: model.takeBusy)
                             Button("Check Again") {
-                                Task { self.outcome = await model.routingCheckNow() }
+                                Task { self.outcome = await model.routingCheckNow(keepingSignalOf: outcome) }
                             }
                             .disabled(model.takeBusy)
                         } else {
