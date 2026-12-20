@@ -667,6 +667,10 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
+				"LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]" = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
 				PRODUCT_BUNDLE_IDENTIFIER = dev.ericdahl.ShowRecorder;
 				PROVISIONING_PROFILE_SPECIFIER = "$(APP_PROFILE_NAME)";
 				SDKROOT = auto;
@@ -707,6 +711,10 @@
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
+				);
+				"LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]" = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = dev.ericdahl.ShowRecorder;
 				PROVISIONING_PROFILE_SPECIFIER = "$(APP_PROFILE_NAME)";

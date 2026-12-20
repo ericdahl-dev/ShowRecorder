@@ -75,6 +75,9 @@ if [ $mac = 1 ]; then
   # The Mac App Store refuses an upload without a category or without the App Sandbox.
   [ -n "$(read_key LSApplicationCategoryType)" ] && ok "LSApplicationCategoryType = $(read_key LSApplicationCategoryType)" \
     || bad "LSApplicationCategoryType is missing (the Mac App Store needs it)"
+  # Every @rpath framework must resolve from the main binary's LC_RPATH entries; the iOS layout's
+  # @executable_path/Frameworks found nothing in a Mac app, which crashed at launch (Sentry.framework, #1354).
+  if python3 scripts/check_rpaths.py "$app"; then ok "every @rpath framework resolves from the app's LC_RPATH entries"; else bad "the Mac app can't find its frameworks at launch (see above)"; fi
   # An unsigned build is still ad hoc (linker) signed on Apple silicon, with no entitlements.
   if codesign -dvv "$app" 2>&1 | grep -q '^Authority='; then
     codesign -d --entitlements - --xml "$app" 2>/dev/null | grep -q 'com.apple.security.app-sandbox</key><true/>' \
