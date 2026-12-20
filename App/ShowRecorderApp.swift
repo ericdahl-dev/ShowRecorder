@@ -68,8 +68,8 @@ struct ShowRecorderApp: App {
     private var windowScene: some Scene {
         #if os(macOS)
         // One window: a second one would share this model, and closing it would stand down the recorder, so File >
-        // New Window is removed (see `takeCommands`).
-        WindowGroup {
+        // New Window is removed (see `takeCommands`), and incoming links go to `QuitGuard`, which reuses this window.
+        WindowGroup(id: QuitGuard.recordWindowID) {
             RecordScreen(model: model)
                 .showRecorderAppearance(model.appearance)
                 // Crash reports and usage (ADR 0007): once per run.
@@ -89,12 +89,11 @@ struct ShowRecorderApp: App {
                         }
                     }
                 }
-                .incomingLinks()
+                .modifier(RecordWindowLinks())
         }
-        // A `showrecorder://` link must never open a second window: the open window takes it (its view prefers every
-        // event, see `incomingLinks`), and the scene takes it only when no window is open, so the link opens the one
-        // window. Without this, a WindowGroup can answer a link with a new window.
-        .handlesExternalEvents(matching: ["*"])
+        // No `handlesExternalEvents` or `onOpenURL` here: on the Mac a link goes to `QuitGuard.application(_:open:)`.
+        // Routed to this WindowGroup instead, every link opened another window, even with the open window preferring
+        // all events (stack #1445, checked on a Mac).
         .defaultSize(width: 1100, height: 720)
         #else
         WindowGroup {
@@ -109,26 +108,34 @@ struct ShowRecorderApp: App {
     }
 }
 
+#if os(macOS)
+/// Lets `QuitGuard` find the record window (to reuse it for an incoming link) and open it again once it was closed.
+private struct RecordWindowLinks: ViewModifier {
+    @Environment(\.openWindow) private var openWindow
+
+    func body(content: Content) -> some View {
+        content
+            .background(RecordWindowTag())
+            .onAppear {
+                let openWindow = openWindow
+                QuitGuard.openRecordWindow = { openWindow(id: QuitGuard.recordWindowID) }
+            }
+    }
+}
+#else
 private extension View {
-    /// Incoming `showrecorder://` links (Eric, 2026-12-19) only bring ShowRecorder to the front. `IncomingLink` reads
-    /// no path or query, so a link never starts, stops or arms a Take, changes a setting or touches a file. The window
-    /// showing this view claims every link, so an open window takes it rather than a new one.
+    /// Incoming `showrecorder://` links (Eric, 2026-12-19) only bring ShowRecorder to the front, which iOS does itself
+    /// on opening the link. `IncomingLink` reads no path or query, so a link never starts, stops or arms a Take,
+    /// changes a setting or touches a file. The window showing this view claims every link. (On the Mac, `QuitGuard`
+    /// takes links instead.)
     func incomingLinks() -> some View {
         handlesExternalEvents(preferring: ["*"], allowing: ["*"])
             .onOpenURL { url in
                 switch IncomingLink.action(for: url) {
-                case .bringToFront:
-                    #if os(macOS)
-                    // Opening the link activates the app; a minimized window also comes back up.
-                    NSApplication.shared.activate()
-                    for window in NSApplication.shared.windows where window.isMiniaturized && window.canBecomeMain {
-                        window.deminiaturize(nil)
-                    }
-                    #endif
-                // iOS brings the app forward itself.
-                case .ignore:
+                case .bringToFront, .ignore:
                     break
                 }
             }
     }
 }
+#endif
