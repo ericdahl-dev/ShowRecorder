@@ -15,9 +15,22 @@ struct IncomingLinkTests {
         #expect(IncomingLink.Action.allCases == [.bringToFront, .ignore])
     }
 
-    @Test("The scheme is showrecorder")
-    func scheme() {
-        #expect(IncomingLink.scheme == "showrecorder")
+    @Test("The app's Info.plist registers exactly the scheme these links answer to, and asks about SoundcheckPlayer's only")
+    func declaredInInfoPlist() throws {
+        // The checked-in App/Info.plist, which xcodegen writes from project.yml: a scheme renamed on one side only would
+        // leave links from SoundcheckPlayer going nowhere, or the installed check always false.
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent()
+        let data = try Data(contentsOf: root.appendingPathComponent("App/Info.plist"))
+        let plist = try #require(try PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any])
+        let urlTypes = try #require(plist["CFBundleURLTypes"] as? [[String: Any]])
+        let declared = urlTypes.flatMap { $0["CFBundleURLSchemes"] as? [String] ?? [] }
+        #expect(declared == [IncomingLink.scheme])
+        for scheme in declared {
+            #expect(try action("\(scheme)://") == .bringToFront)
+        }
+        #expect(plist["LSApplicationQueriesSchemes"] as? [String] == [SoundcheckPlayerLink.scheme])
     }
 
     @Test("Our scheme, in any letter case, brings the app forward",
