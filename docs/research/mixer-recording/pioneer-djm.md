@@ -204,7 +204,7 @@ List these plainly in a guide, or leave them out:
 - **Class compliance, every model:** no Pioneer source calls a DJM class compliant.
   - The A9 manual installs no audio driver on a Mac [P-1 p.13], but that isn't a class-compliance statement.
   - The other five install a Mac audio driver.
-  - A user thread [S-1] disagrees about djay on iOS with the A9; it names no port and tests no multitrack.
+  - A user thread [S-1]: djay on iOS with the A9 fails over a USB-C to Lightning cable, then works through Apple's camera adapter; it names no port and tests no multitrack.
   - Untested by us.
 - **iPhone/iPad multitrack, every model:** not supported in any Pioneer text. The A9 manual forbids mobile devices on its computer ports [P-1 p.22]. A powered-hub test (#364) would be against that instruction.
 - **USB sample rate and word length:**
