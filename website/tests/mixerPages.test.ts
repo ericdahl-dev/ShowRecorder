@@ -30,13 +30,13 @@ describe("the X32 and M32 page", () => {
     expect(x32Page).toMatch(/Ethernet/);
   });
 
-  // #482 B: said plainly, near the top, as its own callout: only an emulator so far.
-  it("says near the top that it was tested only against an emulator, and to try it first at a rehearsal or beside the usual recorder", () => {
+  // #482 B, updated 2026-12-20: said plainly, near the top, as its own callout: run on real desks.
+  it("says near the top that it has been run on real desks, beside the usual setup the first time out", () => {
     const callout = x32Page.match(/^> .+$/m)?.[0] ?? "";
     expect(x32Page.indexOf(callout)).toBeLessThan(x32Page.indexOf("## What you get"));
-    expect(callout).toMatch(/emulator/);
-    expect(callout).toMatch(/rehearsal/);
-    expect(callout).toMatch(/usual recorder/);
+    expect(callout).toMatch(/real desks/);
+    expect(callout).toMatch(/usual setup/);
+    expect(callout).toMatch(/which USB card/);
   });
 
   it("says setup should show 32 USB Channels, and to tell us if it doesn't", () => {
@@ -125,7 +125,7 @@ describe("mixer page structure", () => {
 
 describe("mixer page screenshots", () => {
   // No caption under a picture (the site's design rules): each screenshot's alt text describes it, and anything a
-  // reader must see, like the X32 emulator note, is a sentence before it.
+  // reader must see is a sentence before it.
   it("the XR18 page shows the recording screen and the Mixer Link settings, with no caption", () => {
     expect(xr18Page).toMatch(/<Screenshot shot=\{SHOTS\.heroPhone\}/);
     expect(xr18Page).toMatch(/<Screenshot shot=\{SHOTS\.mixerLink\}/);
@@ -133,11 +133,12 @@ describe("mixer page screenshots", () => {
     expect(xr18Page).not.toMatch(/figcaption/);
   });
 
-  it("the X32 page shows its one screenshot, the files named from the mixer, in the hero, and says there it was made against an emulator", () => {
+  it("the X32 page shows its one screenshot, the files named from the mixer, in the hero", () => {
     const page = readFileSync(path.join(ROOT, "app", "mixers", "x32", "page.tsx"), "utf8");
     const hero = page.slice(page.indexOf("<MixerHero"), page.indexOf("/>", page.indexOf("<MixerHero")));
     expect(hero).toMatch(/shot=\{SHOTS\.x32Files\}/);
-    expect(hero).toMatch(/note="[^"]*emulator[^"]*"/);
+    expect(hero).toMatch(/note="32 files named from the mixer"/);
+    expect(hero).not.toMatch(/emulator/);
     expect(x32Page).not.toMatch(/<figure/);
     expect(x32Page).not.toMatch(/figcaption/);
   });

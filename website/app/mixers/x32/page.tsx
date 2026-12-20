@@ -35,7 +35,7 @@ export default function X32Page() {
       <MixerHero
         campaign="site-x32"
         shot={SHOTS.x32Files}
-        note="32 files named from the mixer, made against an X32 emulator"
+        note="32 files named from the mixer"
         eyebrow="Behringer X32 and Midas M32"
         title="X32 and M32 multitrack recording on iPhone and iPad"
         lede="Every USB Channel of the mixer straight to your iPhone or iPad: one WAV file per channel, named after the channel on the mixer. No laptop at front of house."
@@ -50,7 +50,7 @@ export default function X32Page() {
 function Close() {
   return (
     <GetBand title="Record your X32 or M32" campaign="site-x32-footer">
-      X32 and M32 recording is in ShowRecorder on the App Store. Try it at a rehearsal first, and tell us how it goes.
+      X32 and M32 recording is in ShowRecorder on the App Store, run on real desks. Record a rehearsal or a show, and tell us how it goes.
     </GetBand>
   );
 }

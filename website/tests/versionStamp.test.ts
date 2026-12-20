@@ -29,8 +29,8 @@ describe("current versions from the changelog", () => {
 });
 
 describe("the X32 page description", () => {
-  it("says it is tested against an emulator so far", () => {
-    expect(PAGES.mixersX32.description).toMatch(/tested against an emulator so far/);
+  it("says it is run on real desks", () => {
+    expect(PAGES.mixersX32.description).toMatch(/run on real desks/);
   });
 });
 

@@ -63,12 +63,12 @@ describe("the best-app facts", () => {
     expect(APP_ROWS.find((r) => r.id === "studiomini")?.inputs).toBe(NOT_STATED);
   });
 
-  it("states ShowRecorder's limits: names need Pro, X32 only against an emulator", () => {
+  it("states ShowRecorder's limits: names need Pro, X32 and M32 run on real desks", () => {
     const sr = APP_ROWS.find((r) => r.id === "showrecorder")!;
     expect(sr.price).toContain(PRO_PRICE_TEXT);
     expect(sr.price).toMatch(/launch price/);
     expect(sr.names).toMatch(/Pro/);
-    expect(sr.names).toMatch(/X32[^.]*emulator/);
+    expect(sr.names).toMatch(/X32[^.]*real desks/);
     expect(sr.inputs).toMatch(/18 XR18 channels/);
     expect(sr.editing).toMatch(/^No/);
   });
@@ -164,8 +164,8 @@ describe("the best-app page", () => {
     expect(page).not.toMatch(/at no cost:\*\* ShowRecorder's Free tier or MultiTrack DAW/);
   });
 
-  it("says ShowRecorder's X32 support is tested only against an emulator", () => {
-    expect(section("No laptop at a gig")).toMatch(/X32[^.]*emulator/);
+  it("says ShowRecorder's X32 and M32 support has been run on real desks", () => {
+    expect(section("No laptop at a gig")).toMatch(/X32[^.]*real desks/);
   });
 
   it("links the mixer guides hub, the no-laptop guide and /compare", () => {

@@ -59,7 +59,7 @@ export const APP_ROWS: readonly AppRow[] = [
     platforms:
       "iPhone and iPad. Its listing also shows a Mac with Apple silicon (an iPad app, not verified for macOS) and Apple Vision, plus a native Mac app in a public TestFlight beta.",
     names:
-      "With Pro, from an XR18 or MR18 and an X32 or M32 (Mixer Link); Free numbers the files. The X32 has been tested only against an emulator so far.",
+      "With Pro, from an XR18 or MR18 and an X32 or M32 (Mixer Link); Free numbers the files. The X32 and M32 support has been run on real desks.",
     editing: "No. It records; you edit in a DAW afterward.",
   },
   {
