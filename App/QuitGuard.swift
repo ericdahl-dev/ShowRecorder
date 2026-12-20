@@ -38,7 +38,7 @@ final class QuitGuard: NSObject, NSApplicationDelegate {
             },
             recordWindowHasAppeared: Self.openRecordWindow != nil)
         switch plan {
-        case let .reuse(index, deminiaturize):
+        case .reuse(let index, let deminiaturize):
             if deminiaturize { windows[index].deminiaturize(nil) }
             windows[index].makeKeyAndOrderFront(nil)
         case .create:
