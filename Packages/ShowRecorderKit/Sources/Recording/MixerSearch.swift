@@ -49,8 +49,11 @@ public enum MixerSearch {
     }
 
     /// The notes Find Mixers shows for networks with only a self-assigned address, which are never scanned: ShowKit's
-    /// approved wording (a router or switch with DHCP is needed). None with the rule off.
+    /// approved wording (a router or switch with DHCP is needed). Each note once, in the plan's order: two adapters with
+    /// the same label read the same, and Find Mixers keys the notes by their text. None with the rule off.
     public static func notes(for plan: ScanPlan, everyNetwork: Bool) -> [String] {
-        everyNetwork ? plan.linkLocalOnly.map(\.noUsableAddressNote) : []
+        guard everyNetwork else { return [] }
+        var seen: Set<String> = []
+        return plan.linkLocalOnly.map(\.noUsableAddressNote).filter { seen.insert($0).inserted }
     }
 }

@@ -106,6 +106,14 @@ struct MixerSearchTests {
         #expect(MixerSearch.notes(for: Self.everyNetwork, everyNetwork: false).isEmpty)
     }
 
+    @Test("Two self-assigned networks with the same label give one note, so Find Mixers never lists a note twice")
+    func notesDeduplicated() {
+        let other = NetworkInterface(name: "en4", kind: .wiredEthernet, address: "169.254.3.9", netmask: "255.255.0.0", label: "USB Ethernet")
+        let wifi = NetworkInterface(name: "en0", kind: .wifi, address: "169.254.7.1", netmask: "255.255.0.0", label: "Wi-Fi")
+        let plan = ScanPlan(linkLocalOnly: [Self.selfAssigned, other, wifi])
+        #expect(MixerSearch.notes(for: plan, everyNetwork: true) == [Self.selfAssigned.noUsableAddressNote, wifi.noUsableAddressNote])
+    }
+
     @Test("No note when every network has a usable address")
     func noNotes() {
         #expect(MixerSearch.notes(for: ScanPlan(networks: Self.everyNetwork.networks), everyNetwork: true).isEmpty)
