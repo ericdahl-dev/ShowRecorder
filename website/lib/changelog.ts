@@ -17,10 +17,9 @@ export const RELEASES: readonly Release[] = [
     version: "1.3.6",
     date: "2026-12-20",
     channel: "TestFlight beta",
-    summary: "The Mac app opens again, and two Trial fixes.",
+    summary: "The Mac app opens again, and a Trial fix.",
     changes: [
-      "The Mac app crashed at launch in 1.3.3 to 1.3.5. It opens again.",
-      "A pack owner who never started the Trial is offered it when the app opens, as in Settings.",
+      "The Mac app crashed at launch in 1.3.3 to 1.3.5. This build fixes it.",
       "Ending a Show while the Trial runs no longer brings up the Pro offer.",
     ],
   },
