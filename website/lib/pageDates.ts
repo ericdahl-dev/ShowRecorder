@@ -40,7 +40,7 @@ export const PAGE_DATES: Record<string, string> = {
   "/guides/record/xr12-xr16-mr12": "2026-12-12",
   "/guides/record/xr18": "2026-12-12",
   "/guides/record/yamaha-dm3": "2026-12-12",
-  "/guides/record/yamaha-mg-xu": "2026-12-12",
+  "/guides/record/yamaha-mg-xu": "2026-12-19",
   "/guides/record/yamaha-mgx": "2026-12-12",
   "/guides/record/yamaha-tf": "2026-12-12",
   "/guides/record/zoom-l12": "2026-12-12",
