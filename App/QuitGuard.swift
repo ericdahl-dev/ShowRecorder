@@ -8,10 +8,11 @@ import SwiftUI
 /// Command-Q (or Quit from the Dock) during a Take asks "Stop the Take?" first, as closing the window does.
 /// Keep Going cancels the quit; Stop Take ends the Take and quits (see `TakeSequencer.quitRequested`).
 ///
-/// It also takes every incoming `showrecorder://` link (`application(_:open:)`). The intent: with the delegate
-/// answering links, SwiftUI no longer hands them to the WindowGroup, which answered each one with another record
-/// window (stack #1445; a second window shares the model, shows the same Take and asks to stop it once per window).
-/// That rests on reported SwiftUI behavior, not on Apple's docs, so a real-Mac check of the stack confirms it.
+/// It also takes every incoming `showrecorder://` link, by answering the Get URL Apple Event itself
+/// (`installLinkHandler`). SwiftUI's own handler answered each link with another WindowGroup window, even with the
+/// delegate implementing `application(_:open:)` and the open window preferring every event (checked on a Mac,
+/// stack #1445); a second window shares the model, shows the same Take and asks to stop it once per window. With
+/// this handler in place SwiftUI never sees the link, so it opens no window for it.
 final class QuitGuard: NSObject, NSApplicationDelegate {
     /// Set by the app once its model exists.
     @MainActor static weak var model: RecordScreenModel?
@@ -22,27 +23,63 @@ final class QuitGuard: NSObject, NSApplicationDelegate {
     /// Opens the record window. Set when the first one appears, so it is nil while the app is still launching.
     @MainActor static var openRecordWindow: (() -> Void)?
 
+    /// Before launch finishes, so a link that launches the app comes here too (AppKit delivers it after this).
+    @MainActor
+    func applicationWillFinishLaunching(_ notification: Notification) {
+        installLinkHandler()
+    }
+
+    /// Again once launched, in case SwiftUI put its own handler back in between.
+    @MainActor
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        installLinkHandler()
+    }
+
+    /// Replaces whatever handler the Get URL Apple Event had (SwiftUI's), so links come only to `handleGetURL`.
+    @MainActor
+    private func installLinkHandler() {
+        NSAppleEventManager.shared().setEventHandler(
+            self, andSelector: #selector(handleGetURL(_:withReplyEvent:)),
+            forEventClass: AEEventClass(kInternetEventClass), andEventID: AEEventID(kAEGetURL))
+    }
+
+    @objc private func handleGetURL(_ event: NSAppleEventDescriptor, withReplyEvent reply: NSAppleEventDescriptor) {
+        let url = event.paramDescriptor(forKeyword: keyDirectObject)?.stringValue.flatMap { URL(string: $0) }
+        MainActor.assumeIsolated { Self.open(url.map { [$0] } ?? []) }
+    }
+
+    /// Kept in case a link ever reaches the delegate this way: the same handling.
+    @MainActor
+    func application(_ application: NSApplication, open urls: [URL]) {
+        Self.open(urls)
+    }
+
     /// A `showrecorder://` link only brings ShowRecorder to the front (`IncomingLink`): it never starts, stops or arms
     /// a Take. The one record window comes forward (back up if minimized), and one opens only if none is left.
     @MainActor
-    func application(_ application: NSApplication, open urls: [URL]) {
+    private static func open(_ urls: [URL]) {
         guard urls.contains(where: { IncomingLink.action(for: $0) == .bringToFront }) else { return }
+        let application = NSApplication.shared
         application.unhide(nil)
         application.activate()
         let windows = application.windows
         let plan = IncomingLinkWindow.plan(
             windows: windows.map {
                 IncomingLinkWindow.Window(
-                    isRecordWindow: Self.recordWindows.contains($0), isVisible: $0.isVisible,
+                    isRecordWindow: recordWindows.contains($0), isVisible: $0.isVisible,
                     isMiniaturized: $0.isMiniaturized)
             },
-            recordWindowHasAppeared: Self.openRecordWindow != nil)
+            recordWindowHasAppeared: openRecordWindow != nil)
+        #if DEBUG
+        // For checking on a Mac: log stream --predicate 'eventMessage CONTAINS "Incoming link"'
+        NSLog("Incoming link: %@ windows, plan %@", "\(windows.count)", "\(plan)")
+        #endif
         switch plan {
         case .reuse(let index, let deminiaturize):
             if deminiaturize { windows[index].deminiaturize(nil) }
             windows[index].makeKeyAndOrderFront(nil)
         case .create:
-            Self.openRecordWindow?()
+            openRecordWindow?()
         case .waitForLaunch:
             // A link that launched the app: the launch opens the record window itself.
             break

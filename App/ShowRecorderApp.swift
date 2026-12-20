@@ -91,9 +91,9 @@ struct ShowRecorderApp: App {
                 }
                 .modifier(RecordWindowLinks())
         }
-        // No `handlesExternalEvents` or `onOpenURL` here: on the Mac a link goes to `QuitGuard.application(_:open:)`.
-        // Routed to this WindowGroup instead, every link opened another window, even with the open window preferring
-        // all events (stack #1445, checked on a Mac).
+        // No `handlesExternalEvents` or `onOpenURL` here: on the Mac `QuitGuard` answers the Get URL Apple Event
+        // itself. Routed to this WindowGroup instead, every link opened another window, even with the open window
+        // preferring all events (stack #1445, checked on a Mac).
         .defaultSize(width: 1100, height: 720)
         #else
         WindowGroup {
