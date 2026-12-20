@@ -743,8 +743,11 @@ public final class Recorder {
         }
         switch await releaseFromDevice(show: show, take: take) {
         case .released:
-            // As `TakeDeleter` does: the Device's report and projects no longer list the Take.
-            Show.refreshExtras(showFolder: deviceFolder.appending(path: show, directoryHint: .isDirectory), allowed: allowsProExtras)
+            // As `TakeDeleter` does: the Device's report and projects no longer list the Take. Through the one writer, off the
+            // main thread, as every other rewrite of a Show's extras (#1325).
+            let copy = Show(name: show, folder: deviceFolder.appending(path: show, directoryHint: .isDirectory), takeCount: 0)
+            let write = reportWriter
+            await runOffPool { write(copy, allowsProExtras) }
             return .init(deleted: [.device], failed: [])
         case .kept(let reasons): return refuse(reasons)
         case .stopped: return refuse(["A Take started, so nothing was deleted."])
@@ -1666,17 +1669,23 @@ public final class Recorder {
 
     /// Rewrites the Show report and Reaper project by `Show.refreshExtras`' rule: each one when the last Take's allowance
     /// includes it (Pro or Trial), or when it is already there. Before the first Take of a launch there is no Take's
-    /// allowance, so the License's answer now decides (`extrasAllowed`, #1414). Never during a Take: a Repair that finishes mid-Take leaves them for its end (#320).
-    /// A Copy Stop gave up on is skipped.
+    /// allowance, so the License's answer now decides (`extrasAllowed`, #1414). Never during a Take: a Repair that finishes
+    /// mid-Take leaves them for its end (#320). A Copy Stop gave up on is skipped. For a move and the launch's recoveries;
+    /// the writing runs off the main thread, after any earlier rewrite (`waitForRepair` waits for it), as a Repair's does (#1325).
     func regenerateReports(skipping skipped: Set<DestinationKind> = []) {
         guard let job = reportJob(skipping: skipped, whileFinishing: true) else { return }
-        for copy in job.copies { reportWriter(copy, job.allowed) }
+        writeReportsOffMain(job)
     }
 
-    /// The same rewrite for a Repair that has finished, off the main thread and one at a time: a Drive that hangs (one Stop
-    /// didn't know about) can't block the UI, and two rewrites never overlap (#588).
+    /// The same rewrite for a Repair that has finished, which is never made while a Take is being saved.
     func regenerateReportsOffMain(skipping skipped: Set<DestinationKind>) {
         guard let job = reportJob(skipping: skipped, whileFinishing: false) else { return }
+        writeReportsOffMain(job)
+    }
+
+    /// Writes a rewrite off the main thread and one at a time: a Drive that hangs (one Stop didn't know about) can't block
+    /// the UI, and two rewrites never overlap (#588).
+    private func writeReportsOffMain(_ job: (copies: [Show], allowed: Bool)) {
         let previous = reportTask, write = reportWriter, limit = reportWaitLimit
         reportTask = Task {
             // One that hangs on a Drive holds the next only for a while: they all rewrite the same files.
