@@ -736,9 +736,7 @@ public final class Recorder {
         case .released:
             // As `TakeDeleter` does: the Device's report and projects no longer list the Take. Through the one writer, off the
             // main thread, as every other rewrite of a Show's extras (#1325).
-            let copy = Show(name: show, folder: deviceFolder.appending(path: show, directoryHint: .isDirectory), takeCount: 0)
-            let write = reportWriter
-            await runOffPool { write(copy, allowsProExtras) }
+            await extras.refreshNow(showFolder: deviceFolder.appending(path: show, directoryHint: .isDirectory), allowed: allowsProExtras)
             return .init(deleted: [.device], failed: [])
         case .kept(let reasons): return refuse(reasons)
         case .stopped: return refuse(["A Take started, so nothing was deleted."])
@@ -1547,12 +1545,9 @@ public final class Recorder {
         var input = session.finishInput()
         // The Show report and Reaper project are rewritten in the finish too, once the Takes' files are final: the Takes are safe
         // either way, and a Repair that finishes later rewrites them again. Not for a Copy Stop gave up on (#673).
-        let allowance = lastAllowance, writeReports = reportWriter
+        let allowed = lastAllowance?.showReport ?? true, writeReports = extras.write
         let reports: @Sendable (Show, Set<DestinationKind>) -> Void = { show, skipped in
-            let copies = show.copies
-            for kind in DestinationKind.allCases where !skipped.contains(kind) {
-                if let copy = copies[kind] { writeReports(copy, allowance?.showReport ?? true) }
-            }
+            for copy in ShowExtras.copies(of: show, skipping: skipped) { writeReports(copy, allowed) }
         }
         input.showEnd = TakeSession.ShowEnd(show: session.show, names: channelNames, date: now(), write: finishShowFiles, reports: reports)
         return Stopping(session: session, input: input, reason: reason, naming: namingAtStop)
@@ -1638,31 +1633,20 @@ public final class Recorder {
         }
     }
 
-    /// Rewrites the Show report and Reaper project by `Show.refreshExtras`' rule: each one when the last Take's allowance
+    /// Rewrites the Show report and Reaper project by the rule for a Show's extras (`ShowExtras`): each one when the last Take's allowance
     /// includes it (Pro or Trial), or when it is already there. Before the first Take of a launch there is no Take's
     /// allowance, so the License's answer now decides (`extrasAllowed`, #1414). Never during a Take: a Repair that finishes
     /// mid-Take leaves them for its end (#320). A Copy Stop gave up on is skipped. For a move and the launch's recoveries;
     /// the writing runs off the main thread, after any earlier rewrite (`waitForRepair` waits for it), as a Repair's does (#1325).
     func regenerateReports(skipping skipped: Set<DestinationKind> = []) {
         guard let job = reportJob(skipping: skipped, whileFinishing: true) else { return }
-        writeReportsOffMain(job)
+        extras.refresh(job.copies, allowed: job.allowed)
     }
 
     /// The same rewrite for a Repair that has finished, which is never made while a Take is being saved.
     func regenerateReportsOffMain(skipping skipped: Set<DestinationKind>) {
         guard let job = reportJob(skipping: skipped, whileFinishing: false) else { return }
-        writeReportsOffMain(job)
-    }
-
-    /// Writes a rewrite off the main thread and one at a time: a Drive that hangs (one Stop didn't know about) can't block
-    /// the UI, and two rewrites never overlap (#588).
-    private func writeReportsOffMain(_ job: (copies: [Show], allowed: Bool)) {
-        let previous = reportTask, write = reportWriter, limit = reportWaitLimit
-        reportTask = Task {
-            // One that hangs on a Drive holds the next only for a while: they all rewrite the same files.
-            await waitBounded(previous, for: limit)
-            await runOffPool { for copy in job.copies { write(copy, job.allowed) } }
-        }
+        extras.refresh(job.copies, allowed: job.allowed)
     }
 
     /// What a rewrite writes and where: not during a Take, and not on a Copy `skipped` or the last Take's abandoned Copy
@@ -1673,10 +1657,7 @@ public final class Recorder {
         guard !isRecording, whileFinishing || !isFinishing else { return nil }
         // Asked here, on the main actor, never from the writing off it.
         let allowed = takeStartedThisLaunch ? (lastAllowance?.showReport ?? true) : extrasRule()
-        let shows = currentShow?.copies ?? [:]
-        let skip = skipped.union(suspectCopies)
-        let copies = DestinationKind.allCases.filter { !skip.contains($0) }.compactMap { shows[$0] }
-        return (copies, allowed)
+        return (ShowExtras.copies(of: currentShow, skipping: skipped.union(suspectCopies)), allowed)
     }
 
     /// Writes the Show's end-of-Take state into every Copy's `Show.json` but those skipped, and returns the Show as it is then:
@@ -1690,15 +1671,21 @@ public final class Recorder {
         return show
     }
 
-    /// Brings one Copy's report and Reaper project up to date by the rule for a Show's extras (`Show.refreshExtras`, #1325).
-    /// Tests replace it.
-    @ObservationIgnored var reportWriter: @Sendable (Show, _ allowed: Bool) -> Void = Recorder.writeReports
-    nonisolated static let writeReports: @Sendable (Show, Bool) -> Void = { copy, allowed in
-        Show.refreshExtras(showFolder: copy.folder, allowed: allowed)
+    /// When a Show's extras are brought up to date, and where (#1325).
+    @ObservationIgnored let extras = ShowExtras()
+    /// Brings one Copy's report and Reaper project up to date by the rule (`ShowExtras.write`). Tests replace it.
+    var reportWriter: @Sendable (Show, _ allowed: Bool) -> Void {
+        get { extras.write }
+        set { extras.write = newValue }
     }
-    @ObservationIgnored private var reportTask: Task<Void, Never>?
+    nonisolated static let writeReports: @Sendable (Show, Bool) -> Void = { copy, allowed in
+        ShowExtras.bringUpToDate(showFolder: copy.folder, allowed: allowed)
+    }
     /// How long a report rewrite, or `waitForRepair`, waits for an earlier rewrite before going on without it.
-    @ObservationIgnored var reportWaitLimit: Duration = .seconds(10)
+    var reportWaitLimit: Duration {
+        get { extras.waitLimit }
+        set { extras.waitLimit = newValue }
+    }
     /// The Copies the last Take's Stop gave up on: their Destination may be hung, so nothing writes them from the main thread.
     @ObservationIgnored var suspectCopies: Set<DestinationKind> = []
     /// The Drive, when the last Stop gave up on it: what the main thread's Show.json writes leave out. Never the Device: its
@@ -2035,7 +2022,7 @@ public final class Recorder {
         // A Take that is still being written has nothing to repair yet.
         await waitWhileFinishing()
         await repair.wait()
-        await waitBounded(reportTask, for: reportWaitLimit)
+        await extras.wait()
         await namingTask?.value
     }
 }

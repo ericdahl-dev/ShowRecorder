@@ -40,7 +40,7 @@ public enum ChannelRenamer {
             }
         }
         for kind in renamed {
-            Show.refreshExtras(showFolder: copies[kind]!.deletingLastPathComponent(), allowed: allowsProExtras)
+            ShowExtras.bringUpToDate(showFolder: copies[kind]!.deletingLastPathComponent(), allowed: allowsProExtras)
         }
         return Outcome(result: renamed.isEmpty ? .noCopyUpdated : .renamed, renamed: renamed, failed: failed)
     }

@@ -66,6 +66,6 @@ public enum StemDeleter {
         }
         take.usbChannels.remove(at: index)
         try take.write(to: takeFolder)
-        Show.refreshExtras(showFolder: showFolder, allowed: allowsProExtras)
+        ShowExtras.bringUpToDate(showFolder: showFolder, allowed: allowsProExtras)
     }
 }

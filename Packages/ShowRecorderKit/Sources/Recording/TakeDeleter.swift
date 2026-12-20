@@ -33,7 +33,7 @@ public enum TakeDeleter {
             do {
                 try FileManager.default.removeItem(at: folder)
                 deleted.append(kind)
-                Show.refreshExtras(showFolder: showFolder, allowed: allowsProExtras)
+                ShowExtras.bringUpToDate(showFolder: showFolder, allowed: allowsProExtras)
             } catch {
                 failed.append(.init(copy: kind, reason: error.localizedDescription))
             }
