@@ -68,6 +68,66 @@ struct RoutingSoundcheckTests {
         #expect(RoutingCheck.notesHeading == "Differs from the standard, but records fine")
     }
 
+    // MARK: Routing not read (#1400, found in the Simulator: two XR18s on one network)
+
+    static let twoXR18s = [
+        FoundMixer(host: "10.0.0.20", identity: MixerIdentity(networkName: "FOH", model: "XR18", firmware: "1.22")),
+        FoundMixer(host: "10.0.0.21", identity: MixerIdentity(networkName: "MON", model: "XR18", firmware: "1.22")),
+    ]
+
+    @Test("Without the routing control, the reading says why: still looking for other Mixers, several of them, or a Mixer it can't read")
+    func readingWithoutControl() {
+        #expect(RoutingCheck.readingWithoutControl(usbMixerUnsure: .checking) == .checkingOtherMixers)
+        #expect(RoutingCheck.readingWithoutControl(usbMixerUnsure: .several(Self.twoXR18s)) == .mixerUnsure(count: 2))
+        #expect(RoutingCheck.readingWithoutControl(usbMixerUnsure: nil) == .notOffered)
+        #expect(RoutingCheck.readingWithoutControl(usbMixerUnsure: .onlyOne) == .notOffered)
+    }
+
+    @Test("The screen says why the routing wasn't read, in auto-gain's words where the Mixer could be picked")
+    func fallbackWhenUnsure() {
+        #expect(RoutingCheck.fallbackMessage(.mixerUnsure(count: 2))
+            == "2 Mixers of this kind are on the network. The routing check reads the USB routing only on the one plugged in by USB: tap Find Mixers and pick it, then Check Again.")
+        #expect(RoutingCheck.fallbackMessage(.checkingOtherMixers)
+            == "Looking for other Mixers of this kind on the network. The routing check can read the USB routing in a few seconds: tap Check Again then.")
+        #expect(RoutingCheck.offersFindMixers(.mixerUnsure(count: 2)))
+        #expect(RoutingCheck.offersFindMixers(.checkingOtherMixers))
+        #expect(!RoutingCheck.offersFindMixers(.notOffered))
+        #expect(!RoutingCheck.offersFindMixers(.unreadable("No reply.")))
+        // A Mixer ShowRecorder really can't read keeps the guide and the signal rows, as before.
+        #expect(RoutingCheck.fallbackMessage(.notOffered)
+            == "ShowRecorder can't read this Mixer's USB routing. Below is what each USB Channel carried in the test Take. The recording guide shows how to set the Mixer up for a multitrack.")
+        #expect(RoutingCheck.check(.mixerUnsure(count: 2)) == nil)
+        #expect(RoutingCheck.check(.checkingOtherMixers) == nil)
+    }
+
+    @Test("Channels: a routing that wasn't read never passes plainly: the step warns and says why", arguments: [
+        (RoutingCheck.Reading.mixerUnsure(count: 2), "18 USB Channels, 12 with signal. The USB routing wasn't checked: 2 Mixers of this kind are on the network. Tap Find Mixers in Settings › Mixer Link, pick the one plugged in by USB, and run the Soundcheck again."),
+        (.checkingOtherMixers, "18 USB Channels, 12 with signal. The USB routing wasn't checked: ShowRecorder is still looking for other Mixers of this kind on the network. Run the Soundcheck again in a few seconds."),
+        (.notOffered, "18 USB Channels, 12 with signal. The USB routing wasn't checked: ShowRecorder can't read this Mixer's USB routing. The routing check shows how to check it on the Mixer."),
+        (.unreadable("No reply from 10.0.0.9."), "18 USB Channels, 12 with signal. The USB routing wasn't checked: No reply from 10.0.0.9."),
+    ])
+    func notReadWarns(reading: RoutingCheck.Reading, message: String) {
+        let step = Soundcheck.judgeChannels(usbChannelCount: 18, expected: 18, signal: TakeSignal(recorded: 18, withSignal: 12),
+                                            routingNotChecked: RoutingCheck.notCheckedMessage(reading))
+        #expect(step == .init(kind: .channels, passed: true, message: message, isWarning: true))
+        // No signal still fails first.
+        let silent = Soundcheck.judgeChannels(usbChannelCount: 18, expected: 18, signal: TakeSignal(recorded: 18, withSignal: 0),
+                                              routingNotChecked: RoutingCheck.notCheckedMessage(reading))
+        #expect(!silent.passed)
+        #expect(RoutingCheck.notCheckedMessage(.routing(.xAir(.standard(lastTwo: .inputs)))) == nil)
+    }
+
+    @Test("The verdict: any failed step comes first; a step that warns means not everything checked out")
+    func verdict() {
+        let pass = Soundcheck.Step(kind: .mixer, passed: true, message: "")
+        let warn = Soundcheck.Step(kind: .channels, passed: true, message: "", isWarning: true)
+        let fail = Soundcheck.Step(kind: .take, passed: false, message: "")
+        #expect(Soundcheck.verdict([]) == nil)
+        #expect(Soundcheck.verdict([pass]) == .allPassed)
+        #expect(Soundcheck.verdict([pass, warn]) == .notChecked(.channels))
+        #expect(Soundcheck.verdict([pass, warn, fail]) == .fix(.take))
+    }
+
     @Test("Channels: no audio interface, or fewer USB Channels than the Mixer sends, still come first; no signal still fails")
     func interfaceFirst() {
         #expect(Soundcheck.judgeChannels(usbChannelCount: 0, expected: 18, signal: nil, routing: Self.mainMix).message
@@ -151,6 +211,43 @@ struct RoutingSoundcheckTests {
         #expect(outcome.report?.rows.map(\.hadSignal) == [true, false])
         #expect(outcome.signalRows.map(\.hadSignal) == [true, false])
         #expect(outcome.mixer == "FOH · XR18")
+    }
+
+    @Test("A run on an unsure Mixer warns and hands over why; once the Mixer is picked, a later run reads and judges it")
+    @MainActor
+    func runUnsureThenPicked() async throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: "SoundcheckUnsure-\(UUID().uuidString)")
+        let audio = FakeAudioDevice(inputChannelCount: 2)
+        let recorder = Recorder(deviceFolder: root, now: { RecordingTakeTests.showDay }, destinationCheckInterval: nil)
+        try recorder.getReady(audio)
+        let feeding = Task { @MainActor in
+            while !Task.isCancelled {
+                audio.deliver([[Float](repeating: 0.5, count: 480), [Float](repeating: 0.5, count: 480)])
+                try? await Task.sleep(for: .milliseconds(5))
+            }
+        }
+        defer { feeding.cancel() }
+        let sequencer = TakeSequencer(recorder: recorder, devices: FakeInputDevices(), capsAt48k: { false })
+        var reading = RoutingCheck.Reading.mixerUnsure(count: 2)
+        var handed: RoutingCheck.Outcome?
+
+        let unsure = await Soundcheck.run(sequencer: sequencer, mixer: .notLinked, sources: [], expectedUSBChannels: nil, driveChosen: false,
+                                          takeLength: .milliseconds(300), readRouting: { reading }, routing: { handed = $0 })
+        let unsureStep = try #require(unsure.first { $0.kind == .channels })
+        #expect(unsureStep.passed && unsureStep.isWarning)
+        #expect(unsureStep.message.contains("The USB routing wasn't checked: 2 Mixers of this kind"))
+        #expect(handed?.reading == .mixerUnsure(count: 2))
+        #expect(handed?.report == nil)
+        #expect(Soundcheck.verdict(unsure) != .allPassed)
+
+        // Picked in Find Mixers: the routing reads, and USB 2 after the fader fails the step.
+        reading = .routing(.xAir(XAirUSBRouting(sends: [1: .init(source: 0, tap: 0), 2: .init(source: 1, tap: 10)])))
+        let picked = await Soundcheck.run(sequencer: sequencer, mixer: .notLinked, sources: [], expectedUSBChannels: nil, driveChosen: false,
+                                          takeLength: .milliseconds(300), readRouting: { reading }, routing: { handed = $0 })
+        let pickedStep = try #require(picked.first { $0.kind == .channels })
+        #expect(!pickedStep.passed)
+        #expect(!pickedStep.isWarning)
+        #expect(handed?.report?.problems.map(\.kind) == [.afterFader])
     }
 
     @Test("Without the rule, a run reads no routing and the step is judged as before")
