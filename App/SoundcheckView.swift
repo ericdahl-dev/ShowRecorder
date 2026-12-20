@@ -133,7 +133,10 @@ struct RoutingCheckView: View {
             if let outcome {
                 if let report = outcome.report {
                     findings(report)
-                    if case .routing(let current) = outcome.reading { setUp(current, readOn: outcome.mixer) }
+                    if case .routing(let current) = outcome.reading {
+                        lastTwo(current)
+                        setUp(current, readOn: outcome.mixer)
+                    }
                     Section("USB Channels") {
                         ForEach(report.rows) { row in
                             channelRow(row.label, hadSignal: row.hadSignal, note: row.isEmptySocket ? "This model has no such input" : nil)
@@ -170,7 +173,7 @@ struct RoutingCheckView: View {
             RoutingFixConfirmSheet(lines: confirming.lines, mixer: confirming.mixer, undoNote: RoutingFix.undoNote(canUndo: fix.canUndo)) {
                 self.confirming = nil
                 Task {
-                    await fix.setUp(confirming, lastTwo: model.routingLastTwo)
+                    await fix.setUp(confirming, lastTwo: RoutingCheck.lastTwo(model.routingLastTwo, for: confirming.current))
                     outcome = await model.routingCheckNow(keepingSignalOf: outcome)
                     // The routing changed on the Mixer since the check: the changes as they are now, to confirm again.
                     if let again = fix.reconfirm { self.confirming = again }
@@ -180,11 +183,36 @@ struct RoutingCheckView: View {
         }
     }
 
+    /// The last two USB Channels of the standard routing (#1400): on the X Air the inputs there or the main mix, which
+    /// the check and "Set it up for recording" both follow; on the X32 only the inputs, said in a plain line (#1406).
+    @ViewBuilder
+    private func lastTwo(_ current: USBSendRouting) -> some View {
+        Section {
+            switch current {
+            case .xAir:
+                Picker("USB 17-18", selection: Binding(
+                    get: { model.routingLastTwo },
+                    set: { choice in
+                        model.routingLastTwo = choice
+                        Task { outcome = await model.routingCheckNow(keepingSignalOf: outcome) }
+                    }
+                )) {
+                    Text("Aux in L/R").tag(LastTwoUSBChannels.inputs)
+                    Text("Main mix L/R").tag(LastTwoUSBChannels.mainMix)
+                }
+            case .x32:
+                Text(RoutingCheck.x32MainMixNote)
+            }
+        } footer: {
+            Text("What the last two USB Channels record when the Mixer is set up for recording.")
+        }
+    }
+
     /// "Set it up for recording" and Undo (#1400). Never offered during a Take; the fix refuses one that starts while
     /// the confirm sheet is up, too.
     @ViewBuilder
     private func setUp(_ current: USBSendRouting, readOn mixer: String?) -> some View {
-        let confirmation = RoutingFix.confirmation(for: current, mixer: mixer, lastTwo: model.routingLastTwo)
+        let confirmation = RoutingFix.confirmation(for: current, mixer: mixer, lastTwo: RoutingCheck.lastTwo(model.routingLastTwo, for: current))
         let offered = model.usbRoutingControl != nil && RoutingFix.offersSetUp(changes: confirmation?.changes, isRecording: recording)
         if offered || fix.canUndo || fix.message != nil {
             Section {
