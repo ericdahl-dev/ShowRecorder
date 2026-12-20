@@ -164,6 +164,11 @@ jobs:
           -destination 'platform=macOS' -derivedDataPath build/dd
           CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= build
 
+      # The Mac app must find Sentry.framework and the rest at launch: dyld needs @executable_path/../Frameworks (#1354).
+      - name: Mac frameworks resolve at launch
+        if: matrix.check == 'macOS build'
+        run: python3 scripts/check_rpaths.py build/dd/Build/Products/Debug/ShowRecorder.app
+
       # AppTests (#679), hosted on the Mac app just built, signed ad hoc like it: no team, no Simulator.
       - name: App tests (macOS)
         if: matrix.check == 'macOS build'
