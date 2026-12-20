@@ -22,13 +22,34 @@ public enum Soundcheck {
         public var kind: Kind
         public var passed: Bool
         public var message: String
+        /// Passed, but something in it wasn't checked (the USB routing, #1400): not a fault, and not "Everything
+        /// checked out" either.
+        public var isWarning: Bool
         public var id: Kind { kind }
 
-        public init(kind: Kind, passed: Bool, message: String) {
+        public init(kind: Kind, passed: Bool, message: String, isWarning: Bool = false) {
             self.kind = kind
             self.passed = passed
             self.message = message
+            self.isWarning = isWarning
         }
+    }
+
+    /// What a finished run comes to.
+    public enum Verdict: Equatable, Sendable {
+        /// This step failed (the first one that did).
+        case fix(Step.Kind)
+        /// Nothing failed, but this step warned: something in it wasn't checked.
+        case notChecked(Step.Kind)
+        case allPassed
+    }
+
+    /// Nil before any step.
+    public static func verdict(_ steps: [Step]) -> Verdict? {
+        guard !steps.isEmpty else { return nil }
+        if let failed = steps.first(where: { !$0.passed }) { return .fix(failed.kind) }
+        if let warned = steps.first(where: \.isWarning) { return .notChecked(warned.kind) }
+        return .allPassed
     }
 
     /// `.otherMixer` fails and says where to connect (#647).
@@ -63,7 +84,10 @@ public enum Soundcheck {
     ///   - signal: what the test Take carried; nil before it ran.
     ///   - routing: the routing check's report (#1400), where the routing check is on and the Mixer's routing was read.
     ///     A problem in it fails the step, and so does a USB Channel it can't check yet: never fine.
-    public static func judgeChannels(usbChannelCount: Int, expected: Int?, signal: TakeSignal?, routing: RoutingCheck.Report? = nil) -> Step {
+    ///   - routingNotChecked: why the routing check on couldn't read the routing (`RoutingCheck.notCheckedMessage`):
+    ///     the step then warns instead of passing.
+    public static func judgeChannels(usbChannelCount: Int, expected: Int?, signal: TakeSignal?, routing: RoutingCheck.Report? = nil,
+                                     routingNotChecked: String? = nil) -> Step {
         guard usbChannelCount > 0 else {
             return Step(kind: .channels, passed: false, message: "No audio interface is Ready. Choose the Mixer's audio interface in Settings.")
         }
@@ -79,6 +103,10 @@ public enum Soundcheck {
         }
         guard let signal, signal.withSignal > 0 else {
             return Step(kind: .channels, passed: false, message: "No signal on any USB Channel. Play something through the Mixer and check its USB routing.")
+        }
+        if let routingNotChecked {
+            return Step(kind: .channels, passed: true, message: "\(usbChannelCount) USB Channels, \(signal.withSignal) with signal. \(routingNotChecked)",
+                        isWarning: true)
         }
         if let routing {
             // Notes record fine, so they don't fail the step, but they're said instead of the all-clear.
@@ -195,16 +223,19 @@ public enum Soundcheck {
         progress(.channels)
         let signal = takeError == nil ? recorder.lastTakeSignal : nil
         var report: RoutingCheck.Report?
+        var routingNotChecked: String?
         if let readRouting, !recorder.isRecording {
             let (reading, readOn) = await RoutingCheck.read(readRouting, mixerName: mixerName)
             let names = RoutingCheck.names(from: sources)
             let withSignal = signal?.usbChannelsWithSignal
+            routingNotChecked = RoutingCheck.notCheckedMessage(reading)
             report = RoutingCheck.check(reading, lastTwo: lastTwo, names: names, localInputs: RoutingCheck.localInputs(of: mixer), withSignal: withSignal)
             routing(RoutingCheck.Outcome(reading: reading, report: report,
                                          signalRows: RoutingCheck.signalRows(usbChannelCount: recorder.usbChannelCount, names: names, withSignal: withSignal),
                                          mixer: readOn))
         }
-        let channelsStep = judgeChannels(usbChannelCount: recorder.usbChannelCount, expected: expectedUSBChannels, signal: signal, routing: report)
+        let channelsStep = judgeChannels(usbChannelCount: recorder.usbChannelCount, expected: expectedUSBChannels, signal: signal, routing: report,
+                                         routingNotChecked: routingNotChecked)
         let takeStep = takeError.map { Step(kind: .take, passed: false, message: $0) }
             ?? judgeTake(copies: recorder.copies, driveChosen: driveChosen)
         result(channelsStep)

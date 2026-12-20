@@ -1123,7 +1123,9 @@ final class RecordScreenModel {
     /// The linked Mixer's USB routing as the routing check reads it. Never during a Take.
     func readUSBRouting() async -> RoutingCheck.Reading {
         guard !recorder.isRecording else { return .unreadable("A Take is running. Stop it first.") }
-        guard let control = usbRoutingControl else { return .notOffered }
+        // No control: still deciding, or several Mixers of this kind and none picked as the USB one (#1018), is its own
+        // reading, never "can't read this Mixer".
+        guard let control = usbRoutingControl else { return RoutingCheck.readingWithoutControl(usbMixerUnsure: mixer.usbMixerUnsure) }
         do throws(MixerLinkProblem) {
             return .routing(try await control.usbRouting())
         } catch {

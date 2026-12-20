@@ -263,6 +263,11 @@ public enum RoutingCheck {
         case unreadable(String)
         /// No Mixer whose routing ShowRecorder reads: a WING, another interface, or no Mixer Link.
         case notOffered
+        /// A Mixer whose routing ShowRecorder reads, but several of its kind are on the network and none is picked as
+        /// the one plugged in by USB (#1018): `count` of them.
+        case mixerUnsure(count: Int)
+        /// A Mixer whose routing ShowRecorder reads, while the network is still asked for others of its kind (#1018).
+        case checkingOtherMixers
     }
 
     /// One USB Channel without a routing: its name and whether it carried signal in the test Take.
@@ -334,6 +339,34 @@ public enum RoutingCheck {
         case .routing: return nil
         case .notOffered: return "ShowRecorder can't read this Mixer's USB routing. \(instead)"
         case .unreadable(let why): return "Couldn't read the Mixer's USB routing: \(why) \(instead)"
+        case .mixerUnsure(let count):
+            return "\(count) Mixers of this kind are on the network. The routing check reads the USB routing only on the one plugged in by USB: tap Find Mixers and pick it, then Check Again."
+        case .checkingOtherMixers:
+            return "Looking for other Mixers of this kind on the network. The routing check can read the USB routing in a few seconds: tap Check Again then."
+        }
+    }
+
+    /// Whether the screen offers Find Mixers and Check Again: the routing can be read once the Mixer plugged in by USB
+    /// is known.
+    public static func offersFindMixers(_ reading: Reading) -> Bool {
+        switch reading {
+        case .mixerUnsure, .checkingOtherMixers: true
+        case .routing, .unreadable, .notOffered: false
+        }
+    }
+
+    /// Why the Soundcheck's USB Routing step couldn't check the routing, said after the signal; nil when it was read.
+    /// The step then warns instead of passing.
+    public static func notCheckedMessage(_ reading: Reading) -> String? {
+        let lead = "The USB routing wasn't checked:"
+        switch reading {
+        case .routing: return nil
+        case .unreadable(let why): return "\(lead) \(why)"
+        case .notOffered: return "\(lead) ShowRecorder can't read this Mixer's USB routing. The routing check shows how to check it on the Mixer."
+        case .mixerUnsure(let count):
+            return "\(lead) \(count) Mixers of this kind are on the network. Tap Find Mixers in Settings › Mixer Link, pick the one plugged in by USB, and run the Soundcheck again."
+        case .checkingOtherMixers:
+            return "\(lead) ShowRecorder is still looking for other Mixers of this kind on the network. Run the Soundcheck again in a few seconds."
         }
     }
 

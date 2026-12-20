@@ -14,6 +14,17 @@ extension RoutingCheck {
         model(of: state).flatMap(x32LocalInputs(model:))
     }
 
+    /// The reading when there is no routing control (`usbRoutingControl` nil): the Mixer Link's USB check still
+    /// deciding, or several Mixers of the linked one's kind and none picked (#1018), are their own cases, because the
+    /// routing can be read once the Mixer is picked. Anything else is a Mixer ShowRecorder can't read.
+    public static func readingWithoutControl(usbMixerUnsure: USBMixerCheck?) -> Reading {
+        switch usbMixerUnsure {
+        case .checking: .checkingOtherMixers
+        case .several(let found): .mixerUnsure(count: found.count)
+        case .onlyOne, nil: .notOffered
+        }
+    }
+
     /// The model the linked Mixer names itself ("XR18", "M32R"); nil unless linked.
     public static func model(of state: MixerLinkState?) -> String? {
         guard case .linked(let identity, _)? = state else { return nil }

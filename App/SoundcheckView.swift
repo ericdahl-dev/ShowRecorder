@@ -31,10 +31,16 @@ struct SoundcheckView: View {
                     }
                 }
                 // Only once the run is over: mid-run, "Everything checked out" showed before the Take was judged.
-                if !running, let failed = steps.first(where: { !$0.passed }) {
-                    Section { Text("Fix \(title(failed.kind)) and run it again.").font(.headline) }
-                } else if !running, !steps.isEmpty {
-                    Section { Text("Everything checked out. The rig is ready.").font(.headline) }
+                // A step that warns (the USB routing not read, #1400) is never "Everything checked out".
+                if !running, let verdict = Soundcheck.verdict(steps) {
+                    switch verdict {
+                    case .fix(let kind):
+                        Section { Text("Fix \(title(kind)) and run it again.").font(.headline) }
+                    case .notChecked(let kind):
+                        Section { Text("Everything else checked out. \(title(kind)) wasn't fully checked: see above.").font(.headline) }
+                    case .allPassed:
+                        Section { Text("Everything checked out. The rig is ready.").font(.headline) }
+                    }
                 }
             }
             .navigationTitle("Soundcheck")
@@ -71,8 +77,8 @@ struct SoundcheckView: View {
         return HStack(alignment: .top, spacing: 12) {
             Group {
                 if let step {
-                    Image(systemName: step.passed ? "checkmark.circle.fill" : "xmark.octagon.fill")
-                        .foregroundStyle(step.passed ? .green : .red)
+                    Image(systemName: !step.passed ? "xmark.octagon.fill" : step.isWarning ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
+                        .foregroundStyle(!step.passed ? .red : step.isWarning ? .orange : .green)
                 } else if Soundcheck.isChecking(kind, current: current) {
                     ProgressView()
                 } else {
@@ -88,7 +94,7 @@ struct SoundcheckView: View {
         // Say passed or failed in words; the icons alone read as "Selected" and "Error".
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(title(kind))
-        .accessibilityValue(step.map { "\($0.passed ? "Passed" : "Failed"). \($0.message)" } ?? (Soundcheck.isChecking(kind, current: current) ? "Checking" : "Not checked yet"))
+        .accessibilityValue(step.map { "\(!$0.passed ? "Failed" : $0.isWarning ? "Not fully checked" : "Passed"). \($0.message)" } ?? (Soundcheck.isChecking(kind, current: current) ? "Checking" : "Not checked yet"))
     }
 
     /// The USB Channels step is the routing check where that is on (#1400).
@@ -128,7 +134,16 @@ struct RoutingCheckView: View {
                 } else {
                     Section {
                         if let message = RoutingCheck.fallbackMessage(outcome.reading) { Text(message) }
-                        Link("Recording Guide", destination: model.routingGuideURL)
+                        if RoutingCheck.offersFindMixers(outcome.reading) {
+                            // Several Mixers of this kind (#1018): pick the USB one here, then read again.
+                            FindMixersRow(model: model, disabled: model.takeBusy)
+                            Button("Check Again") {
+                                Task { self.outcome = await model.routingCheckNow() }
+                            }
+                            .disabled(model.takeBusy)
+                        } else {
+                            Link("Recording Guide", destination: model.routingGuideURL)
+                        }
                     }
                     Section("USB Channels") {
                         ForEach(outcome.signalRows) { row in channelRow(row.label, hadSignal: row.hadSignal, note: nil) }
