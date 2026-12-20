@@ -1,5 +1,6 @@
 import AudioIO
 import Foundation
+import Synchronization
 @testable import Recording
 import Testing
 
@@ -63,6 +64,7 @@ struct ShowExtrasRuleTests {
             await recorder.waitForRepair()
         case .move:
             recorder.regenerateReports()
+            await recorder.waitForRepair()
         }
 
         switch license {
@@ -113,6 +115,7 @@ struct ShowExtrasRuleTests {
             await next.waitForRepair()
         case .move:
             next.regenerateReports()
+            await next.waitForRepair()
         }
 
         switch license {
@@ -138,8 +141,56 @@ struct ShowExtrasRuleTests {
 
         let next = Recorder(deviceFolder: root, now: { RecordingTakeTests.showDay })
         next.regenerateReports()
+        await next.waitForRepair()
 
         #expect(contents(report) != nil)
         #expect(contents(project) != nil)
+    }
+
+    @Test("A move's rewrite of the extras runs off the main thread, as Stop's and Repair's do (#1325)")
+    func moveRewritesOffMain() async throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let recorder = Recorder(deviceFolder: root, now: { RecordingTakeTests.showDay })
+        let audio = FakeAudioDevice(inputChannelCount: 2)
+        try recorder.getReady(audio)
+        try await take(recorder, audio, allowance(.pro))
+        let onMain = Mutex<[Bool]>([])
+        recorder.reportWriter = { copy, allowed in
+            onMain.withLock { $0.append(Thread.isMainThread) }
+            Recorder.writeReports(copy, allowed)
+        }
+
+        recorder.regenerateReports()
+        await recorder.waitForRepair()
+
+        let seen = onMain.withLock { $0 }
+        #expect(seen.count == 1, "the Device Copy's extras were rewritten once")
+        #expect(!seen.contains(true), "the extras were written on the main thread")
+    }
+}
+
+/// Delete from iPhone (#925) brings the Device's extras up to date the way every other change does: through the recorder's
+/// one writer, off the main thread (#1325).
+extension RecorderReleaseTests {
+    @Test("Deleting the Device copy of a Take the Drive holds rewrites the Device's extras through the one writer, off the main thread (#1325)")
+    func checkedDeviceCopyDeleteRewritesOffMain() async throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        try makeKeptTake()
+        try makeOrdinary()
+        let recorder = self.recorder()
+        let calls = Mutex<[(onMain: Bool, folder: URL, allowed: Bool)]>([])
+        recorder.reportWriter = { copy, allowed in
+            calls.withLock { $0.append((Thread.isMainThread, copy.folder, allowed)) }
+            Recorder.writeReports(copy, allowed)
+        }
+
+        let outcome = await recorder.deleteDeviceCopy(of: "2026-10-06 Show", take: 1, allowsProExtras: false)
+
+        #expect(outcome.deleted == [.device], "\(outcome.failed)")
+        let seen = calls.withLock { $0 }
+        #expect(seen.count == 1, "the Device's extras were brought up to date once, through the writer")
+        #expect(seen.first?.onMain == false, "the extras were written on the main thread")
+        #expect(seen.first?.folder.standardizedFileURL == device.appending(path: "2026-10-06 Show").standardizedFileURL)
+        #expect(seen.first?.allowed == false)
     }
 }

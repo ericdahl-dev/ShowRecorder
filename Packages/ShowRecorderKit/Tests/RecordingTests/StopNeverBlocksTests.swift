@@ -284,6 +284,7 @@ struct StopNeverBlocksTests {
         await recorder.waitForRepair()
         // A rewrite that knows nothing of that Take's abandoned set (an earlier Take's Repair finishing, a rename).
         recorder.regenerateReports()
+        await recorder.waitForRepair()
         #expect(!FileManager.default.fileExists(atPath: drive.appending(path: "\(show)/Report.html").path))
         #expect(FileManager.default.fileExists(atPath: device.appending(path: "\(show)/Report.html").path))
     }
