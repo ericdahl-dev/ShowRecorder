@@ -86,7 +86,6 @@ struct SoundcheckPlayerLinkDecisionTests {
     @Test("The constants and store URLs are exactly these strings")
     func storeURLStrings() {
         #expect(SoundcheckPlayerLink.macStoreURL.absoluteString == "macappstore://apps.apple.com/app/id6841945879?pt=117729664&ct=sr-show&mt=12")
-        #expect(SoundcheckPlayerLink.webStoreURL.absoluteString == "https://apps.apple.com/app/id6841945879?pt=117729664&ct=sr-show&mt=8")
         #expect(SoundcheckPlayerLink.appID == "6841945879")
         #expect(SoundcheckPlayerLink.campaignToken == "sr-show")
         #expect(SoundcheckPlayerLink.providerToken == "117729664")
@@ -147,14 +146,5 @@ struct SoundcheckPlayerLinkURLTests {
         #expect(SoundcheckPlayerLink.openURL(folderName: "") == nil)
         #expect(SoundcheckPlayerLink.decide(installed: true, openOn: true, storeOn: true, platform: .iOS, folderName: "") == .hidden)
         #expect(SoundcheckPlayerLink.decide(installed: false, openOn: true, storeOn: true, platform: .macOS, folderName: "") != .hidden)
-    }
-}
-
-@Suite("SoundcheckPlayer link: enabled")
-struct SoundcheckPlayerLinkEnabledTests {
-    @Test("Disabled during a Take, enabled otherwise")
-    func takeBusy() {
-        #expect(!SoundcheckPlayerLink.isEnabled(takeBusy: true))
-        #expect(SoundcheckPlayerLink.isEnabled(takeBusy: false))
     }
 }

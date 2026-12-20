@@ -29,15 +29,10 @@ public enum SoundcheckPlayerLink {
         string: "macappstore://apps.apple.com/app/id\(appID)?pt=\(providerToken)&ct=\(campaignToken)&mt=12"
     )!
 
-    /// The iOS fallback if the in-app store page fails to load.
-    public static let webStoreURL = URL(
-        string: "https://apps.apple.com/app/id\(appID)?pt=\(providerToken)&ct=\(campaignToken)&mt=8"
-    )!
-
-    /// PLACEHOLDER until SoundcheckPlayer's team confirms the address: `soundcheckplayer://show?name=<folder name>`, with
-    /// no other parameter. `folderName` is the Show's folder name, `ShowSummary.name` (not the name typed at creation, not
-    /// Show.json's). It is normalized to NFC, then every UTF-8 byte but `A-Z a-z 0-9 - . _ ~` is percent-encoded (a space
-    /// is `%20`, never `+`). Nil for an empty name.
+    /// The address fixed in the URL contract shared with SoundcheckPlayer: `soundcheckplayer://show?name=<folder name>`,
+    /// with no other parameter. `folderName` is the Show's folder name, `ShowSummary.name` (not the name typed at
+    /// creation, not Show.json's). It is normalized to NFC, then every UTF-8 byte but `A-Z a-z 0-9 - . _ ~` is
+    /// percent-encoded (a space is `%20`, never `+`). Nil for an empty name.
     public static func openURL(folderName: String) -> URL? {
         guard !folderName.isEmpty else { return nil }
         let normalized = folderName.precomposedStringWithCanonicalMapping
@@ -66,7 +61,4 @@ public enum SoundcheckPlayerLink {
         case .macOS: return .openStoreURL(macStoreURL)
         }
     }
-
-    /// The button is disabled, not hidden, during a Take: SoundcheckPlayer's audio session can interrupt the recording.
-    public static func isEnabled(takeBusy: Bool) -> Bool { !takeBusy }
 }
