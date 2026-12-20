@@ -22,7 +22,7 @@ export const PAGE_DATES: Record<string, string> = {
   "/docs/what-gets-recorded": "2026-11-02",
   "/features": "2026-12-20",
   "/guides/best-app-record-digital-mixer-iphone": "2026-12-20",
-  "/guides/record": "2026-12-12",
+  "/guides/record": "2026-12-20",
   "/guides/record-gig-without-laptop": "2026-12-20",
   "/guides/record/ah-avantis": "2026-12-12",
   "/guides/record/ah-cq": "2026-12-12",
@@ -45,7 +45,7 @@ export const PAGE_DATES: Record<string, string> = {
   "/guides/record/yamaha-tf": "2026-12-12",
   "/guides/record/zoom-l12": "2026-12-12",
   "/mixers/x32": "2026-12-20",
-  "/mixers/xr18": "2026-12-19",
+  "/mixers/xr18": "2026-12-20",
   "/privacy": "2026-12-04",
   "/support": "2026-12-05",
 };

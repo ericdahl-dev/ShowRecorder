@@ -45,7 +45,7 @@ describe("X32 and M32 in the App Store app (1.1.18)", () => {
     const callout = x32Body.match(/^> .+$/m)?.[0] ?? "";
     expect(x32Body.indexOf(callout)).toBeLessThan(x32Body.indexOf("## What you get"));
     expect(callout).toMatch(/real desks/);
-    expect(callout).toMatch(/rehearsal/);
+    expect(callout).toMatch(/first time out/);
     expect(callout).toMatch(/tell us/i);
   });
 
