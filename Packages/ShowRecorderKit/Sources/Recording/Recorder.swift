@@ -110,6 +110,9 @@ public final class Recorder {
     @ObservationIgnored private let stereoPairRule: () -> Bool
     /// What the current or last Take was allowed, frozen at its record press. Nil: everything (no allowance given).
     @ObservationIgnored private var lastAllowance: TakeAllowance?
+    /// How the running Take's Stems are named, by USB Channel (`Source.displayName`, #1386): what the warnings and Markers
+    /// call a channel. Take.json keeps the Mixer's raw name.
+    @ObservationIgnored private var stemNames: [Int: String] = [:]
     @ObservationIgnored private var namingTask: Task<Void, Never>?
 
     /// The Device Destination: Documents/Shows.
@@ -1199,8 +1202,9 @@ public final class Recorder {
         let pressReference = UInt64(date.timeIntervalSince(Calendar.current.startOfDay(for: date)) * Double(sampleRate))
         let timeReference = pressReference >= UInt64(preRollFrames) ? pressReference - UInt64(preRollFrames) : 0
         let resolved = naming.sources(for: sources, channelCount: capture.channelCount, allowance: allowance)
+        // The Stem's file is named by the shown name, and Take.json keeps the raw one (#1386).
         let channels = resolved.enumerated().map { index, source in
-            TakeMetadata.USBChannel(usbChannel: index + 1, stemFile: StemFileName.make(usbChannel: index + 1, sourceName: source.name), source: source)
+            TakeMetadata.USBChannel(usbChannel: index + 1, stemFile: StemFileName.make(usbChannel: index + 1, sourceName: source.displayName), source: source)
         }
         let recorded = allowance?.recordedChannels ?? Set(channels.map(\.usbChannel))
         lastAllowance = allowance
@@ -1209,6 +1213,7 @@ public final class Recorder {
         let stereo = StereoTake.isStereo(channelCount: channels.count, recorded: recorded, available: stereoPairRule())
         var listed = channels.filter { recorded.contains($0.usbChannel) }
         if stereo { listed = [StereoTake.listing(left: channels[0])] }
+        stemNames = stereo ? [:] : Dictionary(uniqueKeysWithValues: resolved.enumerated().filter { recorded.contains($0.offset + 1) }.map { ($0.offset + 1, $0.element.displayName) })
         var metadata = TakeMetadata(
             show: show.name, take: show.takeCount, startedAt: date, sampleRate: sampleRate,
             timeReference: timeReference, usbChannels: listed)
@@ -1222,7 +1227,7 @@ public final class Recorder {
         let specs = zip(channels, resolved).enumerated().map { index, pair in
             stereo
                 ? StemSpec(file: StereoTake.fileName, description: StereoTake.name, isRecorded: true, stereoSide: index == 0 ? StemSpec.StereoSide.left : .right)
-                : StemSpec(file: pair.0.stemFile, description: pair.1.name, isRecorded: recorded.contains(pair.0.usbChannel))
+                : StemSpec(file: pair.0.stemFile, description: pair.1.displayName, isRecorded: recorded.contains(pair.0.usbChannel))
         }
         let info = StemWriter.Info(sampleRate: sampleRate, description: "", originator: "ShowRecorder", timeReference: timeReference, originationDate: date)
         return TakePlan(
@@ -1255,7 +1260,7 @@ public final class Recorder {
         var change = change
         change.at = now()
         if let session {
-            let name = session.channelName(change.usbChannel) ?? String(format: "USB %02d", change.usbChannel)
+            let name = shownChannelName(change.usbChannel, in: session)
             session.logGainChange(change, markerName: GainLog.markerName(for: change, channelName: name))
             refreshMarkers(from: session.metadata)
         } else if isFinishing {
@@ -1283,6 +1288,11 @@ public final class Recorder {
         if repatched, let session { refreshMarkers(from: session.metadata) }
     }
 
+    /// What the running Take's Stem for `usbChannel` is called on screen and in Markers: its shown name (#1386).
+    private func shownChannelName(_ usbChannel: Int, in session: TakeSession) -> String {
+        stemNames[usbChannel] ?? session.channelName(usbChannel) ?? String(format: "USB %02d", usbChannel)
+    }
+
     /// The USB routing changes of the running Take, for the record screen's warning (#21). Cleared when a Take starts.
     public private(set) var routingChanges: [TakeMetadata.RoutingChange] = []
 
@@ -1291,7 +1301,7 @@ public final class Recorder {
     public var routingNotice: String? {
         guard let session else { return nil }
         var stems: [Int: String] = [:]
-        for change in routingChanges { stems[change.usbChannel] = session.channelName(change.usbChannel) }
+        for change in routingChanges { stems[change.usbChannel] = stemNames[change.usbChannel] ?? session.channelName(change.usbChannel) }
         return RoutingChangeNotice.message(for: routingChanges, stemNames: stems)
     }
 
@@ -1589,8 +1599,8 @@ public final class Recorder {
 
     /// Puts the names on the Take's files in each Copy's folder: renames the Stems and rewrites Take.json (and the report and
     /// project). It runs off the main thread (#652). Tests replace it.
-    @ObservationIgnored var renameChannels: @Sendable (_ names: [Int: String], _ late: Set<Int>, _ copies: [DestinationKind: URL], _ allowsProExtras: Bool) -> Void = {
-        _ = ChannelRenamer.rename(names: $0, lateChannels: $1, in: $2, allowsProExtras: $3)
+    @ObservationIgnored var renameChannels: @Sendable (_ names: [Int: String], _ late: Set<Int>, _ copies: [DestinationKind: URL], _ allowsProExtras: Bool, _ shown: [Int: String]) -> Void = {
+        _ = ChannelRenamer.rename(names: $0, lateChannels: $1, in: $2, allowsProExtras: $3, shown: $4)
     }
 
     /// Puts the names typed during the Take on its files. Waits for Repair first, which works on the Stems
@@ -1600,6 +1610,7 @@ public final class Recorder {
         let onFiles = Dictionary(metadata.usbChannels.map { ($0.usbChannel, $0.name) }) { first, _ in first }
         let (names, late) = atStop.takeEnded(allowance: lastAllowance, onFiles: onFiles)
         guard !names.isEmpty, let take = lastTake else { return }
+        let shown = atStop.lateShownNames
         let allowsProExtras = lastAllowance?.showReport ?? true
         let previous = namingTask
         namingTask = Task { @MainActor in
@@ -1625,7 +1636,7 @@ public final class Recorder {
             // File work on a Drive that may be slow: not on the main thread (#652). The names are the Take's own, so a later
             // Take's names can't reach these files.
             let rename = renameChannels, folders = copies
-            await runOffPool { rename(names, late, folders, allowsProExtras) }
+            await runOffPool { rename(names, late, folders, allowsProExtras, shown) }
         }
     }
 
