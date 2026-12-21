@@ -73,6 +73,11 @@ struct ShowDetailView: View {
                         Section { Text(message).errorText() }
                     }
                 }
+                #if os(iOS)
+                // Room under the last footer, so a failure note there doesn't sit on the bottom edge of the iPad sheet.
+                // The List's last offset includes this margin, so the scroll below still ends with the whole note shown.
+                .contentMargins(.bottom, 16, for: .scrollContent)
+                #endif
                 // A failure note under "Get SoundcheckPlayer" can sit below the screen's edge: bring all of it into view.
                 // On iOS the note is the Section's footer, and a List can't scroll to an id on footer content (round 3:
                 // nothing moved, the note was cut off on iPhone and fully hidden below the iPad sheet's edge). So scroll
