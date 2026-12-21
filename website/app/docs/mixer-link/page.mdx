@@ -3,7 +3,7 @@ import { pageMetadata } from "@/lib/metadata";
 export const metadata = pageMetadata({
   path: "/docs/mixer-link",
   title: "Mixer Link and Find Mixers - ShowRecorder",
-  description: "Link ShowRecorder to your mixer over Wi-Fi to name every Stem after its channel, with its color. No internet needed, and recording never depends on it.",
+  description: "Link your mixer over Wi-Fi or Ethernet to name every Stem after its channel, with its color. No internet needed, and recording never depends on it.",
 });
 
 # Mixer Link and Find Mixers
@@ -12,7 +12,7 @@ The Mixer Link reads your channel names and colors from the mixer, so the meters
 
 ## What you need
 
-- Your iPhone or iPad on the **same Wi-Fi network as the mixer**.
+- Your iPhone, iPad or Mac on the **same network as the mixer**: Wi-Fi, or a wired network through a router (Ethernet on a Mac, a USB Ethernet adapter on an iPhone or iPad).
 - **Local Network** access for ShowRecorder. iOS asks the first time you use Find Mixers.
 
 No internet connection is needed. ShowRecorder talks only to the mixer on your local network.
@@ -23,11 +23,13 @@ No internet connection is needed. ShowRecorder talks only to the mixer on your l
 2. Under **Mixer Link**, tap **Find Mixers**.
 3. Tap your mixer in the list. It shows the mixer's network name, its model and its address.
 
-When the link is up, the section reads **Mixer Link up**, with the mixer's name and model. The record screen's mixer chip shows the mixer's name.
+When the link is up, the section reads **Connected to** and the kind of mixer, then the mixer's name and model, such as **Connected to an X Air · XR18**. The record screen's [mixer chip](#the-mixer-chip) shows the link too.
 
 If iOS asked about Local Network during your first search, the replies may have been lost while it asked. Tap **Find Mixers** again.
 
 You can also type the address into **Mixer IP address** and tap **Connect**. ShowRecorder remembers the address and links again the next time it opens.
+
+On a Mac, Find Mixers doesn't find mixers yet. Type the mixer's address into **Mixer IP address** and click **Connect**.
 
 ## Recording never depends on it
 

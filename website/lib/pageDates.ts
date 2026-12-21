@@ -6,7 +6,7 @@ export const PAGE_DATES: Record<string, string> = {
   "/": "2026-12-20",
   "/changelog": "2026-12-20",
   "/compare": "2026-12-19",
-  "/docs": "2026-12-20",
+  "/docs": "2026-12-21",
   "/docs/apple-watch": "2026-12-03",
   "/docs/arming-channels": "2026-12-16",
   "/docs/auto-gain": "2026-12-03",
