@@ -45,6 +45,11 @@ struct SoundcheckView: View {
                 }
             }
         }
+        #if os(macOS)
+        // A Mac sheet sizes to its content, and a List has none of its own: without this the List was 470x0 and only the
+        // title and buttons drew (#1400).
+        .frame(minWidth: 480, minHeight: 560)
+        #endif
         // Opening it, from the banner or Settings, counts as the one offer.
         .onAppear { model.soundcheckOffered = true }
         .interactiveDismissDisabled(running)
