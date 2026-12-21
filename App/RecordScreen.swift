@@ -1249,15 +1249,9 @@ final class RecordScreenModel {
         // Checking the linked Mixer is the USB one (#1018): Debug and TestFlight only.
         // Every network (ShowKit 0.8.0, #92): Debug and TestFlight only, read on each search since StoreKit answers after
         // launch. With the rule off, `MixerSearch` searches the one network, unbound, as the one-network init did.
-        mixer = MixerSession(
-            plan: {
-                await MixerSearch.plan(everyNetwork: MultiNetworkScanAvailability.isAvailableInThisBuild,
-                                       everyNetworkPlan: { await ScanPlan.current() }, oneNetwork: { ScanRange.currentNetwork() })
-            },
-            scan: { plan in
-                await MixerSearch.scan(plan, everyNetwork: { await MixerScanner.scan($0) }, oneNetwork: { await MixerScanner.scan(hosts: $0) })
-            },
-            checksUSBMixer: { USBMixerCheckAvailability.isAvailableInThisBuild })
+        // The one network comes from `ScanRange.currentNetwork()`, deprecated in ShowKit 0.8.0 with no other one-network call.
+        mixer = MixerSearch.session(everyNetwork: { MultiNetworkScanAvailability.isAvailableInThisBuild },
+                                    checksUSBMixer: { USBMixerCheckAvailability.isAvailableInThisBuild })
         // Failures the recorder catches on purpose (a Drive write, Repair) go to crash reports (ADR 0007, #1026).
         recorder.reportFailure = { AppTelemetry.report($0, outOfSpace: $1) }
         // Show created and deleted (ADR 0007, #1026): the recorder decides when, the app only sends.

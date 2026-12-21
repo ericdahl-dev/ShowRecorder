@@ -80,6 +80,7 @@ struct FindMixersRow: View {
     private func findOnOneNetwork() {
         everyNetwork = false
         notes = []
+        // Deprecated in ShowKit 0.8.0, but ShowKit offers no other one-network call, and this path must stay as it was.
         guard let range = ScanRange.currentNetwork() else {
             noNetwork = true
             found = nil
