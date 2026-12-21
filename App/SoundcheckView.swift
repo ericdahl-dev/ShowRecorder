@@ -49,13 +49,10 @@ struct SoundcheckView: View {
             #endif
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button(steps.isEmpty ? "Not Now" : "Done") { dismiss() }
-                        .accessibilityLabel(steps.isEmpty ? "Not Now" : "Done")
-                        .disabled(running)
+                    Button(steps.isEmpty ? "Not Now" : "Done") { dismiss() }.disabled(running)
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button(steps.isEmpty ? "Start" : "Run Again") { Task { await run() } }
-                        .accessibilityLabel(steps.isEmpty ? "Start" : "Run Again")
                         .disabled(running || model.takeBusy || !model.recorder.isReady)
                 }
             }
