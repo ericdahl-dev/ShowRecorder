@@ -85,8 +85,8 @@ struct MixerSearchTests {
 
     @Test("Rule on: each row names its network, so one desk on two networks gives two rows that differ")
     func rowNamesNetwork() {
-        #expect(MixerSearch.rowValue(host: "10.0.0.21", network: Self.usb, everyNetwork: true) == "10.0.0.21 · USB Ethernet")
-        #expect(MixerSearch.rowValue(host: "10.0.0.21", network: Self.wifi, everyNetwork: true) == "10.0.0.21 · Wi-Fi")
+        #expect(MixerSearch.rowValue(host: "10.0.0.21", network: Self.usb, everyNetwork: true) == "10.0.0.21\u{00A0}· USB Ethernet")
+        #expect(MixerSearch.rowValue(host: "10.0.0.21", network: Self.wifi, everyNetwork: true) == "10.0.0.21\u{00A0}· Wi-Fi")
     }
 
     @Test("Rule off, or a row found on no named network: the address alone, as before")
@@ -117,5 +117,72 @@ struct MixerSearchTests {
     @Test("No note when every network has a usable address")
     func noNotes() {
         #expect(MixerSearch.notes(for: ScanPlan(networks: Self.everyNetwork.networks), everyNetwork: true).isEmpty)
+    }
+
+    // MARK: Find Mixers wording (search UX)
+
+    @Test("The address and its dot stay together when the row wraps: a no-break space before the dot")
+    func rowKeepsDotWithAddress() {
+        let value = MixerSearch.rowValue(host: "192.168.1.146", network: Self.wifi, everyNetwork: true)
+        #expect(value.contains("192.168.1.146\u{00A0}· "))
+        #expect(!value.contains("146 ·"))
+    }
+
+    @Test("Nothing answered: a status line, and a footnote that says Tap on iOS")
+    func emptySearchIOS() {
+        #expect(MixerSearch.emptyStatus == "No Mixer answered.")
+        #expect(MixerSearch.emptyFootnote(platform: .iOS)
+            == "Check this device is on the Mixer's network and Local Network access is on. Just allowed Local Network? Tap Find Mixers again.")
+    }
+
+    @Test("Nothing answered on a Mac: the footnote says Click")
+    func emptySearchMac() {
+        #expect(MixerSearch.emptyFootnote(platform: .macOS)
+            == "Check this device is on the Mixer's network and Local Network access is on. Just allowed Local Network? Click Find Mixers again.")
+    }
+
+    @Test("The footnotes have no em dash")
+    func footnotesHaveNoEmDash() {
+        for platform in [FindMixersPlatform.iOS, .macOS] {
+            #expect(!MixerSearch.emptyFootnote(platform: platform).contains("\u{2014}"))
+        }
+    }
+
+    @Test("VoiceOver hears the result when a search ends: none, one, several")
+    func resultAnnouncement() {
+        #expect(MixerSearch.announcement(foundCount: 0) == "No Mixer answered")
+        #expect(MixerSearch.announcement(foundCount: 1) == "1 Mixer found")
+        #expect(MixerSearch.announcement(foundCount: 2) == "2 Mixers found")
+        #expect(MixerSearch.announcement(foundCount: 5) == "5 Mixers found")
+    }
+
+    @Test("A model the desk name already holds is not repeated, in any case")
+    func modelNotRepeated() {
+        #expect(MixerSearch.rowTitle(networkName: "Skeyelab XR18", model: "XR18") == "Skeyelab XR18")
+        #expect(MixerSearch.rowTitle(networkName: "skeyelab xr18", model: "XR18") == "skeyelab xr18")
+        #expect(MixerSearch.rowTitle(networkName: "Skeyelab xr18", model: "XR18") == "Skeyelab xr18")
+    }
+
+    @Test("A model the desk name lacks is shown in brackets")
+    func modelShownWhenNew() {
+        #expect(MixerSearch.rowTitle(networkName: "FOH", model: "XR18") == "FOH (XR18)")
+    }
+
+    @Test("The result row reads its desk, model, address and network to VoiceOver")
+    func resultAccessibilityLabel() {
+        #expect(MixerSearch.accessibilityLabel(networkName: "Skeyelab XR18", model: "XR18", host: "192.168.1.146",
+                                               network: Self.wifi, everyNetwork: true)
+            == "Skeyelab XR18, at 192.168.1.146 on Wi-Fi")
+        #expect(MixerSearch.accessibilityLabel(networkName: "FOH", model: "XR18", host: "192.168.1.146",
+                                               network: Self.wifi, everyNetwork: true)
+            == "FOH, XR18, at 192.168.1.146 on Wi-Fi")
+    }
+
+    @Test("The result row label names no network with one network searched, or none found")
+    func resultAccessibilityLabelWithoutNetwork() {
+        #expect(MixerSearch.accessibilityLabel(networkName: "FOH", model: "XR18", host: "10.0.0.21", network: Self.usb, everyNetwork: false)
+            == "FOH, XR18, at 10.0.0.21")
+        #expect(MixerSearch.accessibilityLabel(networkName: "FOH", model: "XR18", host: "10.0.0.21", network: nil, everyNetwork: true)
+            == "FOH, XR18, at 10.0.0.21")
     }
 }
