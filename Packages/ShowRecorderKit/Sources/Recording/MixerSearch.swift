@@ -76,13 +76,12 @@ public enum MixerSearch {
     /// The status row when a search ends with nothing found.
     public static let emptyStatus = "No Mixer answered."
 
-    /// The footnote under `emptyStatus`. On iOS the first search is also the first local-network send, so it asks for
-    /// Local Network access and the replies are lost while it asks.
-    public static func emptyFootnote(platform: FindMixersPlatform = .current) -> String {
-        // CONTEXT.md reserves "device" for storage: the hardware is "this Mac", or "this iPhone or iPad".
+    /// The footnote under `emptyStatus`. `deviceWord` is "iPhone", "iPad" or "Mac" (CONTEXT.md keeps "device" for
+    /// storage). On iOS the first search is also the first local-network send, so it asks for Local Network access and
+    /// the replies are lost while it asks.
+    public static func emptyFootnote(deviceWord: String, platform: FindMixersPlatform = .current) -> String {
         let action = platform == .macOS ? "Click" : "Tap"
-        let hardware = platform == .macOS ? "this Mac" : "this iPhone or iPad"
-        return "Check \(hardware) is on the Mixer's network and Local Network access is on. Just allowed Local Network? \(action) Find Mixers again."
+        return "Check this \(deviceWord) is on the Mixer's network and Local Network access is on. Just allowed Local Network? \(action) Find Mixers again."
     }
 
     /// What VoiceOver hears when a search ends.

@@ -128,23 +128,29 @@ struct MixerSearchTests {
         #expect(!value.contains("146 ·"))
     }
 
-    @Test("Nothing answered: a status line, and a footnote that says Tap on iOS")
-    func emptySearchIOS() {
+    @Test("Nothing answered: a status line")
+    func emptyStatusLine() {
         #expect(MixerSearch.emptyStatus == "No Mixer answered.")
-        #expect(MixerSearch.emptyFootnote(platform: .iOS)
-            == "Check this iPhone or iPad is on the Mixer's network and Local Network access is on. Just allowed Local Network? Tap Find Mixers again.")
     }
 
-    @Test("Nothing answered on a Mac: the footnote says Click")
-    func emptySearchMac() {
-        #expect(MixerSearch.emptyFootnote(platform: .macOS)
+    @Test("The footnote names the hardware and says Tap on an iPhone or iPad")
+    func emptyFootnoteIOS() {
+        #expect(MixerSearch.emptyFootnote(deviceWord: "iPhone", platform: .iOS)
+            == "Check this iPhone is on the Mixer's network and Local Network access is on. Just allowed Local Network? Tap Find Mixers again.")
+        #expect(MixerSearch.emptyFootnote(deviceWord: "iPad", platform: .iOS)
+            == "Check this iPad is on the Mixer's network and Local Network access is on. Just allowed Local Network? Tap Find Mixers again.")
+    }
+
+    @Test("On a Mac the footnote says Click")
+    func emptyFootnoteMac() {
+        #expect(MixerSearch.emptyFootnote(deviceWord: "Mac", platform: .macOS)
             == "Check this Mac is on the Mixer's network and Local Network access is on. Just allowed Local Network? Click Find Mixers again.")
     }
 
     @Test("The footnotes have no em dash")
     func footnotesHaveNoEmDash() {
         for platform in [FindMixersPlatform.iOS, .macOS] {
-            #expect(!MixerSearch.emptyFootnote(platform: platform).contains("\u{2014}"))
+            #expect(!MixerSearch.emptyFootnote(deviceWord: "Mac", platform: platform).contains("\u{2014}"))
         }
     }
 

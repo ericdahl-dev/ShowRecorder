@@ -44,7 +44,7 @@ struct FindMixersRow: View {
             // the replies are lost while it asks.
             Text(MixerSearch.emptyStatus)
                 .secondaryText()
-            Text(MixerSearch.emptyFootnote(platform: .current))
+            Text(MixerSearch.emptyFootnote(deviceWord: ThisHardware.word, platform: .current))
                 .font(.footnote).secondaryText()
         } else if let found {
             // Two Mixers of the Ready kind: auto-gain moves preamps only on the one plugged in by USB (#1018).
