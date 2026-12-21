@@ -61,8 +61,17 @@ struct MixerGainAvailabilityTests {
             }
         }
 
-        /// A session in this state. `release` lets a held Mixer answer; call it when done.
+        /// A session in this state, built as the app builds it (`MixerSearch.session`) with every-network search off,
+        /// as in the App Store build. `release` lets a held Mixer answer; call it when done.
         @MainActor func session() async throws -> (MixerSession, release: () -> Void) {
+            let (session, _, release) = try await sessionAndLink(everyNetwork: false)
+            return (session, release)
+        }
+
+        /// A session in this state, and its Link, with every-network search (#92) on or off. Rule off, the other XR18
+        /// answers on the one network, unbound; rule on, on a named network ("en0") in the plan. The every-network plan
+        /// is never asked with the rule off, nor the one network with it on.
+        @MainActor func sessionAndLink(everyNetwork: Bool) async throws -> (MixerSession, MixerLinkController, release: () -> Void) {
             let control = FakeGainControl(gainDb: [1: 0], channelOfUSB: [1: 1])
             let driver = LinkedMixerDriver(model: self == .x32Linked ? "X32" : "XR18", gainControl: self == .xr18LinkedNoGain ? nil : control,
                                            holdsIdentify: self == .xr18Connecting)
@@ -72,10 +81,21 @@ struct MixerGainAvailabilityTests {
             // The USB Mixer check is on only in `xr18LinkedTwoXR18s`; off elsewhere, as in the App Store build.
             let twoXR18s = self == .xr18LinkedTwoXR18s || self == .xr18LinkedTwoXR18sCheckOff
             let checking = self == .xr18LinkedTwoXR18s
-            let session = MixerSession(
-                link: link, store: store, network: { twoXR18s ? ScanRange(address: "10.0.0.2", netmask: "255.255.255.0") : nil },
-                scan: { _ in [FoundMixer(host: "10.0.0.21", identity: MixerIdentity(networkName: "MON", model: "XR18", firmware: "1.22"))] },
-                checksUSBMixer: { checking })
+            let mon = MixerIdentity(networkName: "MON", model: "XR18", firmware: "1.22")
+            let range = ScanRange(address: "10.0.0.2", netmask: "255.255.255.0")!
+            let en0 = NetworkInterface(name: "en0", kind: .wifi, address: "10.0.0.2", netmask: "255.255.255.0", label: "Wi-Fi")
+            let session = MixerSearch.session(
+                link: link, store: store, everyNetwork: { everyNetwork }, checksUSBMixer: { checking },
+                everyNetworkPlan: {
+                    if !everyNetwork { Issue.record("The every-network plan was asked with the rule off") }
+                    return twoXR18s ? ScanPlan(networks: [ScanNetwork(interface: en0, range: range)]) : ScanPlan()
+                },
+                oneNetwork: {
+                    if everyNetwork { Issue.record("The one network was read with the rule on") }
+                    return twoXR18s ? range : nil
+                },
+                scanEveryNetwork: { _ in [FoundMixer(host: "10.0.0.21", identity: mon, interface: en0)] },
+                scanOneNetwork: { _ in [FoundMixer(host: "10.0.0.21", identity: mon)] })
             switch self {
             case .nothingReady:
                 break
@@ -106,7 +126,7 @@ struct MixerGainAvailabilityTests {
                 session.address = "10.0.0.30"
                 await session.connect()
             }
-            return (session, driver.release)
+            return (session, link, driver.release)
         }
     }
 
@@ -141,6 +161,39 @@ struct MixerGainAvailabilityTests {
 
         #expect(mixerGain.offersAutoGain == (build.seesAutoGain && scenario.offeredInDebug))
         #expect(mixerGain.autoGainUnavailable == scenario.whyNot(in: build))
+    }
+
+    // MARK: The session the app builds (`MixerSearch.session`), every-network search off and on (#92).
+
+    @Test("App Store search (every network off): the #1018 check works as before, and no Link is held to a network",
+          arguments: Scenario.allCases)
+    func appStoreSearch(scenario: Scenario) async throws {
+        let (mixer, link, release) = try await scenario.sessionAndLink(everyNetwork: false)
+        defer { release() }
+        let mixerGain = MixerGain()
+        mixerGain.mixer = mixer
+        mixerGain.isDebugBuild = false
+        mixerGain.environment = { .sandbox }
+        mixerGain.isRecording = { scenario.isRecording }
+
+        #expect(mixerGain.autoGainUnavailable == scenario.whyNot(in: .testFlight))
+        #expect(link.interfaceName == nil)
+        if scenario == .xr18LinkedTwoXR18s { #expect(mixerGain.autoGainUnavailable == .pickUSBMixer(2)) }
+        if scenario == .xr18LinkedTwoXR18sCheckOff { #expect(mixerGain.autoGainUnavailable == nil) }
+    }
+
+    @Test("Every network on: another XR18 on a named network still asks for the USB one (#1018), and with the check off it doesn't")
+    func everyNetworkSearch() async throws {
+        for scenario in [Scenario.xr18LinkedTwoXR18s, .xr18LinkedTwoXR18sCheckOff, .xr18Linked] {
+            let (mixer, _, release) = try await scenario.sessionAndLink(everyNetwork: true)
+            defer { release() }
+            let mixerGain = MixerGain()
+            mixerGain.mixer = mixer
+            mixerGain.isDebugBuild = false
+            mixerGain.environment = { .sandbox }
+
+            #expect(mixerGain.autoGainUnavailable == scenario.whyNot(in: .testFlight), "\(scenario)")
+        }
     }
 
     @Test("Mixer gain: on Free auto-gain says it's Pro, but Undo of an earlier run is locked only by what locks it on Pro (#1017)",
