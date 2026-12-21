@@ -132,7 +132,10 @@ struct DisplayNameTakeTests {
         try recorder.startTake(sources: start)
         device.deliver(Array(repeating: [0], count: 2))
         recorder.offerSources([ChannelDisplayNameTests.xAir("Snare_03", shown: "Snare", routedFrom: "ch:3")])
-        #expect(recorder.routingNotice?.contains("Its Stem keeps the name Kick;") == true, "\(recorder.routingNotice ?? "nil")")
+        #expect(recorder.routingNotice == "USB 01 now carries Snare (was Kick). Its Stem keeps the name Kick; a Marker marks the change.")
         try await recorder.stopTake()
+        await recorder.waitForRepair()
+        let logged = try TakeMetadata.read(fromTakeFolder: take).routingChanges
+        #expect(logged?.map(\.from) == ["Kick_04"] && logged?.map(\.to) == ["Snare_03"], "Take.json keeps the Mixer's raw names")
     }
 }

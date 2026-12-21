@@ -113,6 +113,8 @@ public final class Recorder {
     /// How the running Take's Stems are named, by USB Channel (`Source.displayName`, #1386): what the warnings and Markers
     /// call a channel. Take.json keeps the Mixer's raw name.
     @ObservationIgnored private var stemNames: [Int: String] = [:]
+    /// The shown name of each raw Source name this Take has seen, so the re-patch warning can say "Snare" for "Snare_03".
+    @ObservationIgnored private var shownByRawName: [String: String] = [:]
     @ObservationIgnored private var namingTask: Task<Void, Never>?
 
     /// The Device Destination: Documents/Shows.
@@ -1213,6 +1215,7 @@ public final class Recorder {
         let stereo = StereoTake.isStereo(channelCount: channels.count, recorded: recorded, available: stereoPairRule())
         var listed = channels.filter { recorded.contains($0.usbChannel) }
         if stereo { listed = [StereoTake.listing(left: channels[0])] }
+        shownByRawName = Dictionary(resolved.map { ($0.name, $0.displayName) }) { first, _ in first }
         stemNames = stereo ? [:] : Dictionary(uniqueKeysWithValues: resolved.enumerated().filter { recorded.contains($0.offset + 1) }.map { ($0.offset + 1, $0.element.displayName) })
         var metadata = TakeMetadata(
             show: show.name, take: show.takeCount, startedAt: date, sampleRate: sampleRate,
@@ -1275,6 +1278,7 @@ public final class Recorder {
     public func offerSources(_ sources: [Source]) {
         guard isRecording else { return }
         var repatched = false
+        for source in sources where shownByRawName[source.name] == nil { shownByRawName[source.name] = source.displayName }
         for change in naming.mixerOffered(sources) {
             switch change {
             case .repatched(let channel, let from, let to):
@@ -1302,7 +1306,14 @@ public final class Recorder {
         guard let session else { return nil }
         var stems: [Int: String] = [:]
         for change in routingChanges { stems[change.usbChannel] = stemNames[change.usbChannel] ?? session.channelName(change.usbChannel) }
-        return RoutingChangeNotice.message(for: routingChanges, stemNames: stems)
+        // Take.json keeps the Mixer's raw names; the warning shows them as shown (#1386).
+        let shown = routingChanges.map { change -> TakeMetadata.RoutingChange in
+            var change = change
+            change.from = shownByRawName[change.from] ?? change.from
+            change.to = shownByRawName[change.to] ?? change.to
+            return change
+        }
+        return RoutingChangeNotice.message(for: shown, stemNames: stems)
     }
 
     /// What the running Take was allowed at its press (#705), for what follows the Take, such as clip protection.
