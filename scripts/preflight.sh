@@ -82,6 +82,9 @@ if [ $mac = 1 ]; then
   if codesign -dvv "$app" 2>&1 | grep -q '^Authority='; then
     codesign -d --entitlements - --xml "$app" 2>/dev/null | grep -q 'com.apple.security.app-sandbox</key><true/>' \
       && ok "signed with the App Sandbox" || bad "signed without com.apple.security.app-sandbox"
+    # The Find Mixers scan receives mixer replies on a UDP socket; the sandbox blocks that without network.server (#1471).
+    codesign -d --entitlements - --xml "$app" 2>/dev/null | grep -q 'com.apple.security.network.server</key><true/>' \
+      && ok "signed with network.server (Find Mixers can receive)" || bad "signed without com.apple.security.network.server"
   else
     echo "skip: App Sandbox check (the app is not signed)"
   fi

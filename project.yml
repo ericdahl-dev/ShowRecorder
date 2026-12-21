@@ -80,6 +80,8 @@ targets:
         com.apple.security.app-sandbox: true
         com.apple.security.device.audio-input: true
         com.apple.security.network.client: true
+        # Receiving mixer replies on the LAN: in the sandbox the Find Mixers UDP socket got EPERM on recvfrom without it (#1471).
+        com.apple.security.network.server: true
         com.apple.security.files.user-selected.read-write: true
         com.apple.security.files.bookmarks.app-scope: true
     info:
