@@ -10,11 +10,11 @@ struct SoundcheckPlayerButtonTests {
                                     folderName: "Friday Gig", takeBusy: takeBusy)
     }
 
-    @Test("Installed: Play in SoundcheckPlayer, enabled, no caption")
+    @Test("Installed: Open in SoundcheckPlayer, enabled, no caption")
     func installed() {
         let button = make(installed: true)
-        #expect(button?.title == "Play in SoundcheckPlayer")
-        #expect(button?.systemImage == "play.circle")
+        #expect(button?.title == "Open in SoundcheckPlayer")
+        #expect(button?.systemImage == "arrow.up.forward.app")
         #expect(button?.isEnabled == true)
         #expect(button?.caption == nil)
         #expect(button?.action == .open(URL(string: "soundcheckplayer://show?name=Friday%20Gig")!))
@@ -49,20 +49,37 @@ struct SoundcheckPlayerButtonTests {
         }
     }
 
-    @Test("Only opening SoundcheckPlayer stops ShowRecorder's own playback first; the store page leaves it alone")
-    func stopsPlaybackFirst() {
-        #expect(make(installed: true)?.stopsPlaybackFirst == true)
-        #expect(make(installed: true, platform: .macOS)?.stopsPlaybackFirst == true)
-        #expect(make(installed: false, platform: .iOS)?.stopsPlaybackFirst == false)
-        #expect(make(installed: false, platform: .macOS)?.stopsPlaybackFirst == false)
+    @Test("Only a successful open of SoundcheckPlayer stops ShowRecorder's own playback; the store page leaves it alone")
+    func stopsPlaybackAfterOpen() {
+        #expect(make(installed: true)?.stopsPlaybackAfterOpen == true)
+        #expect(make(installed: true, platform: .macOS)?.stopsPlaybackAfterOpen == true)
+        #expect(make(installed: false, platform: .iOS)?.stopsPlaybackAfterOpen == false)
+        #expect(make(installed: false, platform: .macOS)?.stopsPlaybackAfterOpen == false)
+    }
+
+    @Test("Open stays at the top of the Show; Get goes below the Takes")
+    func placement() {
+        #expect(make(installed: true)?.placement == .top)
+        #expect(make(installed: true, platform: .macOS)?.placement == .top)
+        #expect(make(installed: false, platform: .iOS)?.placement == .belowTakes)
+        #expect(make(installed: false, platform: .macOS)?.placement == .belowTakes)
+    }
+
+    @Test("The hint says what the tap does; disabled, it gives the reason")
+    func accessibilityHint() {
+        #expect(make(installed: true)?.accessibilityHint == "Opens SoundcheckPlayer at this Show.")
+        #expect(make(installed: false)?.accessibilityHint == "Opens the App Store page.")
+        #expect(make(installed: true, takeBusy: true)?.accessibilityHint == "Not during a Take.")
+        #expect(make(installed: false, takeBusy: true)?.accessibilityHint == "Not during a Take.")
     }
 
     @Test("If the action fails, the note says which: SoundcheckPlayer, or the App Store and the connection")
     func failureMessage() {
-        let openFailed = "Couldn't open SoundcheckPlayer."
+        let openFailedIOS = "Couldn't open SoundcheckPlayer. Open it from the Home Screen."
+        let openFailedMac = "Couldn't open SoundcheckPlayer. Open it from Applications."
         let storeFailed = "Couldn't open the App Store. Check your internet connection and try again."
-        #expect(make(installed: true)?.failureMessage == openFailed)
-        #expect(make(installed: true, platform: .macOS)?.failureMessage == openFailed)
+        #expect(make(installed: true, platform: .iOS)?.failureMessage == openFailedIOS)
+        #expect(make(installed: true, platform: .macOS)?.failureMessage == openFailedMac)
         #expect(make(installed: false, platform: .iOS)?.failureMessage == storeFailed)
         #expect(make(installed: false, platform: .macOS)?.failureMessage == storeFailed)
     }
@@ -81,6 +98,7 @@ struct SoundcheckPlayerButtonTests {
             #expect(button?.title.contains("\u{2014}") == false)
             #expect(button?.caption?.contains("\u{2014}") == false)
             #expect(button?.failureMessage.contains("\u{2014}") == false)
+            #expect(button?.accessibilityHint.contains("\u{2014}") == false)
         }
     }
 }
