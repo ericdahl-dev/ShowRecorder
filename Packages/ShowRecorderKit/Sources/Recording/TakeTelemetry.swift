@@ -5,15 +5,22 @@ import Telemetry
 public struct TakeContext: Equatable, Sendable {
     public var channelCount: Int
     public var destinations: TelemetryDestinations
-    /// The Mixer family's raw value when the Mixer Link is connected, else nil.
+    /// The Mixer family of the Ready USB audio device ("xAir", "x32", "wing"), read from the device's name, whether or not
+    /// the Mixer Link ever connects; nil when the Ready input isn't a Mixer family. Not a sign of a Link.
     public var mixerFamily: String?
+    /// The Ready USB audio device as a fixed token (ShowKit#97), never its name; nil when nothing is Ready.
+    public var audioDevice: TelemetryAudioDevice?
     /// The running Take's Dropouts so far (`RecordScreenState.dropoutCount`).
     public var dropouts: Int
 
-    public init(channelCount: Int, destinations: TelemetryDestinations, mixerFamily: String?, dropouts: Int = 0) {
+    public init(
+        channelCount: Int, destinations: TelemetryDestinations, mixerFamily: String?, audioDevice: TelemetryAudioDevice? = nil,
+        dropouts: Int = 0
+    ) {
         self.channelCount = channelCount
         self.destinations = destinations
         self.mixerFamily = mixerFamily
+        self.audioDevice = audioDevice
         self.dropouts = dropouts
     }
 }
@@ -36,7 +43,8 @@ public final class TakeTelemetry {
         case .takeStarted:
             startedAt = now()
             send(.takeStarted(
-                channelCount: context.channelCount, destinations: context.destinations, mixerFamily: context.mixerFamily
+                channelCount: context.channelCount, destinations: context.destinations, mixerFamily: context.mixerFamily,
+                audioDevice: context.audioDevice
             ))
         case .takeEnded(let end):
             let seconds = startedAt.map { Int(now().timeIntervalSince($0)) } ?? 0
@@ -63,7 +71,7 @@ public final class TakeTelemetry {
 extension TakeContext {
     /// The context of the Take on the Ready `recorder`: its USB Channels, its Record to and its Dropouts so far.
     @MainActor
-    public init(recorder: Recorder, mixerFamily: String?) {
+    public init(recorder: Recorder, mixerFamily: String?, audioDevice: TelemetryAudioDevice? = nil) {
         let destinations: TelemetryDestinations = switch recorder.recordTo {
         case .device: .device
         case .drive: .driveOnly
@@ -71,6 +79,6 @@ extension TakeContext {
         }
         self.init(
             channelCount: recorder.usbChannelCount, destinations: destinations, mixerFamily: mixerFamily,
-            dropouts: recorder.dropoutCount)
+            audioDevice: audioDevice, dropouts: recorder.dropoutCount)
     }
 }

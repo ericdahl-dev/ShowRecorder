@@ -828,6 +828,12 @@ final class RecordScreenModel {
         get { sequencer.readyDevice }
         set { sequencer.readyDevice = newValue }
     }
+    /// The Ready USB audio device as the fixed token take_started sends (ShowKit#97), nil when nothing is Ready. The name
+    /// goes through ShowKit's allowlist here and is never kept or sent: a renamed device is `.other`.
+    var readyAudioDevice: TelemetryAudioDevice? {
+        guard recorder.isReady else { return nil }
+        return readyDevice.map { TelemetryAudioDevice(audioInterfaceName: $0.name) }
+    }
     /// The Ready interface's mixer family: X Air or X32, or nil for anything else (#365).
     var readyFamily: MixerFamily? { readyDevice.flatMap { MixerFamily(audioInterfaceName: $0.name) } }
     /// The Ready family for packs and the license only (#705): `readyFamily`, except that in review and TestFlight builds
@@ -907,7 +913,8 @@ final class RecordScreenModel {
                 }
                 // Crash reports and usage (ADR 0007): take_started and take_stopped, off the audio path.
                 self.takeTelemetry.handle(event, context: TakeContext(
-                    recorder: self.recorder, mixerFamily: self.mixer.family.map { String(describing: $0) }))
+                    recorder: self.recorder, mixerFamily: self.mixer.family.map { String(describing: $0) },
+                    audioDevice: self.readyAudioDevice))
                 // The App Store rating prompt counts clean Takes here; it asks later, when the screen is idle.
                 if case .takeEnded(let end) = event { self.countForRating(end) }
                 let followUp = TakeFollowUp(event)

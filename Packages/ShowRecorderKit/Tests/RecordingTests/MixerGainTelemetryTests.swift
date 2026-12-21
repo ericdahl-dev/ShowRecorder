@@ -61,6 +61,21 @@ struct MixerGainTelemetryTests {
         #expect(events.sent.isEmpty)
     }
 
+    @Test("A run whose audio stopped after a gain step reports no signal but still sends auto_gain: the preamp stayed moved")
+    func runWhoseAudioStopped() async {
+        var measured = 0
+        let (mixerGain, control, events) = make(measure: { control in
+            { usb in
+                measured += 1
+                return measured == 1 ? -40 + (control.gainDb[usb] ?? 0) : nil
+            }
+        })
+        await mixerGain.run([1])
+        #expect(mixerGain.results[1] == .skipped(usbChannel: 1, reason: .noSignal))
+        #expect(control.gainDb[1] != 0)
+        #expect(events.sent == [.mixerFeatureUsed(feature: .autoGain)])
+    }
+
     @Test("A run that did not start (a Take is running) sends nothing")
     func runLockedByTake() async {
         let (mixerGain, _, events) = make(source: [1: -40])
