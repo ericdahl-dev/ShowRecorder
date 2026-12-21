@@ -22,11 +22,9 @@ extension MixerSearch {
         scanEveryNetwork: @escaping @Sendable (ScanPlan) async -> [FoundMixer] = { await MixerScanner.scan($0) },
         scanOneNetwork: @escaping @Sendable ([String]) async -> [FoundMixer] = { await MixerScanner.scan(hosts: $0) }
     ) -> MixerSession {
-        // RED (M2, to be undone): the rule is read once, when the session is made.
-        let on = everyNetwork()
-        return MixerSession(
+        MixerSession(
             link: link, store: store,
-            plan: { await MixerSearch.plan(everyNetwork: on, everyNetworkPlan: everyNetworkPlan, oneNetwork: oneNetwork) },
+            plan: { await MixerSearch.plan(everyNetwork: everyNetwork(), everyNetworkPlan: everyNetworkPlan, oneNetwork: oneNetwork) },
             scan: { await MixerSearch.scan($0, everyNetwork: scanEveryNetwork, oneNetwork: scanOneNetwork) },
             checksUSBMixer: checksUSBMixer)
     }
