@@ -2,8 +2,8 @@ import { pageMetadata } from "@/lib/metadata";
 
 export const metadata = pageMetadata({
   path: "/docs/usb-cable-and-setup",
-  title: "USB cable and setup for an XR18 or MR18 - ShowRecorder",
-  description: "The USB cable, a powered hub and the Audio interface setting for an XR18 or MR18 on iPhone or iPad, and how to check that all 18 USB Channels come in.",
+  title: "XR18 USB setup: cable, hub, and recording to a USB stick - ShowRecorder",
+  description: "Connect an XR18 or MR18 over USB to an iPhone or iPad: the USB-B cable, a powered hub, the 18-channel check — and why it can't record to a USB stick.",
 });
 
 # USB cable and setup for an XR18 or MR18
@@ -20,9 +20,20 @@ Connect the mixer's USB port to your iPhone or iPad, directly or through a hub. 
 
 An XR18 or MR18 sends 18 USB Channels at 48 kHz. The mixer sets the sample rate, so ShowRecorder records at the mixer's rate.
 
+## Can an XR18 or MR18 record at 96 kHz?
+
+No. The XR18 and MR18 send USB audio at 44.1 or 48 kHz, and the mixer chooses which: **Setup > Audio/MIDI** in X AIR Edit or M AIR Edit, 48 kHz by default. ShowRecorder records at the mixer's rate, so an XR18 or MR18 recording is a 48 kHz (or 44.1 kHz) recording.
+
+96 kHz in ShowRecorder Pro applies to mixers that send 96 kHz over USB. It doesn't raise an XR18 or MR18 recording above the rate the mixer sends, and nothing is lost by that: 48 kHz is the rate the mixer's own converters run at.
+
+Two practical notes:
+
+- **Match your DAW session to the mixer.** If your Reaper or DAW session is set to 96 kHz, either set it to 48 kHz for XR18/MR18 tracks or let the DAW resample on import; the files themselves are 48 kHz.
+- **Changing the rate can pop.** Mute the main LR fader before switching between 44.1 and 48 kHz on the mixer.
+
 ## Can an XR18 or MR18 record to a USB stick?
 
-No. The XR18 has no USB Type-A port for a stick or drive, only the type-B port that carries the 18 channels to a computer, iPad or iPhone. To multitrack without a laptop, plug the mixer into an iPhone or iPad running ShowRecorder, which records one WAV file per channel. See [Record an XR18 or X32 gig without a laptop](/guides/record-gig-without-laptop).
+No. Neither the XR18 nor the MR18 has a USB Type-A port for a stick or drive, only the type-B port that carries the 18 channels to a computer, iPad or iPhone. To multitrack without a laptop, plug the mixer into an iPhone or iPad running ShowRecorder, which records one WAV file per channel. See [Record an XR18 or X32 gig without a laptop](/guides/record-gig-without-laptop).
 
 ## Use a powered USB-C hub
 
