@@ -13,7 +13,7 @@ export const PAGE_DATES: Record<string, string> = {
   "/docs/daw": "2026-10-16",
   "/docs/getting-started": "2026-12-04",
   "/docs/markers-and-pre-roll": "2026-10-29",
-  "/docs/mixer-link": "2026-10-16",
+  "/docs/mixer-link": "2026-12-21",
   "/docs/pricing": "2026-12-19",
   "/docs/templates": "2026-12-16",
   "/docs/troubleshooting": "2026-12-05",
