@@ -226,18 +226,25 @@ final class QuitGuard: NSObject, NSApplicationDelegate {
 }
 
 /// Marks the window it sits in as the record window, so an incoming link can tell it from Settings.
+///
+/// It tags from `viewDidMoveToWindow`, which AppKit calls whenever the view joins a window. Reading `view.window` once
+/// on the next run loop turn missed it when the view wasn't in its window yet: 2 cold launches in 10 left the record
+/// window untagged, and the next link took it for closed and opened a second one (stack #1445, 07a155bb on a Mac).
 struct RecordWindowTag: NSViewRepresentable {
-    func makeNSView(context: Context) -> NSView {
-        let view = NSView()
-        DispatchQueue.main.async { [weak view] in Self.tag(view?.window) }
-        return view
-    }
+    func makeNSView(context: Context) -> NSView { TaggingView() }
 
     func updateNSView(_ view: NSView, context: Context) {
-        DispatchQueue.main.async { [weak view] in Self.tag(view?.window) }
+        Self.tag(view.window)
     }
 
-    @MainActor private static func tag(_ window: NSWindow?) {
+    final class TaggingView: NSView {
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            RecordWindowTag.tag(window)
+        }
+    }
+
+    @MainActor fileprivate static func tag(_ window: NSWindow?) {
         guard let window, !QuitGuard.recordWindows.contains(window) else { return }
         QuitGuard.recordWindows.add(window)
         QuitGuard.recordWindowArrived(window)
