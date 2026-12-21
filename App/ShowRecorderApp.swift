@@ -50,7 +50,7 @@ struct ShowRecorderApp: App {
     /// like the Stop button. Marker is Shift-Command-M because Command-M is Minimize on the Mac.
     @CommandsBuilder private var takeCommands: some Commands {
         #if os(macOS)
-        CommandGroup(replacing: .newItem) {}
+        RecordWindowCommands()
         #endif
         CommandMenu("Take") {
             Button("Record") { model.record() }
@@ -111,16 +111,30 @@ struct ShowRecorderApp: App {
 #if os(macOS)
 /// Lets `QuitGuard` find the record window (to reuse it for an incoming link) and open it again once it was closed.
 private struct RecordWindowLinks: ViewModifier {
-    @Environment(\.openWindow) private var openWindow
-
     func body(content: Content) -> some View {
         content
             .background(RecordWindowTag())
             .onAppear {
-                let openWindow = openWindow
-                QuitGuard.openRecordWindow = { openWindow(id: QuitGuard.recordWindowID) }
+                QuitGuard.recordWindowHasAppeared = true
                 linkLog("record window appeared")
             }
+    }
+}
+
+/// Removes File > New Window (one record window only), and gives `QuitGuard` an `openWindow` as soon as the menu bar
+/// is built, before any window exists. A launch for a link gets no window of its own: AppKit sends the Get URL event
+/// instead of the usual open-app event, and `QuitGuard` keeps that event from SwiftUI, so the record window comes
+/// only from window restoration, and with none saved the link must open it (stack #1445, seen on a Mac).
+private struct RecordWindowCommands: Commands {
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some Commands {
+        let openWindow = openWindow
+        let _ = MainActor.assumeIsolated {
+            if QuitGuard.openRecordWindow == nil { linkLog("openWindow taken from the menu bar") }
+            QuitGuard.openRecordWindow = { openWindow(id: QuitGuard.recordWindowID) }
+        }
+        CommandGroup(replacing: .newItem) {}
     }
 }
 #else

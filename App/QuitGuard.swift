@@ -21,8 +21,11 @@ final class QuitGuard: NSObject, NSApplicationDelegate {
     static let recordWindowID = "record"
     /// The record windows shown so far, tagged by `RecordWindowTag`. Weak, so a closed and released one drops out.
     @MainActor static let recordWindows = NSHashTable<NSWindow>.weakObjects()
-    /// Opens the record window. Set when the first one appears, so it is nil while the app is still launching.
+    /// Opens the record window. Set by `RecordWindowCommands` when the menu bar is built, before any window exists, so
+    /// a link can open the window even when the launch opened none.
     @MainActor static var openRecordWindow: (() -> Void)?
+    /// A record window has appeared at least once this run, so the app is no longer launching.
+    @MainActor static var recordWindowHasAppeared = false
     /// Launch has finished (`applicationDidFinishLaunching`).
     @MainActor private static var launched = false
     /// A link came in while the app was launching, and its check once launched is already queued.
@@ -45,7 +48,7 @@ final class QuitGuard: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         installLinkHandler()
         Self.launched = true
-        linkLog("handler installed (did finish launching)")
+        linkLog("handler installed (did finish launching); openWindow ready: \(Self.openRecordWindow != nil)")
     }
 
     /// Replaces whatever handler the Get URL Apple Event had (SwiftUI's), so links come only to `handleGetURL`.
@@ -79,7 +82,7 @@ final class QuitGuard: NSObject, NSApplicationDelegate {
         bringAppForward()
         let windows = NSApplication.shared.windows
         let plan = IncomingLinkWindow.plan(
-            windows: snapshot(windows), recordWindowHasAppeared: openRecordWindow != nil, createPending: createPending)
+            windows: snapshot(windows), recordWindowHasAppeared: recordWindowHasAppeared, createPending: createPending)
         linkLog("plan \(plan) (\(windows.count) windows, create pending \(createPending))")
         carryOut(plan, in: windows)
     }
@@ -93,16 +96,17 @@ final class QuitGuard: NSObject, NSApplicationDelegate {
         NSApplication.shared.activate()
     }
 
-    /// A link that launched the app: the launch usually opens the record window, but sometimes opens none (1 launch
-    /// in 6 on a Mac, stack #1445). Once launch has finished, the check waits up to 2 seconds for the launch's window,
-    /// so a slow launch isn't given a second one, then brings it forward, or opens one if none came.
+    /// A link that launched the app. Such a launch opens no window of its own (AppKit sends Get URL instead of the
+    /// open-app event, and SwiftUI never sees it), so its only window is one macOS restores from the last run, which
+    /// comes up just after launch finishes; with none saved, nothing comes (stack #1445, seen on a Mac). So once launch
+    /// has finished, the check waits up to a second for a restored window, then brings it forward, or opens one.
     @MainActor
     private static func queueLaunchCheck() {
         guard !launchCheckQueued else { return }
         launchCheckQueued = true
         Task { @MainActor in
             for _ in 0..<100 where !launched { try? await Task.sleep(for: .milliseconds(100)) }
-            for _ in 0..<20 where !recordWindowUp { try? await Task.sleep(for: .milliseconds(100)) }
+            for _ in 0..<10 where !recordWindowUp { try? await Task.sleep(for: .milliseconds(100)) }
             launchCheckQueued = false
             bringAppForward()
             let windows = NSApplication.shared.windows
@@ -122,9 +126,10 @@ final class QuitGuard: NSObject, NSApplicationDelegate {
         case .create:
             markCreatePending()
             if let openRecordWindow {
-                linkLog("opening a record window with openWindow")
+                linkLog("opening a record window with openWindow (window appeared before: \(recordWindowHasAppeared))")
                 openRecordWindow()
             } else {
+                // Not expected: the menu bar is built before any link is handled.
                 openFirstRecordWindow()
             }
         case .waitForLaunch:
@@ -157,8 +162,8 @@ final class QuitGuard: NSObject, NSApplicationDelegate {
         }
     }
 
-    /// No record window has ever appeared, so there is no `openWindow` yet: ask SwiftUI to reopen the app, as a click
-    /// on the Dock icon does, which opens the WindowGroup's window. If that opened none, try New Window's action.
+    /// Last resort, if `RecordWindowCommands` never gave an `openWindow`: ask SwiftUI to reopen the app, then try New
+    /// Window's action. On a Mac neither opened a window at launch (a1d2038d, stack #1445), so this mostly logs why.
     @MainActor
     private static func openFirstRecordWindow() {
         linkLog("no record window yet: asking SwiftUI to reopen the app")
