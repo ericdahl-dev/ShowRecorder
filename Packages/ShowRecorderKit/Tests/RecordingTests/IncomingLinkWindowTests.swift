@@ -71,6 +71,26 @@ struct IncomingLinkWindowTests {
         #expect(IncomingLinkWindow.planAfterLaunch(windows: [settings, record]) == .reuse(index: 1, deminiaturize: false))
     }
 
+    @Test("While a record window is being opened, a second link waits for it instead of opening another")
+    func createPendingWaits() {
+        #expect(IncomingLinkWindow.plan(windows: [], recordWindowHasAppeared: true, createPending: true) == .waitForPendingWindow)
+        #expect(IncomingLinkWindow.plan(windows: [settings, closed], recordWindowHasAppeared: true, createPending: true)
+            == .waitForPendingWindow)
+        #expect(IncomingLinkWindow.planAfterLaunch(windows: [], createPending: true) == .waitForPendingWindow)
+    }
+
+    @Test("Once the pending window is up it is reused like any other")
+    func createPendingReusesWindow() {
+        #expect(IncomingLinkWindow.plan(windows: [record], recordWindowHasAppeared: true, createPending: true)
+            == .reuse(index: 0, deminiaturize: false))
+        #expect(IncomingLinkWindow.planAfterLaunch(windows: [minimized], createPending: true) == .reuse(index: 0, deminiaturize: true))
+    }
+
+    @Test("Still launching beats a pending window: the launch opens the window")
+    func launchingWithPending() {
+        #expect(IncomingLinkWindow.plan(windows: [], recordWindowHasAppeared: false, createPending: true) == .waitForLaunch)
+    }
+
     @Test("A minimized window is brought back up even if AppKit also reports it visible")
     func minimizedAndVisible() {
         let both = Window(isRecordWindow: true, isVisible: true, isMiniaturized: true)
