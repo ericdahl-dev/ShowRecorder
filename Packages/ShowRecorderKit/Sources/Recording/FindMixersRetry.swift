@@ -59,7 +59,7 @@ public final class FindMixersFront {
 /// The retry waits until the app is at the front again, so it never runs while the prompt is still up; if Find Mixers
 /// leaves the screen meanwhile, `FindMixersFront.cancelWaiting()` ends the search without it. A retry never
 /// retries, so each search scans at most twice, and the first-search trigger fires once per install. When the retry
-/// also finds nothing, Find Mixers shows its usual note ("… Tap Find Mixers again.").
+/// also finds nothing, Find Mixers shows its usual note (Local Network on for ShowRecorder in Settings).
 public enum FindMixersRetry {
     /// Set once the first search of this install has run.
     public static let firstSearchDoneKey = "findMixersFirstSearchDone"

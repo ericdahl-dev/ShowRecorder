@@ -84,8 +84,8 @@ public enum MixerSearch {
     /// the replies are lost while it asks; `FindMixersRetry` retries once then, so this shows only when the retry also
     /// found nothing, or the prompt was answered after it.
     public static func emptyFootnote(deviceWord: String, platform: FindMixersPlatform = .current) -> String {
-        let action = platform == .macOS ? "Click" : "Tap"
-        return "Check this \(deviceWord) is on the Mixer's network and Local Network access is on. Just allowed Local Network? \(action) Find Mixers again."
+        let settings = platform == .macOS ? "System Settings" : "Settings"
+        return "Check this \(deviceWord) is on the Mixer's network and Local Network is on for ShowRecorder in \(settings)."
     }
 
     /// The note when this iPhone, iPad or Mac is on no network at all.
