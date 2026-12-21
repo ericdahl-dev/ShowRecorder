@@ -23,6 +23,11 @@ public struct ChannelNaming: Equatable, Sendable {
     /// True while a Take that started with no Mixer names runs: the first Mixer names offered go on its files.
     private var acceptsLateNames = false
     private var lateMixerNames: [Int: String] = [:]
+    /// `lateMixerNames` as shown (`Source.displayName`), by USB Channel.
+    private var lateShown: [Int: String] = [:]
+    /// The names the last `takeEnded` put on the Stems of its late channels, as shown (`Source.displayName`, #1386). The
+    /// raw names are in the returned `names`, for Take.json.
+    public private(set) var lateShownNames: [Int: String] = [:]
     /// The name the Mixer last gave each USB Channel during this Take (or, from the start, the Source the Take began with),
     /// to tell a rename from a repeat.
     private var mixerNames: [Int: String] = [:]
@@ -82,9 +87,10 @@ public struct ChannelNaming: Equatable, Sendable {
 
     // MARK: Reading, with the Mixer's Sources (the first is USB Channel 1)
 
-    /// The Mixer's own name for `channel`, if it named it.
+    /// The Mixer's own name for `channel`, if it named it, as shown: the Source's `displayName`, which is without the icon
+    /// number Mixing Station adds on an X Air (#1386). The raw `name` is for Take.json.
     public func mixerName(_ channel: Int, sources: [Source]) -> String? {
-        sources.indices.contains(channel - 1) && sources[channel - 1].hasMixerName ? sources[channel - 1].name : nil
+        sources.indices.contains(channel - 1) && sources[channel - 1].hasMixerName ? sources[channel - 1].displayName : nil
     }
 
     /// What `channel` is called without a typed name: the Mixer's name, else "USB 07".
@@ -124,7 +130,9 @@ public struct ChannelNaming: Equatable, Sendable {
                 source.routedFrom = routedFrom
             }
             if allowance?.namingByHand ?? true, let typed = typed[channel + 1] {
+                // As typed, never cleaned up: "Mic_2" shows "Mic_2" (#1386).
                 source.name = typed
+                source.displayName = typed
                 source.hasMixerName = false
             }
             return source
@@ -135,6 +143,8 @@ public struct ChannelNaming: Equatable, Sendable {
     public mutating func takeStarted(with sources: [Source]) {
         acceptsLateNames = !sources.contains { $0.hasMixerName }
         lateMixerNames = [:]
+        lateShown = [:]
+        lateShownNames = [:]
         mixerNames = Dictionary(uniqueKeysWithValues: sources.enumerated().map { ($0.offset + 1, $0.element.name) })
         takeRouting = Dictionary(uniqueKeysWithValues: sources.enumerated().map { ($0.offset + 1, $0.element.routedFrom) }).compactMapValues { $0 }
     }
@@ -165,6 +175,7 @@ public struct ChannelNaming: Equatable, Sendable {
             let names = Dictionary(uniqueKeysWithValues: sources.enumerated().filter { $0.element.hasMixerName }.map { ($0.offset + 1, $0.element.name) })
             if !names.isEmpty {
                 lateMixerNames = names
+                lateShown = Dictionary(uniqueKeysWithValues: sources.enumerated().filter { $0.element.hasMixerName }.map { ($0.offset + 1, $0.element.displayName) })
                 acceptsLateNames = false
             }
         }
@@ -181,7 +192,10 @@ public struct ChannelNaming: Equatable, Sendable {
         // On Free the Mixer's names never reach the files, late ones included (#705).
         if !(allowance?.mixerLinkNames ?? true) { lateMixerNames = [:] }
         let late = lateMixerNames.filter { typedNames[$0.key] == nil && changes($0.key, $0.value) }
+        // Take.json gets the raw names (`names`), the Stems' files the shown ones (#1386).
+        lateShownNames = lateShown.filter { late[$0.key] != nil }
         lateMixerNames = [:]
+        lateShown = [:]
         let names = late.merging(typedNames.filter { changes($0.key, $0.value) }) { _, typed in typed }
         return (names, Set(late.keys))
     }
