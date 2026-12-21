@@ -11,6 +11,7 @@ echo home >"$root/index.html"
 mkdir "$root/mixers"
 echo x32 >"$root/mixers/x32.html"
 echo xr18 >"$root/mixers/xr18.html"
+echo mr18 >"$root/mixers/mr18.html"
 echo later >"$root/mixers/x32-later.html"
 # Folders the export has: /guides and /guides/record hold pages, /images holds files. guides/record is both a
 # page (record.html) and a folder.
@@ -59,6 +60,8 @@ check '/mixers/x32Tell' 301 '/mixers/x32'
 check '/mixers/X32' 301 '/mixers/x32'
 check '/mixers/x32).' 301 '/mixers/x32'
 check '/mixers/xr18Tell?ref=fb' 301 '/mixers/xr18?ref=fb'
+check '/mixers/mr18' 200 ''
+check '/mixers/MR18Tell' 301 '/mixers/mr18'
 check '/mixers/x32-later' 200 ''
 check '/mixers/x32/' 301 '/mixers/x32'
 check '/mixers/wing' 404 ''
