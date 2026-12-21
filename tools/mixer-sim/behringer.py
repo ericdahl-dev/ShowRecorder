@@ -1,6 +1,6 @@
 """What the X-Air and the X32 share: OSC on one UDP port, `/xinfo` for who it is, a query answered with the same
-address and the value, a set taken silently (the XR18 echoes it), and `/xremote`, which makes the mixer push changes
-to the sender for 10 seconds. The parameters are a flat {address: [arguments]} table built from the scene."""
+address and the value, a set taken silently (pushed only to /xremote subscribers), and `/xremote`, which makes the
+mixer push changes to the sender for 10 seconds. The parameters are a flat {address: [arguments]} table built from the scene."""
 import fnmatch
 import time
 
@@ -10,8 +10,10 @@ import osc
 class OSCMixer:
     """A family built on this fills `self.params` from the scene and names its port in PORTS."""
     PORTS = {"osc": 0}
-    # The XR18 echoes each set back to its sender with no arguments (firmware 1.26, `OSCUDPClient`); the X32 doesn't.
-    ECHOES_SETS = False
+    # Whether a set comes back to its sender when that sender has sent /xremote. A real XR18 (firmware 1.26) pushes it
+    # back as a normal message with its value at the address set, and sends nothing to a sender that hasn't subscribed
+    # (ShowKit #107); the X32 pushes a set only to the other subscribers.
+    PUSHES_SETS_TO_SENDER = False
     HELP = ""
 
     def __init__(self, scene, subscription_seconds=10):
@@ -51,17 +53,17 @@ class OSCMixer:
             if address not in self.params:
                 return []
             self.params[address] = list(args)
-            sends = [(role, osc.encode(address), peer)] if self.ECHOES_SETS else []
-            return sends + self.push(address, skip=peer)
+            return self.push(address, skip=None if self.PUSHES_SETS_TO_SENDER else peer)
         if address in self.params:
             return [(role, osc.encode(address, self.params[address]), peer)]
         return []
 
-    def push(self, address, skip=None):
-        """`address`'s value to every client whose /xremote is still running (but `skip`, the one that set it)."""
+    def push(self, address, skip=None, args=None):
+        """`address`'s value (or `args`) to every client whose /xremote is still running (but `skip`, the one that set
+        it)."""
         now = time.monotonic()
         self.subscribers = {peer: until for peer, until in self.subscribers.items() if until > now}
-        data = osc.encode(address, self.params[address])
+        data = osc.encode(address, self.params[address] if args is None else args)
         return [("osc", data, peer) for peer in self.subscribers if peer != skip]
 
     def assign(self, address, args):
