@@ -31,7 +31,7 @@ describe("the USB cable page's search snippet", () => {
   // Position 7.5 with a 1.1% click rate (Search Console, 2026-11-14 to 2026-12-11): seen, not chosen.
   // The title and description lead with the XR18 USB answer the named queries ask for.
   it("titles the page for the XR18 USB setup and stick searches", () => {
-    expect(page).toContain('title: "XR18 USB setup: cable, hub, and recording to a USB stick - ShowRecorder"');
+    expect(page).toContain('title: "XR18 USB setup: cable, hub, USB stick - ShowRecorder"');
   });
 
   it("describes the cable, the hub, the channel check and the stick answer", () => {
