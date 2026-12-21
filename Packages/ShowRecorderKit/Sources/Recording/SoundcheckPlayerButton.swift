@@ -20,6 +20,23 @@ public struct SoundcheckPlayerButton: Sendable, Equatable {
     /// The note ShowRecorder shows, staying in the app, if the action fails.
     public let failureMessage: String
 
+    /// What the system's answer to the tap leads to.
+    public enum Outcome: Sendable, Equatable {
+        /// SoundcheckPlayer opened: stop ShowRecorder's own Take playback.
+        case stopPlayback
+        /// It didn't open: show `failureMessage` and leave playback alone.
+        case showFailure
+        /// The store page opened: nothing more to do.
+        case nothing
+    }
+
+    /// Decision F: playback stops only after the system accepted an open of SoundcheckPlayer, never on a failed open and
+    /// never for the store page.
+    public func outcome(openAccepted: Bool) -> Outcome {
+        guard openAccepted else { return .showFailure }
+        return stopsPlaybackAfterOpen ? .stopPlayback : .nothing
+    }
+
     public static let openFailedMessageIOS = "Couldn't open SoundcheckPlayer. Open it from the Home Screen."
     public static let openFailedMessageMac = "Couldn't open SoundcheckPlayer. Open it from Applications."
     public static let storeFailedMessage = "Couldn't open the App Store. Check your internet connection and try again."

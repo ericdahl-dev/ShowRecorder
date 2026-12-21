@@ -22,7 +22,8 @@ public enum IncomingLinkWindow {
         case reuse(index: Int, deminiaturize: Bool)
         /// No record window is left (it was closed): open the one record window.
         case create
-        /// The app is still launching and its first record window isn't up yet: the launch opens it, so open none.
+        /// The app is still launching: decide once launch has finished (`planAfterLaunch`), when a window macOS restores
+        /// from the last run, if any, is up. A launch for a link never opens a window of its own.
         case waitForLaunch
         /// A record window is already being opened (an earlier link's `create`): open no second one.
         case waitForPendingWindow
@@ -42,8 +43,9 @@ public enum IncomingLinkWindow {
         return createPending ? .waitForPendingWindow : .create
     }
 
-    /// A link that launched the app, checked again once launch has finished: a launch for a link sometimes opens no
-    /// window (seen on a Mac, stack #1445), so with no record window up the link opens one. Never waits for launch.
+    /// A link that launched the app, checked again once launch has finished. A launch for a link never opens a window
+    /// of its own (AppKit sends Get URL instead of the open-app event); only window restoration gives one (seen on a
+    /// Mac, stack #1445). So a restored record window is reused, and with none the link opens one. Never waits for launch.
     public static func planAfterLaunch(windows: [Window], createPending: Bool = false) -> Plan {
         plan(windows: windows, recordWindowHasAppeared: true, createPending: createPending)
     }

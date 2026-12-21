@@ -203,12 +203,12 @@ struct ShowDetailView: View {
         case .open(let url), .openStoreURL(let url):
             // Not accepted, e.g. SoundcheckPlayer is installed but doesn't declare its scheme yet: say so, stay here.
             // Only an accepted open stops this Show's playback (SoundcheckPlayer shows the Take list, it never plays);
-            // a failed open leaves it alone. The recorder is never touched here.
+            // a failed open leaves it alone (`SoundcheckPlayerButton.outcome`). The recorder is never touched here.
             openURL(url) { accepted in
-                if accepted {
-                    if button.stopsPlaybackAfterOpen { model.player.stop(reason: "opened SoundcheckPlayer") }
-                } else {
-                    failed()
+                switch button.outcome(openAccepted: accepted) {
+                case .stopPlayback: model.player.stop(reason: "opened SoundcheckPlayer")
+                case .showFailure: failed()
+                case .nothing: break
                 }
             }
         case .showStorePage(let appID, let campaignToken, let providerToken):
