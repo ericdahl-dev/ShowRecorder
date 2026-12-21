@@ -25,7 +25,8 @@ extension MixerSearch {
         MixerSession(
             link: link, store: store,
             plan: { await MixerSearch.plan(everyNetwork: everyNetwork(), everyNetworkPlan: everyNetworkPlan, oneNetwork: oneNetwork) },
-            scan: { await MixerSearch.scan($0, everyNetwork: scanEveryNetwork, oneNetwork: scanOneNetwork) },
+            // RED (M1, to be undone): every plan, the rule-off one too, goes to the bound every-network scan.
+            scan: { await scanEveryNetwork($0) },
             checksUSBMixer: checksUSBMixer)
     }
 }
