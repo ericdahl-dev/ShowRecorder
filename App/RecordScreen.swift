@@ -1838,6 +1838,7 @@ final class RecordScreenModel {
         // Record to (#805) waits for the same answer: until then, and outside it, the recorder records to Both. Set first:
         // turning moves on starts one, which reads it.
         recorder.recordTo = RecordToSetting.forRecorder(isOffered: RecordToAvailability.isAvailableInThisBuild)
+        recorder.deviceWord = ThisHardware.word
         recorder.movesDriveOnlyTakes = DriveOnlyAvailability.isAvailableInThisBuild
     }
 

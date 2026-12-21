@@ -167,7 +167,11 @@ public final class Recorder {
         didSet { if movesDriveOnlyTakes, !oldValue { driveMayHaveConnected() } }
     }
     /// Drive only (#630): what the screen says about moving Takes to the Drive: the latest move that found something.
-    public var moveReport: MoveReport { MoveReport(isMoving: foundTakesToMove, moves: lastMoveRun.moves, skips: lastMoveRun.skips) }
+    public var moveReport: MoveReport {
+        MoveReport(isMoving: foundTakesToMove, moves: lastMoveRun.moves, skips: lastMoveRun.skips, deviceWord: deviceWord)
+    }
+    /// The device the app runs on (iPhone, iPad or Mac), for what the move report says it kept (#1466).
+    public var deviceWord = "iPhone"
     /// Whether the running move has found Takes to move or a cut-off move to finish: until then it says nothing (#630).
     private var foundTakesToMove = false
     /// What the latest move did, while it has something to say: one with nothing to do clears it, and one where every
