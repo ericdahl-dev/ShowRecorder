@@ -22,6 +22,7 @@ const EXTRA = {
   "/compare": ["lib/compare.ts"],
   "/changelog": ["lib/changelog.ts"],
   "/mixers/xr18": ["lib/mixerFaqs.ts"],
+  "/mixers/mr18": ["lib/mixerFaqs.ts"],
   "/mixers/x32": ["lib/mixerFaqs.ts"],
   "/docs": ["lib/docs.ts"],
   "/guides/record": ["lib/mixerGuides.ts"],

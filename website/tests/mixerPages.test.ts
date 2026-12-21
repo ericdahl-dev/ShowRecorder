@@ -61,12 +61,13 @@ describe("the X32 and M32 page", () => {
 
 const xr18Page = readFileSync(path.join(ROOT, "app", "mixers", "xr18", "content.mdx"), "utf8");
 
-describe("the XR18 and MR18 page", () => {
-  it("has a title that fits a share card and names both mixers", () => {
+describe("the XR18 page", () => {
+  it("has a title that fits a share card and names the XR18 only, now the MR18 has its own page", () => {
     expect(PAGES.mixersXR18.path).toBe("/mixers/xr18");
     expect(PAGES.mixersXR18.title.length).toBeLessThanOrEqual(62);
     expect(PAGES.mixersXR18.title).toMatch(/XR18/);
-    expect(PAGES.mixersXR18.description).toMatch(/MR18/);
+    expect(PAGES.mixersXR18.description).toMatch(/XR18/);
+    expect(PAGES.mixersXR18.description).not.toMatch(/MR18/);
   });
 
   it("covers what is only true of the X Air: 18 USB Channels, its own Wi-Fi, and the XR12 and XR16 sending none", () => {
@@ -244,6 +245,7 @@ describe("the mixer pages' questions (#704)", () => {
 
   it.each([
     ["xr18", "XR18_FAQS"],
+    ["mr18", "MR18_FAQS"],
     ["x32", "X32_FAQS"],
   ])("/mixers/%s shows the same questions it puts in the FAQPage data", (slug, list) => {
     const page = read("app", "mixers", slug, "page.tsx");

@@ -1,0 +1,56 @@
+import { PRO_PRICE_TEXT, appStoreLink } from "@/lib/site";
+import { PriceText } from "@/components/PriceText";
+
+## Record without a laptop
+
+Recording an MR18 usually means a laptop on the stage box and a DAW running all night. With ShowRecorder the phone or tablet you already carry does the job, and the mixer's own Wi-Fi gives the files their names. When the show ends, one file per channel is ready to [open in Reaper or your DAW](/docs/daw). How it stacks up against a laptop and the other apps is on the [comparison page](/compare), and the steps are in the guide to [recording a gig without a laptop](/guides/record-gig-without-laptop).
+
+## What you get
+
+- **All 18 USB Channels**, recorded in step with each other at the mixer's sample rate.
+- **Files named from the mixer.** Over the Mixer Link, ShowRecorder reads each channel's name and color from the MR18 and picks up a rename on the mixer within a second or two: on screen straight away, and with Pro in the files from the next recording.
+- **A second copy as you record** with Pro, on a USB drive through a hub, so one failure doesn't lose the show.
+- **Markers you drop during the set, and the seconds before you press record**, and with Pro a report of the show and a Reaper project.
+
+## What you need
+
+- A Midas MR18. The MR12 sends no multichannel USB audio, so it can't be multitracked this way.
+- A USB-C iPhone (iPhone 15 or later) on iOS 26, or a USB-C iPad on iPadOS 26, and a USB-B to USB-C cable to the mixer. For a long show, a powered USB-C hub between them keeps it charged. A Mac version is in testing (macOS 26).
+- For names and colors: your iPhone or iPad on the mixer's Wi-Fi, or on the network the mixer is connected to. Recording itself needs only the USB cable.
+
+## Set it up
+
+1. Connect the mixer's USB port to your iPhone or iPad. Settings shows **18 USB Channels**.
+2. Join the mixer's Wi-Fi.
+3. Open **Settings**, then **Mixer Link**, and tap **Find Mixers**. Tap your mixer. The meters take the mixer's channel names and colors.
+4. Press record.
+
+Step by step, with what to check: [USB cable and setup](/docs/usb-cable-and-setup) and [Mixer Link](/docs/mixer-link).
+
+## Choose what USB records
+
+ShowRecorder records whatever the mixer sends to each USB Channel. Each USB send's source and tap point are set on the mixer, in **Routing** in M AIR Edit.
+
+For a recording you will remix, set each send's tap to Input. The MR18 recording guide has the [MR18 USB routing and settings](/guides/record/xr18#xr18-usb-routing), and [what each tap does](/guides/record/xr18#xr18-tap-points).
+
+18 channels at 48 kHz take about 9.3 GB per hour, on the iPhone or iPad and again on the drive if you use one. The record screen shows the time left.
+
+## Free, Trial and Pro
+
+ShowRecorder is free to download, and Free records all 18 USB Channels to your iPhone or iPad, with generic names on the files and up to 3 Markers per recording. With the Mixer Link, the meters show the mixer's names as you record. [Pro](/docs/pricing) adds the names and colors from the mixer on the files, a second copy on a USB drive, unlimited Markers, a report, a Reaper project, 96 kHz on mixers that send it, Templates and [auto-gain](/docs/auto-gain). Pro is a one-time <PriceText text={`${PRO_PRICE_TEXT} purchase at its launch price`} />, with no subscription. Start the 14-day Trial in **Settings › Pro** to try the Pro features.
+
+## Where to get it
+
+ShowRecorder for iPhone and iPad, with the MR18, is on the <a href={appStoreLink("site-mr18")}>App Store</a>. The public beta is open now with what comes next. See [In the beta](/features#beta) to join.
+
+## The maker's manuals
+
+For help with the mixer itself, such as routing, scenes or firmware, use the maker's own manual. Each is a PDF. The product page has the latest downloads.
+
+Every way to multitrack record an MR18, with or without ShowRecorder, is in our [XR18 and MR18 recording guide](/guides/record/xr18), and other mixers are in the [mixer recording guides](/guides/record).
+
+- MR18: [Midas M AIR MR18/MR12 User Manual](https://cdn-media.empowertribe.com/f4e89140f9994eed93e4f2a4e086c578/M_MI_0605-AAF_MR18-MR12_EN.pdf), from [Midas's MR18 page](https://www.midasconsoles.com/en/products/0605-AAF).
+
+## Tell us how it goes
+
+Questions, or a mixer that does something unexpected? Write to us at the address on the [Support](/support) page. Other mixers: see [Supported mixers](/features#mixers), and the [Behringer XR18 page](/mixers/xr18).

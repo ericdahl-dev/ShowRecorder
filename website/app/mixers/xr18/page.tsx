@@ -23,7 +23,7 @@ export default function XR18Page() {
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{
-          __html: jsonLdScript(breadcrumbJsonLd("XR18 and MR18", PAGES.mixersXR18.path)),
+          __html: jsonLdScript(breadcrumbJsonLd("XR18", PAGES.mixersXR18.path)),
         }}
       />
       <script
@@ -36,8 +36,8 @@ export default function XR18Page() {
         campaign="site-xr18"
         shot={SHOTS.heroIpad}
         note="18 USB Channels, each named from the XR18"
-        eyebrow="Behringer XR18 and Midas MR18"
-        title="XR18 and MR18 multitrack recording on iPhone and iPad"
+        eyebrow="Behringer XR18"
+        title="XR18 multitrack recording on iPhone and iPad"
         lede="All 18 USB Channels straight to your iPhone or iPad: one WAV file per channel, named after the channel on the mixer. No laptop at the show."
       />
       <Content />
@@ -48,5 +48,5 @@ export default function XR18Page() {
 
 // The closing band, after the page body.
 function Close() {
-  return <GetBand title="Record your XR18 or MR18" campaign="site-xr18-footer" />;
+  return <GetBand title="Record your XR18" campaign="site-xr18-footer" />;
 }

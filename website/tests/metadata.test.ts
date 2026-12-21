@@ -52,6 +52,7 @@ const OWN_TITLE = new Set([
   "/guides/best-app-record-digital-mixer-iphone",
   "/mixers/x32",
   "/mixers/xr18",
+  "/mixers/mr18",
   ...MIXER_GUIDES.filter((g) => g.searchTitle).map((g) => g.path),
 ]);
 

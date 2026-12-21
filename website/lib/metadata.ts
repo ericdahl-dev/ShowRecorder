@@ -49,13 +49,20 @@ const STATIC_PAGES = {
     // An app title, so the XR18 guide owns "multitrack recording" searches (audit 2026-12-12).
     title: "XR18 app for iPhone and iPad: record all 18 channels",
     description:
-      "Multitrack all 18 USB Channels of a Behringer XR18 or MR18 to iPhone or iPad, each file named from the mixer over its Wi-Fi. No laptop needed.",
+      "Multitrack all 18 USB Channels of a Behringer XR18 to iPhone or iPad, each file named from the mixer over its Wi-Fi. No laptop needed.",
     image: {
       url: "/og-mixers-xr18.png",
       width: 1200,
       height: 630,
       alt: "ShowRecorder for the XR18 and MR18: all 18 USB Channels on iPhone and iPad.",
     },
+  },
+  mixersMR18: {
+    path: "/mixers/mr18",
+    // An app title, so the XR18 and MR18 guide owns "multitrack recording" searches (audit 2026-12-12).
+    title: "MR18 app for iPhone and iPad: record all 18 channels",
+    description:
+      "Multitrack all 18 USB Channels of a Midas MR18 to iPhone or iPad, each file named from the mixer over its Wi-Fi. No laptop needed.",
   },
   mixersX32: {
     path: "/mixers/x32",

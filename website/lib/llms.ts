@@ -5,7 +5,7 @@ import { DOCS, docHref } from "@/lib/docs";
 import { featureGroups, inBetaFeatures } from "@/lib/features";
 import { PAGES } from "@/lib/metadata";
 import { absoluteLinks, guideMarkdown, guideMdx } from "@/lib/guideMarkdown";
-import { X32_FAQS, XR18_FAQS, type Faq } from "@/lib/mixerFaqs";
+import { X32_FAQS, MR18_FAQS, XR18_FAQS, type Faq } from "@/lib/mixerFaqs";
 import { GLOSSARY, HUB_COPY, HUB_FAQS, MIXER_GUIDES, MIXER_ROWS, TAP_POINT_FAQS, TAP_POINT_GUIDE, VIRTUAL_SOUNDCHECK_COPY, headlineOf, pickMixerLink } from "@/lib/mixerGuides";
 import { PAGE_DATES } from "@/lib/pageDates";
 import { inBeta, planned, worksNow } from "@/lib/mixers";
@@ -21,7 +21,8 @@ const link = (title: string, path: string, note?: string) => `- [${title}](${abs
 
 // The mixer pages, with their one-line descriptions.
 const MIXER_PAGES = [
-  { title: "XR18 and MR18", page: PAGES.mixersXR18 },
+  { title: "XR18", page: PAGES.mixersXR18 },
+  { title: "MR18", page: PAGES.mixersMR18 },
   { title: "X32 and M32", page: PAGES.mixersX32 },
 ];
 
@@ -246,7 +247,8 @@ export function llmsFullTxt(): string {
     ...worksNow.map((m) => `- ${m.name}${m.href ? ` (${abs(m.href)})` : ""}: ${m.body}`),
     ...inBeta.map((m) => `- ${m.name}${m.href ? ` (${abs(m.href)})` : ""}, public beta: ${m.body}`),
     "",
-    ...pageQuestions("XR18 and MR18: questions and answers", PAGES.mixersXR18.path, XR18_FAQS),
+    ...pageQuestions("XR18: questions and answers", PAGES.mixersXR18.path, XR18_FAQS),
+    ...pageQuestions("MR18: questions and answers", PAGES.mixersMR18.path, MR18_FAQS),
     ...pageQuestions("X32 and M32: questions and answers", PAGES.mixersX32.path, X32_FAQS),
     ...compareFull(),
     "## Features",

@@ -9,8 +9,14 @@ export type MixerEntry = { name: string; body: string; href?: string; guides?: r
 
 export const worksNow: MixerEntry[] = [
   {
-    name: "Behringer X Air XR18 and MR18",
+    name: "Behringer X Air XR18",
     href: "/mixers/xr18",
+    guides: ["xr18"],
+    body: "18 USB Channels over USB, with channel names and colors read from the mixer over Wi-Fi (Mixer Link).",
+  },
+  {
+    name: "Midas MR18",
+    href: "/mixers/mr18",
     guides: ["xr18"],
     body: "18 USB Channels over USB, with channel names and colors read from the mixer over Wi-Fi (Mixer Link).",
   },

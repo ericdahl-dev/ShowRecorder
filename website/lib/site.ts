@@ -131,6 +131,7 @@ export const ROUTES: readonly string[] = [
   "/docs",
   ...DOCS.map((d) => docHref(d.slug)),
   "/mixers/xr18",
+  "/mixers/mr18",
   "/mixers/x32",
   "/compare",
   "/guides/record-gig-without-laptop",

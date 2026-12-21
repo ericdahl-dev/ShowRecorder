@@ -1,6 +1,6 @@
 import { AS_OF, COMPARE_FAQS, PRODUCTS, ROWS } from "@/lib/compare";
 import { llmsFullTxt, llmsTxt } from "@/lib/llms";
-import { X32_FAQS, XR18_FAQS } from "@/lib/mixerFaqs";
+import { MR18_FAQS, X32_FAQS, XR18_FAQS } from "@/lib/mixerFaqs";
 
 // The questions people ask an AI assistant about the app itself ("can I record an X32 to an iPad?", "which app
 // should I use?") are answered on the two mixer pages and the comparison page. llms.txt must list the comparison
@@ -29,10 +29,19 @@ describe("llms.txt lists the comparison page", () => {
 });
 
 describe("llms-full.txt carries the mixer pages' questions", () => {
-  it("has every XR18 and MR18 page question and answer, with the page's address", () => {
-    const s = section("XR18 and MR18: questions and answers");
+  it("has every XR18 page question and answer, with the page's address", () => {
+    const s = section("XR18: questions and answers");
     expect(s).toContain("URL: https://showrecorder.app/mixers/xr18");
     for (const f of XR18_FAQS) {
+      expect(s).toContain(`### ${f.q}`);
+      expect(s).toContain(f.a);
+    }
+  });
+
+  it("has every MR18 page question and answer, with the page's address", () => {
+    const s = section("MR18: questions and answers");
+    expect(s).toContain("URL: https://showrecorder.app/mixers/mr18");
+    for (const f of MR18_FAQS) {
       expect(s).toContain(`### ${f.q}`);
       expect(s).toContain(f.a);
     }

@@ -34,6 +34,25 @@ export const XR18_FAQS: readonly Faq[] = [
   },
 ];
 
+export const MR18_FAQS: readonly Faq[] = [
+  {
+    q: "Can I record an MR18 to an iPhone without a laptop?",
+    a: "Yes. Over USB the MR18 sends all 18 channels to whatever it is plugged into. ShowRecorder records them on a USB-C iPhone (iPhone 15 or later) or a USB-C iPad, one WAV file per channel. Midas lists iOS 7 or higher (iPad) among the MR18's supported systems; ShowRecorder has recorded all 18 channels on an iPhone from the XR18, the MR18's Behringer counterpart with the same USB interface.",
+  },
+  {
+    q: "Can an MR18 record to a USB stick?",
+    a: "No. The MR18 has no USB Type-A port for a stick or drive, only the type-B port that carries the 18 channels to a computer, iPad or iPhone. To multitrack without a laptop, plug the mixer into an iPhone or iPad running ShowRecorder.",
+  },
+  {
+    q: "Does ShowRecorder read channel names from the MR18?",
+    a: "Yes, over the Mixer Link on Wi-Fi: each channel's name and color, with renames picked up within a second or two. Recording itself needs only the USB cable.",
+  },
+  {
+    q: "What does it cost?",
+    a: `ShowRecorder is free to download, and Free records all 18 USB Channels. Pro is a one-time purchase, at a launch price of ${PRO_PRICE_TEXT}, with a 14-day Trial and no subscription.`,
+  },
+];
+
 export const X32_FAQS: readonly Faq[] = [
   {
     q: "Can I record an X32 or M32 to an iPad without a laptop?",
