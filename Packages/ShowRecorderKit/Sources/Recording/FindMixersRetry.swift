@@ -21,7 +21,7 @@ public final class FindMixersFront {
         if isFront {
             let resumed = waiting
             waiting = []
-            resumed.forEach { $0.resume() }
+            for continuation in resumed { continuation.resume() }
         }
     }
 
