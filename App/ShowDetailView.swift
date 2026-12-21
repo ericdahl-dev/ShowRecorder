@@ -74,11 +74,20 @@ struct ShowDetailView: View {
                     }
                 }
                 // A failure note under "Get SoundcheckPlayer" can sit below the screen's edge: bring all of it into view.
+                // On iOS the note is the Section's footer, and a List can't scroll to an id on footer content (round 3:
+                // nothing moved, the note was cut off on iPhone and fully hidden below the iPad sheet's edge). So scroll
+                // to the button's row with the row at the top: at the end of the List that can't happen, so the List
+                // stops at its last offset, which shows the whole footer above the home indicator. On the Mac the note
+                // is inside the row, so the row's bottom is the note's bottom. Twice: the first may run before the
+                // footer's height is laid out.
                 .onChange(of: linkFailure) { old, new in
                     guard old == nil, new != nil else { return }
                     Task { @MainActor in
                         await Task.yield()
-                        withAnimation { proxy.scrollTo(Self.failureNoteID, anchor: .bottom) }
+                        withAnimation { proxy.scrollTo(Self.soundcheckPlayerRowID, anchor: Self.failureScrollAnchor) }
+                        try? await Task.sleep(for: .milliseconds(100))
+                        guard linkFailure != nil else { return }
+                        withAnimation { proxy.scrollTo(Self.soundcheckPlayerRowID, anchor: Self.failureScrollAnchor) }
                     }
                 }
                 }
@@ -171,10 +180,12 @@ struct ShowDetailView: View {
                     }
                 }
                 .listRowSeparator(.hidden)
+                .id(Self.soundcheckPlayerRowID)
             }
             #else
             Section {
                 soundcheckPlayerControl(button)
+                    .id(Self.soundcheckPlayerRowID)
             } footer: {
                 if let caption = button.caption {
                     Text(caption)
@@ -199,7 +210,14 @@ struct ShowDetailView: View {
         .accessibilityHint(button.accessibilityHint)
     }
 
-    private static let failureNoteID = "soundcheckPlayerFailureNote"
+    /// The SoundcheckPlayer button's row, which the List scrolls to when its failure note appears.
+    private static let soundcheckPlayerRowID = "soundcheckPlayerRow"
+
+    #if os(macOS)
+    private static let failureScrollAnchor = UnitPoint.bottom
+    #else
+    private static let failureScrollAnchor = UnitPoint.top
+    #endif
 
     /// The icon is orange, the text is the normal label color: orange text on the light background is 2.1:1, under AA.
     private func failureNote(_ message: String) -> some View {
@@ -208,7 +226,6 @@ struct ShowDetailView: View {
         } icon: {
             Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
         }
-        .id(Self.failureNoteID)
     }
 
     private func perform(_ button: SoundcheckPlayerButton) {
