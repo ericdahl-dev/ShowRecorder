@@ -220,9 +220,10 @@ struct ShowDetailView: View {
     #endif
 
     /// The icon is orange, the text is the normal label color: orange text on the light background is 2.1:1, under AA.
+    /// `Color.primary`, not the hierarchical `.primary`: in an iOS Section footer that resolves to the footer's gray.
     private func failureNote(_ message: String) -> some View {
         Label {
-            Text(message).foregroundStyle(.primary)
+            Text(message).foregroundStyle(Color.primary)
         } icon: {
             Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
         }
