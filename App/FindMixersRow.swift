@@ -21,8 +21,14 @@ struct FindMixersRow: View {
     @State private var everyNetwork = false
 
     var body: some View {
-        Button(searching ? "Finding Mixers…" : "Find Mixers") { find() }
-            .disabled(searching || disabled)
+        HStack {
+            Button(searching ? "Finding Mixers…" : "Find Mixers") { find() }
+                .disabled(searching || disabled)
+            if searching {
+                Spacer()
+                ProgressView()
+            }
+        }
         ForEach(notes, id: \.self) { note in
             Text(note)
                 .font(.footnote).secondaryText()
@@ -36,7 +42,9 @@ struct FindMixersRow: View {
         } else if let found, found.isEmpty, !searching {
             // On iOS the first search is also the first local-network send, so it asks for Local Network access and
             // the replies are lost while it asks.
-            Text("No Mixer answered. Check you're on the Mixer's network and Local Network access is on. If it just asked about Local Network, tap Find Mixers again.")
+            Text(MixerSearch.emptyStatus)
+                .secondaryText()
+            Text(MixerSearch.emptyFootnote(platform: .current))
                 .font(.footnote).secondaryText()
         } else if let found {
             // Two Mixers of the Ready kind: auto-gain moves preamps only on the one plugged in by USB (#1018).
@@ -48,9 +56,13 @@ struct FindMixersRow: View {
                 Button {
                     model.chooseMixer(mixer, among: found)
                 } label: {
-                    LabeledContent("\(mixer.identity.networkName) (\(mixer.identity.model))",
+                    LabeledContent(MixerSearch.rowTitle(networkName: mixer.identity.networkName, model: mixer.identity.model),
                                    value: MixerSearch.rowValue(host: mixer.host, network: mixer.interface, everyNetwork: everyNetwork))
                 }
+                .accessibilityLabel(MixerSearch.accessibilityLabel(
+                    networkName: mixer.identity.networkName, model: mixer.identity.model, host: mixer.host,
+                    network: mixer.interface, everyNetwork: everyNetwork))
+                .accessibilityHint("Fills in its address and connects.")
                 .disabled(disabled)
             }
         }
@@ -73,6 +85,7 @@ struct FindMixersRow: View {
                 found = await MixerScanner.scan(plan)
             }
             searching = false
+            announceResult()
         }
     }
 
@@ -91,6 +104,12 @@ struct FindMixersRow: View {
         Task {
             found = await MixerScanner.scan(hosts: range.hosts)
             searching = false
+            announceResult()
         }
+    }
+
+    /// Tells VoiceOver how the search ended, since the list changes below the button without moving focus.
+    private func announceResult() {
+        AccessibilityNotification.Announcement(MixerSearch.announcement(foundCount: found?.count ?? 0)).post()
     }
 }

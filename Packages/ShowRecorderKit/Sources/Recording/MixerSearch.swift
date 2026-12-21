@@ -1,5 +1,18 @@
 import MixerLink
 
+/// The platform Find Mixers words its notes for: a Mac clicks, a phone or tablet taps.
+public enum FindMixersPlatform: Sendable {
+    case iOS, macOS
+
+    public static var current: FindMixersPlatform {
+        #if os(macOS)
+        .macOS
+        #else
+        .iOS
+        #endif
+    }
+}
+
 /// How Find Mixers and the Mixer session search for Mixers (ShowKit 0.8.0, #92), decided on each search by
 /// `MultiNetworkScanAvailability`: every network the system reports, each scan held to its interface, when it's on; the
 /// one network `ScanRange.currentNetwork()` gives, unbound, as before #92, when it's off.
@@ -45,7 +58,8 @@ public enum MixerSearch {
     /// answered on, so one desk seen on two networks gives two rows that read differently.
     public static func rowValue(host: String, network: NetworkInterface?, everyNetwork: Bool) -> String {
         guard everyNetwork, let network, !network.label.isEmpty else { return host }
-        return "\(host) · \(network.label)"
+        // A no-break space before the dot keeps it with the address when the row wraps at large text sizes.
+        return "\(host)\u{00A0}· \(network.label)"
     }
 
     /// The notes Find Mixers shows for networks with only a self-assigned address, which are never scanned: ShowKit's
@@ -55,5 +69,54 @@ public enum MixerSearch {
         guard everyNetwork else { return [] }
         var seen: Set<String> = []
         return plan.linkLocalOnly.map(\.noUsableAddressNote).filter { seen.insert($0).inserted }
+    }
+
+    // MARK: Wording
+
+    /// The status row when a search ends with nothing found.
+    public static let emptyStatus = "No Mixer answered."
+
+    /// The footnote under `emptyStatus`. On iOS the first search is also the first local-network send, so it asks for
+    /// Local Network access and the replies are lost while it asks.
+    public static func emptyFootnote(platform: FindMixersPlatform = .current) -> String {
+        // CONTEXT.md reserves "device" for storage: the hardware is "this Mac", or "this iPhone or iPad".
+        let action = platform == .macOS ? "Click" : "Tap"
+        let hardware = platform == .macOS ? "this Mac" : "this iPhone or iPad"
+        return "Check \(hardware) is on the Mixer's network and Local Network access is on. Just allowed Local Network? \(action) Find Mixers again."
+    }
+
+    /// What VoiceOver hears when a search ends.
+    public static func announcement(foundCount: Int) -> String {
+        switch foundCount {
+        case 0: "No Mixer answered"
+        case 1: "1 Mixer found"
+        default: "\(foundCount) Mixers found"
+        }
+    }
+
+    /// The model to show beside the desk name: none when the name already holds it (case-insensitive), so
+    /// "Skeyelab XR18" is not "Skeyelab XR18 (XR18)".
+    private static func extraModel(networkName: String, model: String) -> String? {
+        let model = model.trimmingCharacters(in: .whitespaces)
+        guard !model.isEmpty, networkName.range(of: model, options: .caseInsensitive) == nil else { return nil }
+        return model
+    }
+
+    /// A found Mixer's name in Find Mixers: its desk name, with the model in brackets unless the name holds it.
+    public static func rowTitle(networkName: String, model: String) -> String {
+        guard let model = extraModel(networkName: networkName, model: model) else { return networkName }
+        return networkName.isEmpty ? model : "\(networkName) (\(model))"
+    }
+
+    /// The VoiceOver label of a found Mixer's row, from the same fields: "Skeyelab XR18, XR18, at 192.168.1.146 on Wi-Fi".
+    public static func accessibilityLabel(
+        networkName: String, model: String, host: String, network: NetworkInterface?, everyNetwork: Bool
+    ) -> String {
+        var parts = [networkName]
+        if let model = extraModel(networkName: networkName, model: model) { parts.append(model) }
+        var label = parts.filter { !$0.isEmpty }.joined(separator: ", ")
+        label += label.isEmpty ? "At \(host)" : ", at \(host)"
+        if everyNetwork, let network, !network.label.isEmpty { label += " on \(network.label)" }
+        return label
     }
 }

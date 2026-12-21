@@ -132,13 +132,13 @@ struct MixerSearchTests {
     func emptySearchIOS() {
         #expect(MixerSearch.emptyStatus == "No Mixer answered.")
         #expect(MixerSearch.emptyFootnote(platform: .iOS)
-            == "Check this device is on the Mixer's network and Local Network access is on. Just allowed Local Network? Tap Find Mixers again.")
+            == "Check this iPhone or iPad is on the Mixer's network and Local Network access is on. Just allowed Local Network? Tap Find Mixers again.")
     }
 
     @Test("Nothing answered on a Mac: the footnote says Click")
     func emptySearchMac() {
         #expect(MixerSearch.emptyFootnote(platform: .macOS)
-            == "Check this device is on the Mixer's network and Local Network access is on. Just allowed Local Network? Click Find Mixers again.")
+            == "Check this Mac is on the Mixer's network and Local Network access is on. Just allowed Local Network? Click Find Mixers again.")
     }
 
     @Test("The footnotes have no em dash")
