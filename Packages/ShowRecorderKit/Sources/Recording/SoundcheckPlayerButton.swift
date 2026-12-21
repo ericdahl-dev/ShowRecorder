@@ -1,6 +1,6 @@
 import Foundation
 
-/// What the "Play in SoundcheckPlayer" button on a Show looks like and does; nil from `make` means no button.
+/// What the "Open in SoundcheckPlayer" button on a Show looks like and does; nil from `make` means no button.
 public struct SoundcheckPlayerButton: Sendable, Equatable {
     public let action: SoundcheckPlayerLink.Action
     public let title: String
@@ -8,12 +8,20 @@ public struct SoundcheckPlayerButton: Sendable, Equatable {
     public let isEnabled: Bool
     /// Shown under the button only while it is disabled.
     public let caption: String?
-    /// Stop ShowRecorder's own Take playback before acting: SoundcheckPlayer is about to play. Never the recorder.
-    public let stopsPlaybackFirst: Bool
+    /// Stop ShowRecorder's own Take playback, but only once the system says SoundcheckPlayer opened. A failed open leaves
+    /// playback alone. SoundcheckPlayer's link only shows the Show's Take list; it never plays. Never the recorder.
+    public let stopsPlaybackAfterOpen: Bool
+    /// Where in the Show it sits: Open at the top, Get below the Takes.
+    public let placement: Placement
+    /// What VoiceOver reads after the title: the reason when disabled, else what the tap does.
+    public let accessibilityHint: String
+
+    public enum Placement: Sendable, Equatable { case top, belowTakes }
     /// The note ShowRecorder shows, staying in the app, if the action fails.
     public let failureMessage: String
 
-    public static let openFailedMessage = "Couldn't open SoundcheckPlayer."
+    public static let openFailedMessageIOS = "Couldn't open SoundcheckPlayer. Open it from the Home Screen."
+    public static let openFailedMessageMac = "Couldn't open SoundcheckPlayer. Open it from Applications."
     public static let storeFailedMessage = "Couldn't open the App Store. Check your internet connection and try again."
 
     public static func make(
@@ -28,12 +36,14 @@ public struct SoundcheckPlayerButton: Sendable, Equatable {
         if case .open = action { opens = true } else { opens = false }
         return SoundcheckPlayerButton(
             action: action,
-            title: installed ? "Play in SoundcheckPlayer" : "Get SoundcheckPlayer",
-            systemImage: installed ? "play.circle" : "arrow.down.circle",
+            title: installed ? "Open in SoundcheckPlayer" : "Get SoundcheckPlayer",
+            systemImage: installed ? "arrow.up.forward.app" : "arrow.down.circle",
             isEnabled: enabled,
             caption: enabled ? nil : "Not during a Take.",
-            stopsPlaybackFirst: opens,
-            failureMessage: opens ? openFailedMessage : storeFailedMessage)
+            stopsPlaybackAfterOpen: opens,
+            placement: installed ? .top : .belowTakes,
+            accessibilityHint: !enabled ? "Not during a Take." : (installed ? "Opens SoundcheckPlayer at this Show." : "Opens the App Store page."),
+            failureMessage: opens ? (platform == .macOS ? openFailedMessageMac : openFailedMessageIOS) : storeFailedMessage)
     }
 }
 

@@ -1,6 +1,6 @@
 import Foundation
 
-/// What the "Play in SoundcheckPlayer" button on a Show does: open that Show's Takes in SoundcheckPlayer when it is
+/// What the "Open in SoundcheckPlayer" button on a Show does: open that Show's Takes in SoundcheckPlayer when it is
 /// installed, otherwise offer its App Store page, or show nothing. Pure: the app feeds it what it found.
 public enum SoundcheckPlayerLink {
     public enum Platform: Sendable, Equatable {

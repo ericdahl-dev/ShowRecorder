@@ -29,7 +29,7 @@ struct ShowDetailView: View {
         Group {
             if let takes {
                 List {
-                    soundcheckPlayerSection
+                    soundcheckPlayerSection(.top)
                     if takes.isEmpty {
                         Text("No Takes yet").secondaryText()
                     }
@@ -66,6 +66,8 @@ struct ShowDetailView: View {
                             }
                         }
                     }
+                    // "Get SoundcheckPlayer" sits below the Takes: it isn't about this Show's Takes until it is installed.
+                    soundcheckPlayerSection(.belowTakes)
                     if let message {
                         Section { Text(message).errorText() }
                     }
@@ -103,10 +105,16 @@ struct ShowDetailView: View {
         }
         // SoundcheckPlayer may have been installed while this app was in the background.
         .onChange(of: scenePhase) { _, phase in
-            if phase == .active { playerInstalled = installedCheck.isInstalled() }
+            if phase == .active {
+                playerInstalled = installedCheck.isInstalled()
+                linkFailure = nil
+            }
         }
         // Leaving the Show stops playback, and the recorder gets Ready again.
-        .onDisappear { model.player.stop(reason: "left the Show") }
+        .onDisappear {
+            model.player.stop(reason: "left the Show")
+            linkFailure = nil
+        }
         .sheet(item: Binding(get: { deletingFile.map { FileID(take: $0.take, channel: $0.channel) } }, set: { deletingFile = $0.map { ($0.take, $0.channel) } })) { id in
             DeleteShowSheet(model: model, show: show, take: id.take, channel: id.channel) { Task { await reload() } }
                 .showRecorderAppearance(model.appearance)
@@ -139,37 +147,70 @@ struct ShowDetailView: View {
             takeBusy: model.takeBusy || SoundcheckPlayerButtonOverride.current.takeBusy)
     }
 
-    @ViewBuilder private var soundcheckPlayerSection: some View {
-        if let button = soundcheckPlayerButton {
+    @ViewBuilder private func soundcheckPlayerSection(_ placement: SoundcheckPlayerButton.Placement) -> some View {
+        if let button = soundcheckPlayerButton, button.placement == placement {
+            #if os(macOS)
+            // The Mac has no section footer under a row that reads as its note: keep the caption and the failure inside the row.
             Section {
-                Button { perform(button) } label: {
-                    Label(button.title, systemImage: button.systemImage)
-                        #if os(iOS)
-                        // In a List a Label's title doesn't take the disabled look by itself (it turned black while the
-                        // icon stayed blue): color the whole label, gray when disabled like Run Soundcheck.
-                        .foregroundStyle(button.isEnabled ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
-                        #endif
+                VStack(alignment: .leading, spacing: 4) {
+                    soundcheckPlayerControl(button)
+                    if let caption = button.caption {
+                        Text(caption).font(.caption).foregroundStyle(.secondary)
+                    } else if let linkFailure {
+                        failureNote(linkFailure)
+                    }
                 }
-                .disabled(!button.isEnabled)
+                .listRowSeparator(.hidden)
+            }
+            #else
+            Section {
+                soundcheckPlayerControl(button)
             } footer: {
                 if let caption = button.caption {
                     Text(caption)
                 } else if let linkFailure {
-                    Text(linkFailure)
+                    failureNote(linkFailure)
                 }
             }
+            #endif
         }
+    }
+
+    private func soundcheckPlayerControl(_ button: SoundcheckPlayerButton) -> some View {
+        Button { perform(button) } label: {
+            Label(button.title, systemImage: button.systemImage)
+                #if os(iOS)
+                // In a List a Label's title doesn't take the disabled look by itself (it turned black while the
+                // icon stayed blue): color the whole label, gray when disabled like Run Soundcheck.
+                .foregroundStyle(button.isEnabled ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
+                #endif
+        }
+        .disabled(!button.isEnabled)
+        .accessibilityHint(button.accessibilityHint)
+    }
+
+    private func failureNote(_ message: String) -> some View {
+        Label(message, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
     }
 
     private func perform(_ button: SoundcheckPlayerButton) {
         linkFailure = nil
-        // SoundcheckPlayer is about to play: stop this Show's playback first. The recorder is never touched here.
-        if button.stopsPlaybackFirst { model.player.stop(reason: "opened SoundcheckPlayer") }
-        let failed: @MainActor () -> Void = { linkFailure = button.failureMessage }
+        let failed: @MainActor () -> Void = {
+            linkFailure = button.failureMessage
+            AccessibilityNotification.Announcement(button.failureMessage).post()
+        }
         switch button.action {
         case .open(let url), .openStoreURL(let url):
             // Not accepted, e.g. SoundcheckPlayer is installed but doesn't declare its scheme yet: say so, stay here.
-            openURL(url) { accepted in if !accepted { failed() } }
+            // Only an accepted open stops this Show's playback (SoundcheckPlayer shows the Take list, it never plays);
+            // a failed open leaves it alone. The recorder is never touched here.
+            openURL(url) { accepted in
+                if accepted {
+                    if button.stopsPlaybackAfterOpen { model.player.stop(reason: "opened SoundcheckPlayer") }
+                } else {
+                    failed()
+                }
+            }
         case .showStorePage(let appID, let campaignToken, let providerToken):
             #if os(iOS)
             SoundcheckPlayerStorePage.present(
