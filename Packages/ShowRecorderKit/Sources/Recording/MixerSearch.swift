@@ -56,7 +56,7 @@ public enum MixerSearch {
 
     /// What Find Mixers shows beside a found Mixer's name: its address and, with every network searched, the network it
     /// answered on, so one desk seen on two networks gives two rows that read differently.
-    public static func rowValue(host: String, network: NetworkInterface?, everyNetwork: Bool) -> String {
+    public static func rowValue(host: String, network: NetworkInterface?, everyNetwork: Bool, stacked: Bool = false) -> String {
         guard everyNetwork, let network, !network.label.isEmpty else { return host }
         // A no-break space before the dot keeps it with the address when the row wraps at large text sizes.
         return "\(host)\u{00A0}· \(network.label)"
@@ -85,8 +85,16 @@ public enum MixerSearch {
         return "Check this \(deviceWord) is on the Mixer's network and Local Network access is on. Just allowed Local Network? \(action) Find Mixers again."
     }
 
+    /// The note when this iPhone, iPad or Mac is on no network at all.
+    public static let noNetworkNote = "Not on a Wi-Fi or Ethernet network."
+
+    /// The note above the results when two Mixers of the Ready kind answered (#1018).
+    public static func usbChoiceNote(platform: FindMixersPlatform = .current) -> String {
+        "More than one Mixer of this kind answered. Tap the one plugged in by USB."
+    }
+
     /// What VoiceOver hears when a search ends.
-    public static func announcement(foundCount: Int) -> String {
+    public static func announcement(foundCount: Int, noNetwork: Bool = false, notes: [String] = []) -> String {
         switch foundCount {
         case 0: "No Mixer answered"
         case 1: "1 Mixer found"
