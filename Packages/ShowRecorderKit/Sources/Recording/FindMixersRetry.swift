@@ -98,3 +98,6 @@ public enum FindMixersRetry {
         return Outcome(found: await scan(), scans: 2)
     }
 }
+
+/// Sendable when what it found is, so a test can await a search run in its own Task.
+extension FindMixersRetry.Outcome: Sendable where Element: Sendable {}
