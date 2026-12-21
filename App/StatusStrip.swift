@@ -425,6 +425,10 @@ struct MoveReportSheet: View {
             .navigationTitle("Moving to the Drive")
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
         }
+        #if os(macOS)
+        // A Mac sheet sizes itself to its content and a List has no height of its own: without a frame it shows no rows.
+        .frame(minWidth: 480, minHeight: 360)
+        #endif
     }
 }
 
