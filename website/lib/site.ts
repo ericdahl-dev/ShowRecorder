@@ -48,6 +48,8 @@ export const APP_STORE_CAMPAIGNS = [
   "site-home-footer",
   "site-xr18",
   "site-xr18-footer",
+  "site-mr18",
+  "site-mr18-footer",
   "site-x32",
   "site-x32-footer",
   "site-compare-footer",
