@@ -65,7 +65,8 @@ public struct SoundcheckPlayerButton: Sendable, Equatable {
 }
 
 /// Debug-only launch flags so the button can be screenshotted in every state without SoundcheckPlayer installed:
-/// `-spInstalled`, `-spNotInstalled` (the installed check) `-spTakeBusy` (shows it disabled) and `-soundcheckPlayerOpenFails` (the open and the store page fail). Ignored in Release.
+/// `-spInstalled`, `-spNotInstalled` (the installed check), `-spTakeBusy` (shows it disabled) and
+/// `-soundcheckPlayerOpenFails` (the open and the store page fail). Ignored in Release.
 public struct SoundcheckPlayerButtonOverride: Sendable, Equatable {
     public let installed: Bool?
     public let takeBusy: Bool
