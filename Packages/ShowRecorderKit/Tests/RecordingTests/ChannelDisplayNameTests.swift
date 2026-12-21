@@ -138,4 +138,47 @@ struct DisplayNameTakeTests {
         let logged = try TakeMetadata.read(fromTakeFolder: take).routingChanges
         #expect(logged?.map(\.from) == ["Kick_04"] && logged?.map(\.to) == ["Snare_03"], "Take.json keeps the Mixer's raw names")
     }
+
+    func startWithKick() throws -> (Recorder, FakeAudioDevice) {
+        let device = FakeAudioDevice(inputChannelCount: 2)
+        let recorder = Recorder(deviceFolder: root, now: { RecordingTakeTests.showDay })
+        try recorder.getReady(device)
+        try recorder.startTake(sources: [ChannelDisplayNameTests.xAir("Kick_04", shown: "Kick", routedFrom: "ch:1")])
+        device.deliver(Array(repeating: [0], count: 2))
+        return (recorder, device)
+    }
+
+    @Test("The re-patch Marker is named with the shown names; Take.json's routing change keeps the raw ones")
+    func repatchMarker() async throws {
+        let (recorder, _) = try startWithKick()
+        recorder.offerSources([ChannelDisplayNameTests.xAir("Snare_03", shown: "Snare", routedFrom: "ch:3")])
+        try await recorder.stopTake()
+        await recorder.waitForRepair()
+        let metadata = try TakeMetadata.read(fromTakeFolder: take)
+        #expect(metadata.markers.filter { $0.origin == .routing }.map(\.name) == ["USB 01 re-patched: Kick to Snare"])
+        #expect(metadata.routingChanges?.map(\.from) == ["Kick_04"] && metadata.routingChanges?.map(\.to) == ["Snare_03"])
+    }
+
+    @Test("A second re-patch right after the first still merges into one Marker, named with the shown names")
+    func repatchMerges() async throws {
+        let (recorder, device) = try startWithKick()
+        recorder.offerSources([ChannelDisplayNameTests.xAir("Snare_03", shown: "Snare", routedFrom: "ch:3")])
+        device.deliver(Array(repeating: [0], count: 2))
+        recorder.offerSources([ChannelDisplayNameTests.xAir("Tom_05", shown: "Tom", routedFrom: "ch:5")])
+        try await recorder.stopTake()
+        await recorder.waitForRepair()
+        let metadata = try TakeMetadata.read(fromTakeFolder: take)
+        #expect(metadata.markers.filter { $0.origin == .routing }.map(\.name) == ["USB 01 re-patched: Kick to Tom"])
+        #expect(metadata.routingChanges?.map(\.from) == ["Kick_04"] && metadata.routingChanges?.map(\.to) == ["Tom_05"])
+    }
+
+    @Test("The gain Marker calls the channel by its shown name")
+    func gainMarker() async throws {
+        let (recorder, _) = try startWithKick()
+        recorder.logGainChange(GainLogTests.change)
+        try await recorder.stopTake()
+        await recorder.waitForRepair()
+        let names = try TakeMetadata.read(fromTakeFolder: take).markers.filter { $0.origin == .gain }.map(\.name)
+        #expect(names.count == 1 && names[0].hasPrefix("Kick: gain"), "\(names)")
+    }
 }
