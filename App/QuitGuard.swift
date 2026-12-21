@@ -23,8 +23,15 @@ final class QuitGuard: NSObject, NSApplicationDelegate {
     @MainActor static let recordWindows = NSHashTable<NSWindow>.weakObjects()
     /// Opens the record window. Set when the first one appears, so it is nil while the app is still launching.
     @MainActor static var openRecordWindow: (() -> Void)?
+    /// Launch has finished (`applicationDidFinishLaunching`).
+    @MainActor private static var launched = false
     /// A link came in while the app was launching, and its check once launched is already queued.
     @MainActor private static var launchCheckQueued = false
+    /// A record window was asked for and isn't tagged yet, so a second link opens no other one. Cleared when a record
+    /// window is tagged, or after `createPendingTimeout` in case none ever comes.
+    @MainActor private static var createPending = false
+    @MainActor private static var createPendingRequest = 0
+    private static let createPendingTimeout: Duration = .seconds(3)
 
     /// Before launch finishes, so a link that launches the app comes here too (AppKit delivers it after this).
     @MainActor
@@ -37,6 +44,7 @@ final class QuitGuard: NSObject, NSApplicationDelegate {
     @MainActor
     func applicationDidFinishLaunching(_ notification: Notification) {
         installLinkHandler()
+        Self.launched = true
         linkLog("handler installed (did finish launching)")
     }
 
@@ -70,8 +78,9 @@ final class QuitGuard: NSObject, NSApplicationDelegate {
         }
         bringAppForward()
         let windows = NSApplication.shared.windows
-        let plan = IncomingLinkWindow.plan(windows: snapshot(windows), recordWindowHasAppeared: openRecordWindow != nil)
-        linkLog("plan \(plan) (\(windows.count) windows)")
+        let plan = IncomingLinkWindow.plan(
+            windows: snapshot(windows), recordWindowHasAppeared: openRecordWindow != nil, createPending: createPending)
+        linkLog("plan \(plan) (\(windows.count) windows, create pending \(createPending))")
         carryOut(plan, in: windows)
     }
 
@@ -85,17 +94,19 @@ final class QuitGuard: NSObject, NSApplicationDelegate {
     }
 
     /// A link that launched the app: the launch usually opens the record window, but sometimes opens none (1 launch
-    /// in 6 on a Mac, stack #1445). Once launched, the link brings the window forward, opening one if there is none.
+    /// in 6 on a Mac, stack #1445). Once launch has finished, the check waits up to 2 seconds for the launch's window,
+    /// so a slow launch isn't given a second one, then brings it forward, or opens one if none came.
     @MainActor
     private static func queueLaunchCheck() {
         guard !launchCheckQueued else { return }
         launchCheckQueued = true
         Task { @MainActor in
-            try? await Task.sleep(for: .seconds(1))
+            for _ in 0..<100 where !launched { try? await Task.sleep(for: .milliseconds(100)) }
+            for _ in 0..<20 where !recordWindowUp { try? await Task.sleep(for: .milliseconds(100)) }
             launchCheckQueued = false
             bringAppForward()
             let windows = NSApplication.shared.windows
-            let plan = IncomingLinkWindow.planAfterLaunch(windows: snapshot(windows))
+            let plan = IncomingLinkWindow.planAfterLaunch(windows: snapshot(windows), createPending: createPending)
             linkLog("after launch: plan \(plan) (\(windows.count) windows, active \(NSApplication.shared.isActive))")
             carryOut(plan, in: windows)
         }
@@ -109,6 +120,7 @@ final class QuitGuard: NSObject, NSApplicationDelegate {
             windows[index].makeKeyAndOrderFront(nil)
             linkLog("reused the record window (deminiaturized: \(deminiaturize))")
         case .create:
+            markCreatePending()
             if let openRecordWindow {
                 linkLog("opening a record window with openWindow")
                 openRecordWindow()
@@ -117,6 +129,31 @@ final class QuitGuard: NSObject, NSApplicationDelegate {
             }
         case .waitForLaunch:
             queueLaunchCheck()
+        case .waitForPendingWindow:
+            linkLog("a record window is already being opened: opening no other")
+        }
+    }
+
+    @MainActor
+    private static func markCreatePending() {
+        createPending = true
+        createPendingRequest += 1
+        let request = createPendingRequest
+        Task { @MainActor in
+            try? await Task.sleep(for: createPendingTimeout)
+            guard createPending, createPendingRequest == request else { return }
+            createPending = false
+            linkLog("no record window came within \(createPendingTimeout): no longer pending")
+        }
+    }
+
+    /// `RecordWindowTag` saw a new record window: one asked for has arrived. Pending until it is on screen, so a link
+    /// in between doesn't take it for closed and open another.
+    @MainActor
+    static func recordWindowArrived(_ window: NSWindow) {
+        Task { @MainActor [weak window] in
+            for _ in 0..<20 where window?.isVisible == false { try? await Task.sleep(for: .milliseconds(100)) }
+            createPending = false
         }
     }
 
@@ -129,20 +166,21 @@ final class QuitGuard: NSObject, NSApplicationDelegate {
         _ = app.delegate?.applicationShouldHandleReopen?(app, hasVisibleWindows: false)
         Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(500))
-            if hasRecordWindow {
+            if recordWindowUp {
                 linkLog("reopen opened the record window")
                 return
             }
             linkLog("reopen opened nothing: sending newWindowForTab")
             let sent = app.sendAction(#selector(NSResponder.newWindowForTab(_:)), to: nil, from: nil)
             try? await Task.sleep(for: .milliseconds(500))
-            linkLog("newWindowForTab sent: \(sent); record window now: \(hasRecordWindow)")
+            linkLog("newWindowForTab sent: \(sent); record window now: \(recordWindowUp)")
         }
     }
 
+    /// A tagged record window is on screen or minimized.
     @MainActor
-    private static var hasRecordWindow: Bool {
-        openRecordWindow != nil || recordWindows.allObjects.contains { $0.isVisible || $0.isMiniaturized }
+    private static var recordWindowUp: Bool {
+        recordWindows.allObjects.contains { $0.isVisible || $0.isMiniaturized }
     }
 
     @MainActor
@@ -152,6 +190,7 @@ final class QuitGuard: NSObject, NSApplicationDelegate {
                 isRecordWindow: recordWindows.contains($0), isVisible: $0.isVisible, isMiniaturized: $0.isMiniaturized)
         }
     }
+
 
     @MainActor
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
@@ -196,6 +235,7 @@ struct RecordWindowTag: NSViewRepresentable {
     @MainActor private static func tag(_ window: NSWindow?) {
         guard let window, !QuitGuard.recordWindows.contains(window) else { return }
         QuitGuard.recordWindows.add(window)
+        QuitGuard.recordWindowArrived(window)
         linkLog("record window tagged (\(QuitGuard.recordWindows.allObjects.count) so far)")
     }
 }
@@ -203,8 +243,10 @@ struct RecordWindowTag: NSViewRepresentable {
 /// Debug builds only: what happened to each incoming link and window, for checking on a Mac. In the unified log
 /// (`log stream --predicate 'subsystem == "dev.ericdahl.ShowRecorder" AND category == "IncomingLink"' --level debug`)
 /// and appended to `LinkLogFile.url`, in case the unified log drops it.
-@MainActor func linkLog(_ message: String) {
+/// The message is an autoclosure, so a Release build never builds it.
+@MainActor func linkLog(_ message: @autoclosure () -> String) {
     #if DEBUG
+    let message = message()
     Logger(subsystem: "dev.ericdahl.ShowRecorder", category: "IncomingLink").notice("\(message, privacy: .public)")
     LinkLogFile.append(message)
     #endif

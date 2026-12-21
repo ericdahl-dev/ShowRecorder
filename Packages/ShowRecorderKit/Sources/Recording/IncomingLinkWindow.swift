@@ -24,11 +24,14 @@ public enum IncomingLinkWindow {
         case create
         /// The app is still launching and its first record window isn't up yet: the launch opens it, so open none.
         case waitForLaunch
+        /// A record window is already being opened (an earlier link's `create`): open no second one.
+        case waitForPendingWindow
     }
 
     /// A record window that is neither visible nor minimized has been closed: SwiftUI may keep it in the window list,
-    /// but bringing it back would show an empty shell, so it counts as gone.
-    public static func plan(windows: [Window], recordWindowHasAppeared: Bool) -> Plan {
+    /// but bringing it back would show an empty shell, so it counts as gone. `createPending`: the app asked for a
+    /// record window and it isn't up yet.
+    public static func plan(windows: [Window], recordWindowHasAppeared: Bool, createPending: Bool = false) -> Plan {
         guard recordWindowHasAppeared else { return .waitForLaunch }
         if let open = windows.firstIndex(where: { $0.isRecordWindow && $0.isVisible && !$0.isMiniaturized }) {
             return .reuse(index: open, deminiaturize: false)
@@ -36,12 +39,12 @@ public enum IncomingLinkWindow {
         if let minimized = windows.firstIndex(where: { $0.isRecordWindow && $0.isMiniaturized }) {
             return .reuse(index: minimized, deminiaturize: true)
         }
-        return .create
+        return createPending ? .waitForPendingWindow : .create
     }
 
     /// A link that launched the app, checked again once launch has finished: a launch for a link sometimes opens no
-    /// window (seen on a Mac, stack #1445), so with no record window up the link opens one. Never waits.
-    public static func planAfterLaunch(windows: [Window]) -> Plan {
-        plan(windows: windows, recordWindowHasAppeared: true)
+    /// window (seen on a Mac, stack #1445), so with no record window up the link opens one. Never waits for launch.
+    public static func planAfterLaunch(windows: [Window], createPending: Bool = false) -> Plan {
+        plan(windows: windows, recordWindowHasAppeared: true, createPending: createPending)
     }
 }
