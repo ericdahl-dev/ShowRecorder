@@ -16,14 +16,16 @@ struct MixerGainTelemetryTests {
     }
 
     /// A Mixer gain on a fake control, with a Mixer session that records every event it is asked to send.
-    func make(measure: ((FakeGainControl) -> (Int) async -> Double)? = nil, source: [Int: Double] = [:], channels: Int = 1)
+    func make(measure: ((FakeGainControl) -> (Int) async -> Double?)? = nil, source: [Int: Double] = [:], channels: Int = 1)
         -> (MixerGain, FakeGainControl, Events)
     {
         let control = FakeGainControl(
             gainDb: Dictionary(uniqueKeysWithValues: (1...channels).map { ($0, 0.0) }),
             channelOfUSB: Dictionary(uniqueKeysWithValues: (1...channels).map { ($0, $0) }))
         let mixerGain = MixerGain(makeSession: { _ in
-            AutoGainSession(control: control, measure: measure?(control) ?? AutoGainSessionTests.meters(control, source: source))
+            let levels = AutoGainSessionTests.meters(control, source: source)
+            let chosen: (Int) async -> Double? = measure?(control) ?? { await levels($0) }
+            return AutoGainSession(control: control, measure: chosen)
         })
         let session = MixerSearch.session(
             store: UserDefaults(suiteName: "MixerGainTelemetryTests-\(UUID().uuidString)")!,
