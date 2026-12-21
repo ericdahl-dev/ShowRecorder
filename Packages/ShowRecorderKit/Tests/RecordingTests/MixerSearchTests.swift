@@ -134,18 +134,18 @@ struct MixerSearchTests {
         #expect(MixerSearch.emptyStatus == "No Mixer answered.")
     }
 
-    @Test("The footnote names the hardware and says Tap on an iPhone or iPad")
+    @Test("The footnote names the hardware and points to Settings on an iPhone or iPad")
     func emptyFootnoteIOS() {
         #expect(MixerSearch.emptyFootnote(deviceWord: "iPhone", platform: .iOS)
-            == "Check this iPhone is on the Mixer's network and Local Network access is on. Just allowed Local Network? Tap Find Mixers again.")
+            == "Check this iPhone is on the Mixer's network and Local Network is on for ShowRecorder in Settings.")
         #expect(MixerSearch.emptyFootnote(deviceWord: "iPad", platform: .iOS)
-            == "Check this iPad is on the Mixer's network and Local Network access is on. Just allowed Local Network? Tap Find Mixers again.")
+            == "Check this iPad is on the Mixer's network and Local Network is on for ShowRecorder in Settings.")
     }
 
-    @Test("On a Mac the footnote says Click")
+    @Test("On a Mac the footnote points to System Settings")
     func emptyFootnoteMac() {
         #expect(MixerSearch.emptyFootnote(deviceWord: "Mac", platform: .macOS)
-            == "Check this Mac is on the Mixer's network and Local Network access is on. Just allowed Local Network? Click Find Mixers again.")
+            == "Check this Mac is on the Mixer's network and Local Network is on for ShowRecorder in System Settings.")
     }
 
     @Test("The footnotes have no em dash")
