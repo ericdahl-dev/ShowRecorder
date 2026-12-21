@@ -1247,7 +1247,11 @@ final class RecordScreenModel {
         sequencer = TakeSequencer(recorder: recorder, devices: inputs, capsAt48k: { !pro.licensing().canUse(.rateAbove48k) })
         tierTelemetry = TierTelemetry(licensing: { pro.licensing(now: $0) }, send: { AppTelemetry.setTier($0) })
         // Checking the linked Mixer is the USB one (#1018): Debug and TestFlight only.
-        mixer = MixerSession(checksUSBMixer: { USBMixerCheckAvailability.isAvailableInThisBuild })
+        // Every network (ShowKit 0.8.0, #92): Debug and TestFlight only, read on each search since StoreKit answers after
+        // launch. With the rule off, `MixerSearch` searches the one network, unbound, as the one-network init did.
+        // The one network comes from `ScanRange.currentNetwork()`, deprecated in ShowKit 0.8.0 with no other one-network call.
+        mixer = MixerSearch.session(everyNetwork: { MultiNetworkScanAvailability.isAvailableInThisBuild },
+                                    checksUSBMixer: { USBMixerCheckAvailability.isAvailableInThisBuild })
         // Failures the recorder catches on purpose (a Drive write, Repair) go to crash reports (ADR 0007, #1026).
         recorder.reportFailure = { AppTelemetry.report($0, outOfSpace: $1) }
         // Show created and deleted (ADR 0007, #1026): the recorder decides when, the app only sends.
