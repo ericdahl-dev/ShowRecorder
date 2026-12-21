@@ -1,10 +1,14 @@
 import Foundation
 
 /// Whether the app is at the front, as Find Mixers sees it (#1470). The app passes its scene phase in; a system alert,
-/// such as the Local Network prompt, takes the scene to inactive, so anything but active counts as away.
+/// such as the Local Network prompt, takes the scene to inactive, not to the background, so anything but active counts
+/// as away.
 @MainActor
 public final class FindMixersFront {
     public private(set) var isFront: Bool
+    /// Whether the app was away at any time since the last `beginSearch()`.
+    private(set) var wasAwaySinceSearchBegan = false
+    private var waiting: [CheckedContinuation<Void, Never>] = []
 
     public init(isFront: Bool = true) {
         self.isFront = isFront
@@ -13,17 +17,46 @@ public final class FindMixersFront {
     /// The scene phase changed: `isFront` is true for active.
     public func update(isFront: Bool) {
         self.isFront = isFront
+        if !isFront { wasAwaySinceSearchBegan = true }
+        if isFront {
+            let resumed = waiting
+            waiting = []
+            resumed.forEach { $0.resume() }
+        }
+    }
+
+    /// A search starts: away counts from now. Already away (the search began behind an alert) counts too.
+    func beginSearch() {
+        wasAwaySinceSearchBegan = !isFront
+    }
+
+    /// Returns once the app is at the front: at once if it is.
+    func untilFront() async {
+        guard !isFront else { return }
+        await withCheckedContinuation { waiting.append($0) }
     }
 }
 
 /// Find Mixers' one automatic retry (#1470). On iOS the first local-network send asks for Local Network access, and
-/// the replies are lost while the prompt is up, so a fresh install's first search finds nothing.
+/// the replies are lost while the prompt is up, so a fresh install's first search finds nothing. iOS offers no way to
+/// read whether access was granted, so an empty search retries once, a short pause later, when the prompt was likely
+/// just shown:
+///
+/// - the first search of this install (an install updated from a version without this rule counts as fresh once), or
+/// - the app left the front during the search (the prompt, like any system alert, makes the app inactive).
+///
+/// The retry waits until the app is at the front again, so it never runs while the prompt is still up. A retry never
+/// retries, so each search scans at most twice, and the first-search trigger fires once per install. When the retry
+/// also finds nothing, Find Mixers shows its usual note ("… Tap Find Mixers again.").
 public enum FindMixersRetry {
     /// Set once the first search of this install has run.
     public static let firstSearchDoneKey = "findMixersFirstSearchDone"
 
     /// Debug only (`LaunchFlags`): every Find Mixers scan answers nothing, so the empty state can be screenshot.
     public static let forceEmptyFlag = "-findMixersForceEmpty"
+
+    /// The pause before the retry, once the app is at the front: time for iOS to apply a just-granted access.
+    public static let pause: Duration = .seconds(1)
 
     /// What a search found, and how many scans it took: 1, or 2 when it retried.
     public struct Outcome<Element> {
@@ -32,12 +65,23 @@ public enum FindMixersRetry {
         public var retried: Bool { scans > 1 }
     }
 
-    /// Runs one Find Mixers search.
+    /// Runs one Find Mixers search: `scan`, and when it finds nothing and the Local Network prompt was likely just
+    /// shown, waits for the app to be at the front, `pause`s and scans once more. Call it only when there is a network
+    /// to search: with none, nothing is sent, no prompt shows, and the first search of the install is still to come.
     @MainActor
     public static func search<Element>(
         store: UserDefaults, front: FindMixersFront, pause: @MainActor () async -> Void,
         scan: @MainActor () async -> [Element]
     ) async -> Outcome<Element> {
-        Outcome(found: await scan(), scans: 1)
+        let isFirstSearch = !store.bool(forKey: firstSearchDoneKey)
+        front.beginSearch()
+        let found = await scan()
+        store.set(true, forKey: firstSearchDoneKey)
+        guard found.isEmpty, isFirstSearch || front.wasAwaySinceSearchBegan else {
+            return Outcome(found: found, scans: 1)
+        }
+        await front.untilFront()
+        await pause()
+        return Outcome(found: await scan(), scans: 2)
     }
 }

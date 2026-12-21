@@ -8,6 +8,8 @@ import SwiftUI
 ///
 /// With `MultiNetworkScanAvailability` on (Debug and TestFlight, ShowKit 0.8.0, #92) it searches every network at once,
 /// each row names the network its Mixer answered on, and a network with only a self-assigned address gets ShowKit's note.
+///
+/// An empty search retries once by itself when the Local Network prompt was likely just shown (`FindMixersRetry`, #1470).
 struct FindMixersRow: View {
     @Bindable var model: RecordScreenModel
     let disabled: Bool
@@ -19,6 +21,10 @@ struct FindMixersRow: View {
     @State private var notes: [String] = []
     /// Whether the last search was of every network, so its rows name their network.
     @State private var everyNetwork = false
+    /// Whether the app is at the front, for the retry: the Local Network prompt makes the scene inactive.
+    @State private var front = FindMixersFront()
+    @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         HStack {
@@ -27,8 +33,13 @@ struct FindMixersRow: View {
             if searching {
                 Spacer()
                 ProgressView()
+                    #if os(macOS)
+                    .controlSize(.small)
+                    #endif
             }
         }
+        .onAppear { front.update(isFront: scenePhase == .active) }
+        .onChange(of: scenePhase) { _, phase in front.update(isFront: phase == .active) }
         ForEach(notes, id: \.self) { note in
             Text(note)
                 .font(.footnote).secondaryText()
@@ -36,29 +47,37 @@ struct FindMixersRow: View {
         if noNetwork {
             // A network with only a self-assigned address already has its note.
             if notes.isEmpty {
-                Text("Not on a Wi-Fi or Ethernet network.")
+                Text(MixerSearch.noNetworkNote)
                     .font(.footnote).secondaryText()
             }
         } else if let found, found.isEmpty, !searching {
             // On iOS the first search is also the first local-network send, so it asks for Local Network access and
-            // the replies are lost while it asks.
-            Text(MixerSearch.emptyStatus)
-                .secondaryText()
-            Text(MixerSearch.emptyFootnote(deviceWord: ThisHardware.word, platform: .current))
-                .font(.footnote).secondaryText()
+            // the replies are lost while it asks. The search has already retried once then; this is for when that
+            // also found nothing. One row: the status with its footnote under it.
+            VStack(alignment: .leading, spacing: 4) {
+                Text(MixerSearch.emptyStatus)
+                    .secondaryText()
+                Text(MixerSearch.emptyFootnote(deviceWord: ThisHardware.word, platform: .current))
+                    .font(.footnote).secondaryText()
+            }
+            .accessibilityElement(children: .combine)
         } else if let found {
             // Two Mixers of the Ready kind: auto-gain moves preamps only on the one plugged in by USB (#1018).
             if model.mixer.asksForUSBMixer(among: found) {
-                Text("More than one Mixer of this kind answered. Tap the one plugged in by USB.")
+                Text(MixerSearch.usbChoiceNote(platform: .current))
                     .font(.footnote).secondaryText()
+                    .opacity(searching ? 0.4 : 1)
             }
             ForEach(found) { mixer in
                 Button {
                     model.chooseMixer(mixer, among: found)
                 } label: {
                     LabeledContent(MixerSearch.rowTitle(networkName: mixer.identity.networkName, model: mixer.identity.model),
-                                   value: MixerSearch.rowValue(host: mixer.host, network: mixer.interface, everyNetwork: everyNetwork))
+                                   value: MixerSearch.rowValue(host: mixer.host, network: mixer.interface, everyNetwork: everyNetwork,
+                                                               stacked: dynamicTypeSize.isAccessibilitySize))
                 }
+                // The last search's results, dimmed while a new one runs.
+                .opacity(searching ? 0.4 : 1)
                 .accessibilityLabel(MixerSearch.accessibilityLabel(
                     networkName: mixer.identity.networkName, model: mixer.identity.model, host: mixer.host,
                     network: mixer.interface, everyNetwork: everyNetwork))
@@ -82,7 +101,7 @@ struct FindMixersRow: View {
             if noNetwork {
                 found = nil
             } else {
-                found = await MixerScanner.scan(plan)
+                found = await searchRetryingOnce { await MixerScanner.scan(plan) }
             }
             searching = false
             announceResult()
@@ -97,19 +116,34 @@ struct FindMixersRow: View {
         guard let range = ScanRange.currentNetwork() else {
             noNetwork = true
             found = nil
+            announceResult()
             return
         }
         noNetwork = false
         searching = true
         Task {
-            found = await MixerScanner.scan(hosts: range.hosts)
+            found = await searchRetryingOnce { await MixerScanner.scan(hosts: range.hosts) }
             searching = false
             announceResult()
         }
     }
 
-    /// Tells VoiceOver how the search ended, since the list changes below the button without moving focus.
+    /// Runs `scan`, and once more when it finds nothing and the Local Network prompt was likely just shown (#1470).
+    /// `searching` stays on across both, so the empty note never flashes between them. In a Debug build,
+    /// `-findMixersForceEmpty` makes every scan find nothing, for the empty-state screenshot.
+    private func searchRetryingOnce(_ scan: @escaping () async -> [FoundMixer]) async -> [FoundMixer] {
+        let forceEmpty = launchFlag(FindMixersRetry.forceEmptyFlag)
+        let outcome = await FindMixersRetry.search(
+            store: .standard, front: front,
+            pause: { try? await Task.sleep(for: FindMixersRetry.pause) },
+            scan: { forceEmpty ? [] : await scan() })
+        return outcome.found
+    }
+
+    /// Tells VoiceOver how the search ended, since the list changes below the button without moving focus. With no
+    /// network it reads the note on screen.
     private func announceResult() {
-        AccessibilityNotification.Announcement(MixerSearch.announcement(foundCount: found?.count ?? 0)).post()
+        AccessibilityNotification.Announcement(
+            MixerSearch.announcement(foundCount: found?.count ?? 0, noNetwork: noNetwork, notes: notes)).post()
     }
 }
