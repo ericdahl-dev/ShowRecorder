@@ -125,6 +125,13 @@ struct SoundcheckPlayerButtonOverrideTests {
         let o = SoundcheckPlayerButtonOverride.parse(arguments: ["app"], isDebugBuild: true)
         #expect(o.installed == nil)
         #expect(o.takeBusy == false)
+        #expect(o.opensFail == false)
+    }
+
+    @Test("-soundcheckPlayerOpenFails makes the open and the store page fail, in a Debug build only")
+    func opensFail() {
+        #expect(SoundcheckPlayerButtonOverride.parse(arguments: ["-soundcheckPlayerOpenFails"], isDebugBuild: true).opensFail)
+        #expect(!SoundcheckPlayerButtonOverride.parse(arguments: ["-soundcheckPlayerOpenFails"], isDebugBuild: false).opensFail)
     }
 
     @Test("Flags override the installed check and the Take state in a Debug build")
