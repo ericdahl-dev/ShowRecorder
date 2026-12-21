@@ -46,6 +46,6 @@ export const PAGE_DATES: Record<string, string> = {
   "/guides/record/zoom-l12": "2026-12-12",
   "/mixers/x32": "2026-12-20",
   "/mixers/xr18": "2026-12-20",
-  "/privacy": "2026-12-04",
+  "/privacy": "2026-12-20",
   "/support": "2026-12-05",
 };
