@@ -48,7 +48,6 @@ class XAirTests(unittest.TestCase):
         self.assertAlmostEqual(self.ask("/ch/16/preamp/rtntrim")[0], 0.5, places=5)
         self.assertAlmostEqual(self.ask("/rtn/aux/preamp/rtntrim")[0], 0.5, places=5)
         self.client.send(self.port, support.osc.encode("/ch/03/preamp/rtntrim", [0.25]))
-        self.client.receive()
         self.assertAlmostEqual(self.ask("/ch/03/preamp/rtntrim")[0], 0.25, places=5)
 
     def test_preamp_gain_is_a_float_over_its_range(self):
@@ -63,31 +62,41 @@ class XAirTests(unittest.TestCase):
         self.assertEqual(self.ask("/config/chlink/5-6"), [1])
         self.assertEqual(self.ask("/config/linkcfg/preamp"), [1])
 
-    def test_a_set_is_echoed_with_no_arguments_and_then_answered(self):
+    def test_a_set_from_a_client_that_hasnt_subscribed_gets_nothing_back(self):
+        # Like a real XR18 (firmware 1.26, ShowKit #107): no echo, with or without arguments, to a client with no /xremote.
         self.client.send(self.port, support.osc.encode("/headamp/02/gain", [0.5]))
-        data, _ = self.client.receive()
-        self.assertEqual(support.osc.decode(data), ("/headamp/02/gain", []))
+        self.assertEqual(self.client.messages(0.3), [])
         self.assertAlmostEqual(self.ask("/headamp/02/gain")[0], 0.5, places=5)
+
+    def test_a_set_from_a_subscribed_client_comes_back_with_its_value(self):
+        # To a client that has sent /xremote, the XR18 pushes the set back as a normal message with its value.
+        self.client.send(self.port, support.osc.encode("/xremote"))
+        self.ask("/xinfo")
+        self.client.send(self.port, support.osc.encode("/ch/02/config/name", ["Snare"]))
+        self.assertEqual(self.client.messages(0.3), [("/ch/02/config/name", ["Snare"])])
 
     def test_a_usb_send_is_set_by_its_source_and_tap_and_reads_back_whole(self):
         # ShowKit's XAirDriver writes a USB send as two values, /src and /pos (Maillot's XAirSetSceneParse.c), and
-        # reads it back whole at /routing/usb/NN (#1400). Each set is echoed at its own address, never the send's.
+        # reads it back whole at /routing/usb/NN (#1400). A client that hasn't subscribed gets nothing back for either.
         self.client.send(self.port, support.osc.encode("/routing/usb/05/src", [36]))
-        data, _ = self.client.receive()
-        self.assertEqual(support.osc.decode(data), ("/routing/usb/05/src", []))
         self.client.send(self.port, support.osc.encode("/routing/usb/05/pos", [8]))
-        data, _ = self.client.receive()
-        self.assertEqual(support.osc.decode(data), ("/routing/usb/05/pos", []))
+        self.assertEqual(self.client.messages(0.3), [])
         self.assertEqual(self.ask("/routing/usb/05"), [36, 8])
         self.assertEqual(self.ask("/routing/usb/06"), [5, 0])
 
-    def test_a_usb_send_set_is_pushed_whole_to_subscribers(self):
+    def test_a_usb_send_set_is_pushed_at_the_address_set_to_every_subscriber(self):
+        # The real XR18 pushes `/routing/usb/NN/pos ,i 8`, the leaf with its value, never the whole send: to the client
+        # that set it, when subscribed, and to every other subscriber.
         other = Client()
         try:
             self.client.send(self.port, support.osc.encode("/xremote"))
             self.ask("/xinfo")
+            self.client.send(self.port, support.osc.encode("/routing/usb/05/pos", [8]))
+            self.assertEqual(self.client.messages(0.3), [("/routing/usb/05/pos", [8])])
             other.send(self.port, support.osc.encode("/routing/usb/18/pos", [10]))
-            self.assertIn(("/routing/usb/18", [17, 10]), self.client.messages(0.3))
+            self.assertEqual(self.client.messages(0.3), [("/routing/usb/18/pos", [10])])
+            self.assertEqual(other.messages(0.3), [], "the setter hasn't subscribed")
+            self.assertEqual(self.ask("/routing/usb/18"), [17, 10])
         finally:
             other.close()
 

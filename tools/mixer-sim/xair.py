@@ -32,7 +32,7 @@ def headamp_float(headamp, db):
 
 class XAir(behringer.OSCMixer):
     PORTS = {"osc": 10024}
-    ECHOES_SETS = True
+    PUSHES_SETS_TO_SENDER = True
     HELP = ("name ch/1|aux TEXT, color ch/1|aux 0-15, input ch/1 0-17, patch usb 1-18 SOURCE(0-37), "
             "gain HEADAMP(1-18) DB, set /address VALUE..., get /address")
 
@@ -97,15 +97,17 @@ class XAir(behringer.OSCMixer):
     USB_SEND_PARTS = {"src": 0, "pos": 1}
 
     def handle(self, role, data, peer, local_ip):
-        """A set to `/routing/usb/NN/src` or `/pos` changes that half of `/routing/usb/NN`, echoed at the address set
-        (as any set) and pushed whole. Only for a send the mixer has: older firmware drops it."""
+        """A set to `/routing/usb/NN/src` or `/pos` changes that half of `/routing/usb/NN`. Like a real XR18 (ShowKit
+        #107), it is pushed to every /xremote subscriber, the sender too, at the address set with its value
+        (`/routing/usb/NN/pos ,i 8`), never as the whole send; a sender that hasn't subscribed gets nothing back. Only
+        for a send the mixer has: older firmware drops it."""
         message = osc.decode(data)
         if message is not None and message[1]:
             address, args = message
             send, _, part = address.rpartition("/")
             if part in self.USB_SEND_PARTS and send.startswith("/routing/usb/") and send in self.params:
                 self.params[send][self.USB_SEND_PARTS[part]] = args[0]
-                return [(role, osc.encode(address), peer)] + self.push(send, skip=peer)
+                return self.push(address, args=args[:1])
         return super().handle(role, data, peer, local_ip)
 
     @staticmethod

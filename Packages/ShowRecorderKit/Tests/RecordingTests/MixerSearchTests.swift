@@ -95,10 +95,11 @@ struct MixerSearchTests {
         #expect(MixerSearch.rowValue(host: "10.0.0.21", network: nil, everyNetwork: true) == "10.0.0.21")
     }
 
-    @Test("Rule on: a network with only a self-assigned address gets ShowKit's note, which says DHCP is needed")
+    @Test("Rule on: a network with only a self-assigned address gets ShowKit's note, which says a router is needed")
     func notesRuleOn() {
         #expect(MixerSearch.notes(for: Self.everyNetwork, everyNetwork: true) == [Self.selfAssigned.noUsableAddressNote])
-        #expect(Self.selfAssigned.noUsableAddressNote.contains("router or switch that hands out addresses"))
+        #expect(Self.selfAssigned.noUsableAddressNote
+            == "USB Ethernet has no address, so Find Mixers can't search it. Connect the Mixer and this device to a router.")
     }
 
     @Test("Rule off: no note, as before")

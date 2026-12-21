@@ -109,8 +109,9 @@ A client subscribed for live updates gets each change pushed, as the mixer would
 sets over OSC:
 
 - **X-Air, X32:** `/xremote` subscribes the sender for 10 seconds; any number of clients. A set from a client is
-  pushed to the others. The X-Air also echoes it back to the setter with no arguments, as the XR18 does (firmware
-  1.26); the X32 doesn't.
+  pushed to the others. The X-Air pushes it to the setter too, when the setter has subscribed, as a normal message with
+  its value at the address set (`/routing/usb/05/pos ,i 8`); a setter that hasn't subscribed gets nothing back. That is
+  what a real XR18 (firmware 1.26) does (ShowKit #107). The X32 sends nothing back to the setter.
 - **WING:** `/*S` (or `/*s`) on the OSC port subscribes the sender for 10 seconds; only the last client to ask is
   subscribed (WING Remote Protocols, pp. 14 and 28). Text is pushed as `,s`, an integer as `,i` after `/*S` and `,sfi`
   after `/*s`.
