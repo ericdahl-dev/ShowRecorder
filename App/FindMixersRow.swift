@@ -29,7 +29,7 @@ struct FindMixersRow: View {
                 Text("More than one Mixer of this kind answered. Tap the one plugged in by USB.")
                     .font(.footnote).secondaryText()
             }
-            ForEach(found, id: \.id) { mixer in
+            ForEach(found) { mixer in
                 Button {
                     model.chooseMixer(mixer, among: found)
                 } label: {
