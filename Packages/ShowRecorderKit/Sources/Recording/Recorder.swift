@@ -1282,7 +1282,8 @@ public final class Recorder {
         for change in naming.mixerOffered(sources) {
             switch change {
             case .repatched(let channel, let from, let to):
-                session?.logRoutingChange(usbChannel: channel, from: from, to: to)
+                let names = shownByRawName
+                session?.logRoutingChange(usbChannel: channel, from: from, to: to, shown: { names[$0] ?? $0 })
                 routingChanges = session?.metadata.routingChanges ?? routingChanges
                 repatched = true
             case .renamed(let channel, let from, let to):

@@ -344,20 +344,23 @@ final class TakeSession {
     ///
     /// A re-patch of the same USB Channel within a second of the last one (stepping the desk's source selector) only
     /// moves that change on to the new Source, so a sweep is one change and one Marker.
-    func logRoutingChange(usbChannel: Int, from: String, to: String) {
+    ///
+    /// `from` and `to` are the Mixer's raw names, which `routingChanges` keeps. The Marker's name shows them through `shown`
+    /// (`Source.displayName`, #1386); a merge finds the earlier Marker by the same rule.
+    func logRoutingChange(usbChannel: Int, from: String, to: String, shown: (String) -> String = { $0 }) {
         let position = capture.takeFrameCount
         var changes = metadata.routingChanges ?? []
         if let last = changes.lastIndex(where: { $0.usbChannel == usbChannel }),
            position - changes[last].position < metadata.sampleRate,
            let marker = metadata.markers.lastIndex(where: {
                $0.origin == .routing && $0.position == changes[last].position
-                   && $0.name == RoutingChangeNotice.markerName(usbChannel: usbChannel, from: changes[last].from, to: changes[last].to)
+                   && $0.name == RoutingChangeNotice.markerName(usbChannel: usbChannel, from: shown(changes[last].from), to: shown(changes[last].to))
            }) {
             changes[last].to = to
-            metadata.markers[marker].name = RoutingChangeNotice.markerName(usbChannel: usbChannel, from: changes[last].from, to: to)
+            metadata.markers[marker].name = RoutingChangeNotice.markerName(usbChannel: usbChannel, from: shown(changes[last].from), to: shown(to))
         } else {
             changes.append(.init(position: position, usbChannel: usbChannel, from: from, to: to))
-            metadata.markers.append(.init(position: position, name: RoutingChangeNotice.markerName(usbChannel: usbChannel, from: from, to: to),
+            metadata.markers.append(.init(position: position, name: RoutingChangeNotice.markerName(usbChannel: usbChannel, from: shown(from), to: shown(to)),
                                           origin: .routing))
         }
         metadata.routingChanges = changes
