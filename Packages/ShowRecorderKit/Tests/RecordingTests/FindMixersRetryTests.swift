@@ -99,24 +99,67 @@ struct FindMixersRetryTests {
         #expect(script.pauses == 1)
     }
 
-    @Test("Still away when the search ends: the retry waits for the front, then pauses, then scans")
+    /// Yields until `front` holds a waiting search. Bounded, so a broken wait fails the test instead of hanging it.
+    func untilWaiting(_ front: FindMixersFront) async -> Bool {
+        for _ in 0..<10_000 where front.waitingCount == 0 { await Task.yield() }
+        return front.waitingCount > 0
+    }
+
+    @Test("Still away when the search ends: no retry while away; once at the front, it pauses, then scans")
     func waitsForFrontBeforeRetry() async {
         let front = FindMixersFront()
         let script = Script([[], ["XR18"]])
         var frontAtPause: Bool?
         script.duringScan = { scan in
-            if scan == 1 {
-                front.update(isFront: false)
-                Task { @MainActor in front.update(isFront: true) }
-            }
+            if scan == 1 { front.update(isFront: false) }
         }
-        let outcome = await FindMixersRetry.search(store: Self.usedStore(), front: front, pause: {
-            frontAtPause = front.isFront
-            script.pauses += 1
-        }, scan: { script.scan() })
+        let search = Task {
+            await FindMixersRetry.search(store: Self.usedStore(), front: front, pause: {
+                frontAtPause = front.isFront
+                script.pauses += 1
+            }, scan: { script.scan() })
+        }
+        #expect(await untilWaiting(front))
+        #expect(script.scans == 1)
+        #expect(script.pauses == 0)
+        front.update(isFront: true)
+        let outcome = await search.value
         #expect(frontAtPause == true)
         #expect(outcome.found == ["XR18"])
         #expect(outcome.scans == 2)
+        #expect(front.waitingCount == 0)
+    }
+
+    @Test("Find Mixers left the screen while the app was away: the wait is released, no retry, the first result stands")
+    func cancelWaitingEndsSearch() async {
+        let front = FindMixersFront()
+        let script = Script([[], ["XR18"]])
+        script.duringScan = { scan in
+            if scan == 1 { front.update(isFront: false) }
+        }
+        let search = Task {
+            await FindMixersRetry.search(store: Self.freshStore(), front: front, pause: { script.pauses += 1 },
+                                         scan: { script.scan() })
+        }
+        #expect(await untilWaiting(front))
+        front.cancelWaiting()
+        let outcome = await search.value
+        #expect(outcome.found.isEmpty)
+        #expect(outcome.scans == 1)
+        #expect(!outcome.retried)
+        #expect(script.scans == 1)
+        #expect(script.pauses == 0)
+        #expect(front.waitingCount == 0)
+    }
+
+    @Test("Releasing with no search waiting does nothing: the next search still retries as usual")
+    func cancelWaitingWithNoWaiter() async {
+        let front = FindMixersFront()
+        front.cancelWaiting()
+        let script = Script([[], ["XR18"]])
+        let outcome = await search(script, store: Self.freshStore(), front: front)
+        #expect(outcome.scans == 2)
+        #expect(outcome.found == ["XR18"])
     }
 
     @Test("Only one retry: the app leaving the front during the retry itself does not retry again")

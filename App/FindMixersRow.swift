@@ -39,6 +39,8 @@ struct FindMixersRow: View {
             }
         }
         .onAppear { front.update(isFront: scenePhase == .active) }
+        // A search waiting for the app to come back to the front ends without its retry, so it never waits forever.
+        .onDisappear { front.cancelWaiting() }
         .onChange(of: scenePhase) { _, phase in front.update(isFront: phase == .active) }
         ForEach(notes, id: \.self) { note in
             Text(note)
