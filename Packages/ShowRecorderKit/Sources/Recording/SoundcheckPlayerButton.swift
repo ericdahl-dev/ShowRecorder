@@ -65,15 +65,20 @@ public struct SoundcheckPlayerButton: Sendable, Equatable {
 }
 
 /// Debug-only launch flags so the button can be screenshotted in every state without SoundcheckPlayer installed:
-/// `-spInstalled`, `-spNotInstalled` (the installed check) and `-spTakeBusy` (shows it disabled). Ignored in Release.
+/// `-spInstalled`, `-spNotInstalled` (the installed check) `-spTakeBusy` (shows it disabled) and `-soundcheckPlayerOpenFails` (the open and the store page fail). Ignored in Release.
 public struct SoundcheckPlayerButtonOverride: Sendable, Equatable {
     public let installed: Bool?
     public let takeBusy: Bool
+    /// `-soundcheckPlayerOpenFails`: the open reports "not accepted" and the store page fails to load, so the
+    /// failure note can be screenshotted.
+    public let opensFail: Bool
 
     public static func parse(arguments: [String], isDebugBuild: Bool) -> SoundcheckPlayerButtonOverride {
-        guard isDebugBuild else { return SoundcheckPlayerButtonOverride(installed: nil, takeBusy: false) }
+        guard isDebugBuild else { return SoundcheckPlayerButtonOverride(installed: nil, takeBusy: false, opensFail: false) }
         let installed: Bool? = arguments.contains("-spInstalled") ? true : (arguments.contains("-spNotInstalled") ? false : nil)
-        return SoundcheckPlayerButtonOverride(installed: installed, takeBusy: arguments.contains("-spTakeBusy"))
+        return SoundcheckPlayerButtonOverride(
+            installed: installed, takeBusy: arguments.contains("-spTakeBusy"),
+            opensFail: arguments.contains("-soundcheckPlayerOpenFails"))
     }
 
     public static var current: SoundcheckPlayerButtonOverride {

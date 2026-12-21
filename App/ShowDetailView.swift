@@ -28,6 +28,7 @@ struct ShowDetailView: View {
     var body: some View {
         Group {
             if let takes {
+                ScrollViewReader { proxy in
                 List {
                     soundcheckPlayerSection(.top)
                     if takes.isEmpty {
@@ -71,6 +72,15 @@ struct ShowDetailView: View {
                     if let message {
                         Section { Text(message).errorText() }
                     }
+                }
+                // A failure note under "Get SoundcheckPlayer" can sit below the screen's edge: bring all of it into view.
+                .onChange(of: linkFailure) { old, new in
+                    guard old == nil, new != nil else { return }
+                    Task { @MainActor in
+                        await Task.yield()
+                        withAnimation { proxy.scrollTo(Self.failureNoteID, anchor: .bottom) }
+                    }
+                }
                 }
             } else {
                 ProgressView()
@@ -189,8 +199,16 @@ struct ShowDetailView: View {
         .accessibilityHint(button.accessibilityHint)
     }
 
+    private static let failureNoteID = "soundcheckPlayerFailureNote"
+
+    /// The icon is orange, the text is the normal label color: orange text on the light background is 2.1:1, under AA.
     private func failureNote(_ message: String) -> some View {
-        Label(message, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+        Label {
+            Text(message).foregroundStyle(.primary)
+        } icon: {
+            Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+        }
+        .id(Self.failureNoteID)
     }
 
     private func perform(_ button: SoundcheckPlayerButton) {
@@ -201,6 +219,9 @@ struct ShowDetailView: View {
         }
         switch button.action {
         case .open(let url), .openStoreURL(let url):
+            #if DEBUG
+            if SoundcheckPlayerButtonOverride.current.opensFail { failed(); return }
+            #endif
             // Not accepted, e.g. SoundcheckPlayer is installed but doesn't declare its scheme yet: say so, stay here.
             // Only an accepted open stops this Show's playback (SoundcheckPlayer shows the Take list, it never plays);
             // a failed open leaves it alone (`SoundcheckPlayerButton.outcome`). The recorder is never touched here.
@@ -212,6 +233,9 @@ struct ShowDetailView: View {
                 }
             }
         case .showStorePage(let appID, let campaignToken, let providerToken):
+            #if DEBUG
+            if SoundcheckPlayerButtonOverride.current.opensFail { failed(); return }
+            #endif
             #if os(iOS)
             SoundcheckPlayerStorePage.present(
                 appID: appID, campaignToken: campaignToken, providerToken: providerToken, failed: failed)
