@@ -23,6 +23,9 @@ public struct ChannelNaming: Equatable, Sendable {
     /// True while a Take that started with no Mixer names runs: the first Mixer names offered go on its files.
     private var acceptsLateNames = false
     private var lateMixerNames: [Int: String] = [:]
+    /// The names the last `takeEnded` put on the Stems of its late channels, as shown (`Source.displayName`, #1386). The
+    /// raw names are in the returned `names`, for Take.json.
+    public private(set) var lateShownNames: [Int: String] = [:]
     /// The name the Mixer last gave each USB Channel during this Take (or, from the start, the Source the Take began with),
     /// to tell a rename from a repeat.
     private var mixerNames: [Int: String] = [:]
