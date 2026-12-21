@@ -57,6 +57,21 @@ struct SoundcheckPlayerButtonTests {
         #expect(make(installed: false, platform: .macOS)?.stopsPlaybackAfterOpen == false)
     }
 
+    @Test("What the system's answer to the tap does: playback stops only after an accepted open of SoundcheckPlayer")
+    func outcomeOfTheOpen() throws {
+        for platform in [SoundcheckPlayerLink.Platform.iOS, .macOS] {
+            let open = try #require(make(installed: true, platform: platform))
+            #expect(open.outcome(openAccepted: true) == .stopPlayback, "\(platform)")
+            // A failed open never stops playback: it shows the note and leaves the Show as it was.
+            #expect(open.outcome(openAccepted: false) == .showFailure, "\(platform)")
+
+            // The store page never stops playback, whether it opened or not.
+            let store = try #require(make(installed: false, platform: platform))
+            #expect(store.outcome(openAccepted: true) == .nothing, "\(platform)")
+            #expect(store.outcome(openAccepted: false) == .showFailure, "\(platform)")
+        }
+    }
+
     @Test("Open stays at the top of the Show; Get goes below the Takes")
     func placement() {
         #expect(make(installed: true)?.placement == .top)
