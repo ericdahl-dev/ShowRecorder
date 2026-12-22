@@ -55,9 +55,11 @@ public enum MixerSearch {
     }
 
     /// What Find Mixers shows beside a found Mixer's name: its address and, with every network searched, the network it
-    /// answered on, so one desk seen on two networks gives two rows that read differently.
-    public static func rowValue(host: String, network: NetworkInterface?, everyNetwork: Bool) -> String {
+    /// answered on, so one desk seen on two networks gives two rows that read differently. `stacked` (accessibility text
+    /// sizes) puts the network on its own line under the address, with no dot; otherwise both share one line.
+    public static func rowValue(host: String, network: NetworkInterface?, everyNetwork: Bool, stacked: Bool = false) -> String {
         guard everyNetwork, let network, !network.label.isEmpty else { return host }
+        if stacked { return "\(host)\n\(network.label)" }
         // A no-break space before the dot keeps it with the address when the row wraps at large text sizes.
         return "\(host)\u{00A0}· \(network.label)"
     }
@@ -79,15 +81,27 @@ public enum MixerSearch {
 
     /// The footnote under `emptyStatus`. `deviceWord` is "iPhone", "iPad" or "Mac" (CONTEXT.md keeps "device" for
     /// storage). On iOS the first search is also the first local-network send, so it asks for Local Network access and
-    /// the replies are lost while it asks.
+    /// the replies are lost while it asks; `FindMixersRetry` retries once then, so this shows only when the retry also
+    /// found nothing, or the prompt was answered after it.
     public static func emptyFootnote(deviceWord: String, platform: FindMixersPlatform = .current) -> String {
-        let action = platform == .macOS ? "Click" : "Tap"
-        return "Check this \(deviceWord) is on the Mixer's network and Local Network access is on. Just allowed Local Network? \(action) Find Mixers again."
+        let settings = platform == .macOS ? "System Settings" : "Settings"
+        return "Check this \(deviceWord) is on the Mixer's network and Local Network is on for ShowRecorder in \(settings)."
     }
 
-    /// What VoiceOver hears when a search ends.
-    public static func announcement(foundCount: Int) -> String {
-        switch foundCount {
+    /// The note when this iPhone, iPad or Mac is on no network at all.
+    public static let noNetworkNote = "Not on a Wi-Fi or Ethernet network."
+
+    /// The note above the results when two Mixers of the Ready kind answered (#1018).
+    public static func usbChoiceNote(platform: FindMixersPlatform = .current) -> String {
+        let action = platform == .macOS ? "Click" : "Tap"
+        return "More than one Mixer of this kind answered. \(action) the one plugged in by USB."
+    }
+
+    /// What VoiceOver hears when a search ends: what the screen shows. With no network that's its note (ShowKit's, for a
+    /// network with only a self-assigned address, or `noNetworkNote`), never "No Mixer answered", since none was asked.
+    public static func announcement(foundCount: Int, noNetwork: Bool = false, notes: [String] = []) -> String {
+        if noNetwork { return notes.isEmpty ? noNetworkNote : notes.joined(separator: " ") }
+        return switch foundCount {
         case 0: "No Mixer answered"
         case 1: "1 Mixer found"
         default: "\(foundCount) Mixers found"
@@ -108,7 +122,8 @@ public enum MixerSearch {
         return networkName.isEmpty ? model : "\(networkName) (\(model))"
     }
 
-    /// The VoiceOver label of a found Mixer's row, from the same fields: "Skeyelab XR18, XR18, at 192.168.1.146 on Wi-Fi".
+    /// The VoiceOver label of a found Mixer's row, from the same fields: "FOH, XR18, at 192.168.1.146 on Wi-Fi",
+    /// or "Skeyelab XR18, at 192.168.1.146 on Wi-Fi" when the desk name holds the model.
     public static func accessibilityLabel(
         networkName: String, model: String, host: String, network: NetworkInterface?, everyNetwork: Bool
     ) -> String {

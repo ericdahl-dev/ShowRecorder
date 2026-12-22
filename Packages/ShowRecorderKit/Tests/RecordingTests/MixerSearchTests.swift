@@ -134,18 +134,18 @@ struct MixerSearchTests {
         #expect(MixerSearch.emptyStatus == "No Mixer answered.")
     }
 
-    @Test("The footnote names the hardware and says Tap on an iPhone or iPad")
+    @Test("The footnote names the hardware and points to Settings on an iPhone or iPad")
     func emptyFootnoteIOS() {
         #expect(MixerSearch.emptyFootnote(deviceWord: "iPhone", platform: .iOS)
-            == "Check this iPhone is on the Mixer's network and Local Network access is on. Just allowed Local Network? Tap Find Mixers again.")
+            == "Check this iPhone is on the Mixer's network and Local Network is on for ShowRecorder in Settings.")
         #expect(MixerSearch.emptyFootnote(deviceWord: "iPad", platform: .iOS)
-            == "Check this iPad is on the Mixer's network and Local Network access is on. Just allowed Local Network? Tap Find Mixers again.")
+            == "Check this iPad is on the Mixer's network and Local Network is on for ShowRecorder in Settings.")
     }
 
-    @Test("On a Mac the footnote says Click")
+    @Test("On a Mac the footnote points to System Settings")
     func emptyFootnoteMac() {
         #expect(MixerSearch.emptyFootnote(deviceWord: "Mac", platform: .macOS)
-            == "Check this Mac is on the Mixer's network and Local Network access is on. Just allowed Local Network? Click Find Mixers again.")
+            == "Check this Mac is on the Mixer's network and Local Network is on for ShowRecorder in System Settings.")
     }
 
     @Test("The footnotes have no em dash")
@@ -191,5 +191,63 @@ struct MixerSearchTests {
             == "FOH, XR18, at 10.0.0.21")
         #expect(MixerSearch.accessibilityLabel(networkName: "FOH", model: "XR18", host: "10.0.0.21", network: nil, everyNetwork: true)
             == "FOH, XR18, at 10.0.0.21")
+    }
+
+    // MARK: #1470 follow-ups
+
+    @Test("At accessibility text sizes the network goes on its own line under the address, with no dot")
+    func rowStackedAtAccessibilitySizes() {
+        #expect(MixerSearch.rowValue(host: "192.168.1.146", network: Self.wifi, everyNetwork: true, stacked: true)
+            == "192.168.1.146\nWi-Fi")
+    }
+
+    @Test("At normal text sizes the row keeps address and network on one line")
+    func rowOneLineAtNormalSizes() {
+        #expect(MixerSearch.rowValue(host: "192.168.1.146", network: Self.wifi, everyNetwork: true, stacked: false)
+            == "192.168.1.146\u{00A0}· Wi-Fi")
+    }
+
+    @Test("Stacked or not, a row with no network to name is the address alone")
+    func rowStackedAddressOnly() {
+        #expect(MixerSearch.rowValue(host: "10.0.0.21", network: Self.usb, everyNetwork: false, stacked: true) == "10.0.0.21")
+        #expect(MixerSearch.rowValue(host: "10.0.0.21", network: nil, everyNetwork: true, stacked: true) == "10.0.0.21")
+    }
+
+    @Test("The USB note says Tap on an iPhone or iPad and Click on a Mac")
+    func usbChoiceNoteByPlatform() {
+        #expect(MixerSearch.usbChoiceNote(platform: .iOS)
+            == "More than one Mixer of this kind answered. Tap the one plugged in by USB.")
+        #expect(MixerSearch.usbChoiceNote(platform: .macOS)
+            == "More than one Mixer of this kind answered. Click the one plugged in by USB.")
+    }
+
+    @Test("No network: VoiceOver hears the note on screen, never \"No Mixer answered\"")
+    func announcementNoNetwork() {
+        #expect(MixerSearch.announcement(foundCount: 0, noNetwork: true, notes: []) == MixerSearch.noNetworkNote)
+        #expect(MixerSearch.noNetworkNote == "Not on a Wi-Fi or Ethernet network.")
+    }
+
+    @Test("No network but a self-assigned one: VoiceOver hears ShowKit's note, as the screen shows it")
+    func announcementNoNetworkWithNotes() {
+        let note = Self.selfAssigned.noUsableAddressNote
+        #expect(MixerSearch.announcement(foundCount: 0, noNetwork: true, notes: [note]) == note)
+    }
+
+    @Test("A network searched with notes beside it: the count is still announced")
+    func announcementNetworkWithNotes() {
+        #expect(MixerSearch.announcement(foundCount: 0, noNetwork: false, notes: ["x"]) == "No Mixer answered")
+        #expect(MixerSearch.announcement(foundCount: 1, noNetwork: false, notes: ["x"]) == "1 Mixer found")
+    }
+
+    @Test("A desk name that holds a different model keeps the model: MR18 Studio is an XR18 here")
+    func modelPartialOtherModel() {
+        #expect(MixerSearch.rowTitle(networkName: "MR18 Studio", model: "XR18") == "MR18 Studio (XR18)")
+    }
+
+    @Test("A desk name that holds only part of the model keeps the model: XR1 is not XR18")
+    func modelPartialPrefix() {
+        #expect(MixerSearch.rowTitle(networkName: "XR1", model: "XR18") == "XR1 (XR18)")
+        #expect(MixerSearch.accessibilityLabel(networkName: "XR1", model: "XR18", host: "10.0.0.21", network: nil, everyNetwork: false)
+            == "XR1, XR18, at 10.0.0.21")
     }
 }
