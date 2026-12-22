@@ -1459,8 +1459,10 @@ final class RecordScreenModel {
     }
 
     /// The app is in front again (unlock, Control Center, a Mac window's focus): the Drive may have come or gone meanwhile.
+    /// Read like the periodic refresh (#814): off the main actor, and during a Take only the Device's free space, since a
+    /// slow USB stick that is being written answers in hundreds of ms.
     func refreshDriveOnBecomingActive() async {
-        drive.refresh()
+        await drive.refreshInBackground(whileBusy: takeBusy, stillIdle: { !takeBusy })
     }
 
     /// Whether the app is in front (#758): leaving it pauses a green banner's fade, so it gets its 10 s once back.
