@@ -149,4 +149,25 @@ struct SampleRingDropTests {
         #expect(ring.nextDrop(final: true) == nil)
         #expect(ring.takeUnloggedDroppedFrames() == 0)
     }
+
+    @Test(
+        "A gap at the start of the next Take is its own drop, not added to the one discardAll threw away (#890)",
+        arguments: [44_100, 48_000, 88_200, 96_000]
+    )
+    func gapAfterDiscardIsNewDrop(sampleRate: Int) {
+        // One second of ring at the rate; the blocks are fractions of it.
+        let ring = SampleRing(channelCount: 1, capacity: sampleRate)
+        let stored = sampleRate * 8 / 10
+        write(stored, to: ring)
+        write(sampleRate * 3 / 10, to: ring)  // dropped at the end of the old Take, nothing stored after it
+
+        ring.discardAll()
+        let gap = sampleRate / 10
+        ring.skip(frames: gap)  // input stopped at the start of the next Take
+        write(sampleRate / 100, to: ring)  // then audio arrives
+
+        #expect(ring.nextDrop() == SampleRing.Drop(storedFrames: stored, length: gap), "the gap's silence is written")
+        ring.consumeDrop()
+        #expect(ring.nextDrop(final: true) == nil, "the thrown-away drop doesn't come back")
+    }
 }
