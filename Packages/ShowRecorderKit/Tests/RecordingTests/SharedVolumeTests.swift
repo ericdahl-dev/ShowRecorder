@@ -79,6 +79,23 @@ struct SharedVolumeTests {
         #expect(!LocalOnlyFolder.isLocalOnly(path: path, isUbiquitous: isUbiquitous))
     }
 
+    @Test("An unreadable sync flag on the picked folder itself is not local-only (#1397)")
+    func unreadableOwnFlag() {
+        let folder = URL(filePath: Self.thirdPartyProvider)
+        let ubiquitous = LocalOnlyFolder.isUbiquitous(folder, read: { _ in throw CocoaError(.fileReadUnknown) })
+        #expect(!LocalOnlyFolder.isLocalOnly(path: folder.path, isUbiquitous: ubiquitous))
+    }
+
+    @Test("An unreadable sync flag on a parent folder still counts as not synced (#1397)")
+    func unreadableParentFlag() {
+        let folder = URL(filePath: Self.thirdPartyProvider)
+        let ubiquitous = LocalOnlyFolder.isUbiquitous(folder, read: { url in
+            if url.standardizedFileURL.path == folder.standardizedFileURL.path { return false }
+            throw CocoaError(.fileReadUnknown)
+        })
+        #expect(LocalOnlyFolder.isLocalOnly(path: folder.path, isUbiquitous: ubiquitous))
+    }
+
     @Test("An iCloud Drive or third-party provider folder on the Device's own volume behaves as today: it counts alone (#992)")
     func cloudFolderOnDeviceVolume() {
         let device = URL(filePath: "/private/var/mobile/Containers/Data/Application/AB12/Documents/Shows")

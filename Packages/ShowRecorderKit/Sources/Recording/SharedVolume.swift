@@ -70,14 +70,16 @@ public enum LocalOnlyFolder {
     }
 
     /// Whether iCloud Drive or a File Provider controls `url` or a folder above it. A value that can't be read counts as no.
-    private static func isUbiquitous(_ url: URL) -> Bool {
+    static func isUbiquitous(
+        _ url: URL, read: (URL) throws -> Bool = { try $0.resourceValues(forKeys: [.isUbiquitousItemKey]).isUbiquitousItem == true }
+    ) -> Bool {
         #if canImport(Darwin)
         let started = url.startAccessingSecurityScopedResource()
         defer { if started { url.stopAccessingSecurityScopedResource() } }
         #endif
         var folder = url.standardizedFileURL
         while true {
-            if (try? folder.resourceValues(forKeys: [.isUbiquitousItemKey]).isUbiquitousItem) == true { return true }
+            if (try? read(folder)) == true { return true }
             let parent = folder.deletingLastPathComponent()
             if parent.path == folder.path || parent.pathComponents.count <= 1 { return false }
             folder = parent
