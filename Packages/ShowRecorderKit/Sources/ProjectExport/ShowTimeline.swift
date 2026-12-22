@@ -25,11 +25,14 @@ public struct ShowTimeline: Equatable, Sendable {
         public var path: String
         /// The Source name frozen into this Take.
         public var name: String
+        /// 2 for the stereo file of a 2-input interface's Take (#1088), listed as USB Channel 1.
+        public var channels: Int
 
-        public init(usbChannel: Int, path: String, name: String) {
+        public init(usbChannel: Int, path: String, name: String, channels: Int = 1) {
             self.usbChannel = usbChannel
             self.path = path
             self.name = name
+            self.channels = channels
         }
     }
 

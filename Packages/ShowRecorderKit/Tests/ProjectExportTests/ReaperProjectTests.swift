@@ -287,4 +287,30 @@ struct ReaperProjectTests {
         #expect(items.map { $0.double("LENGTH") } == [1, 0.01])
         #expect(rpp.all("MARKER").map { Double($0[1]) } == [0, 1, 1.5])
     }
+
+    @Test("A stereo Take's item goes on its own track, not the mono Takes' track for USB Channel 1 (#1245)",
+          arguments: [44_100, 48_000, 88_200, 96_000])
+    func stereoItemHasItsOwnTrack(rate: Int) throws {
+        let color = MixerColor(hue: .off, inverted: false)
+        let show = ShowTimeline(
+            showName: "Fixture",
+            usbChannels: [.init(number: 1, name: "Stereo", color: color), .init(number: 2, name: "Snare", color: color)],
+            takes: [
+                .init(number: 1, sampleRate: rate, frameCount: UInt64(rate), stems: [
+                    .init(usbChannel: 1, path: "Take 01/01 Kick.wav", name: "Kick"),
+                    .init(usbChannel: 2, path: "Take 01/02 Snare.wav", name: "Snare"),
+                ]),
+                .init(number: 2, sampleRate: rate, frameCount: UInt64(rate), stems: [
+                    .init(usbChannel: 1, path: "Take 02/Stereo.wav", name: "Stereo", channels: 2),
+                ]),
+            ])
+
+        let tracks = try RPPNode.parse(String(decoding: ReaperExporter().project(for: show), as: UTF8.self)).children("TRACK")
+        func files(_ track: RPPNode) -> [String?] { track.children("ITEM").map { $0.child("SOURCE")?.value("FILE") } }
+        #expect(tracks.map { $0.value("NAME") } == ["Kick", "Stereo", "Snare"])
+        #expect(files(tracks[0]) == ["Take 01/01 Kick.wav"], "the mono track holds only mono items")
+        #expect(files(tracks[1]) == ["Take 02/Stereo.wav"])
+        #expect(tracks[1].children("ITEM").map { $0.double("POSITION") } == [1], "after Take 1, as in the one-track layout")
+        #expect(files(tracks[2]) == ["Take 01/02 Snare.wav"])
+    }
 }
