@@ -57,6 +57,12 @@ for key in NSMicrophoneUsageDescription NSLocalNetworkUsageDescription; do
   [ -n "$(read_key $key)" ] && ok "$key present" || bad "$key is missing"
 done
 
+# The link to and from SoundcheckPlayer: our own URL scheme, and the one scheme we may ask canOpenURL about.
+/usr/libexec/PlistBuddy -c 'Print :CFBundleURLTypes' "$plist" 2>/dev/null | grep -q 'showrecorder' \
+  && ok "CFBundleURLTypes registers showrecorder" || bad "CFBundleURLTypes does not register the showrecorder scheme"
+/usr/libexec/PlistBuddy -c 'Print :LSApplicationQueriesSchemes' "$plist" 2>/dev/null | grep -q 'soundcheckplayer' \
+  && ok "LSApplicationQueriesSchemes lists soundcheckplayer" || bad "LSApplicationQueriesSchemes does not list soundcheckplayer"
+
 manifest="$resources/PrivacyInfo.xcprivacy"
 if [ -f "$manifest" ]; then
   plutil -lint "$manifest" >/dev/null && ok "privacy manifest is valid" || bad "privacy manifest is not a valid plist"
