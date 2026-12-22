@@ -95,7 +95,7 @@ struct SettingsView: View {
                             }
                         ))
                         .disabled(locked(.input))
-                        Text("Another app, like a backing-track player, keeps playing to the same audio interface.")
+                        Text("For a backing-track app on the same USB connection. Off, ShowRecorder has the audio to itself.")
                             .font(.footnote).secondaryText()
                     }
                     #endif
