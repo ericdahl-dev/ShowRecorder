@@ -61,4 +61,28 @@ struct RecordingSessionKindTests {
     func monitorWins() {
         #expect(RecordingSessionKind.choose(isPro: true, isAvailable: true, letOthersPlay: true, monitorExperiment: true) == .monitor)
     }
+
+    @Test("A get-ready during a Take (a media-services reset) keeps the Take's session, whatever the plan or rule now says",
+          arguments: [RecordingSessionKind.standard, .shared, .monitor])
+    func keptDuringATake(kept: RecordingSessionKind) {
+        for isPro in [false, true] {
+            for isAvailable in [false, true] {
+                for letOthersPlay in [false, true] {
+                    for monitorExperiment in [false, true] {
+                        #expect(RecordingSessionKind.forGetReady(
+                            isRecording: true, kept: kept, isPro: isPro, isAvailable: isAvailable,
+                            letOthersPlay: letOthersPlay, monitorExperiment: monitorExperiment) == kept)
+                    }
+                }
+            }
+        }
+    }
+
+    @Test("Between Takes a get-ready chooses afresh")
+    func betweenTakes() {
+        #expect(RecordingSessionKind.forGetReady(
+            isRecording: false, kept: .standard, isPro: true, isAvailable: true, letOthersPlay: true, monitorExperiment: false) == .shared)
+        #expect(RecordingSessionKind.forGetReady(
+            isRecording: false, kept: .shared, isPro: false, isAvailable: true, letOthersPlay: true, monitorExperiment: false) == .standard)
+    }
 }
