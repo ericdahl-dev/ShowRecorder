@@ -67,6 +67,26 @@ struct StereoTakeTests {
         #expect(metadata.usbChannels.first?.name == "Stereo")
     }
 
+    @Test("The Show's timeline marks the stereo Stem, so the Reaper export keeps it off the mono track (#1245)")
+    func timelineMarksStereoStem() async throws {
+        var stereo = false
+        let recorder = Recorder(
+            deviceFolder: root, driveFolder: { nil }, now: { RecordingTakeTests.showDay },
+            destinationCheckInterval: nil, stereoPairAvailable: { stereo })
+        let audio = FakeAudioDevice(inputChannelCount: 2)
+        try recorder.getReady(audio)
+        for _ in 0..<2 {   // Take 1 two mono Stems, Take 2 one stereo file
+            try recorder.startTake()
+            audio.deliver(Self.block(from: 0))
+            try await recorder.stopTake()
+            stereo = true
+        }
+        let timeline = try Show(name: show, folder: root.appending(path: show), takeCount: 2).timeline()
+        #expect(timeline.takes.map { $0.stems.map(\.channels) } == [[1, 1], [2]])
+        let rpp = try String(contentsOf: root.appending(path: "\(show)/\(show).RPP"), encoding: .utf8)
+        #expect(rpp.components(separatedBy: "<TRACK").count - 1 == 3, "USB 01, Stereo and USB 02")
+    }
+
     @Test("Where the rule is off, a 2-input interface records two mono Stems, as before")
     func ruleOff() async throws {
         let recorder = recorder(stereo: false)
