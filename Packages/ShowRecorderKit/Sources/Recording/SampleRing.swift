@@ -91,7 +91,7 @@ final class SampleRing: @unchecked Sendable {
     /// Producer: remembers a dropped block. Real-time safe.
     private func logDrop(storedFrames: Int, length: Int) {
         let logged = dropsLogged.load(ordering: .relaxed)
-        if logged > 0 {
+        if logged > dropsRead.load(ordering: .acquiring) {
             // Nothing stored since the last drop: the same stretch. The consumer can't have it yet (it waits
             // for stored audio after it), so extending it here is safe.
             let last = dropStorage + ((logged - 1) % dropCapacity) * 2
