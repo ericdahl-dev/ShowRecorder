@@ -69,15 +69,19 @@ public enum LocalOnlyFolder {
         return path.hasPrefix("/Users/")
     }
 
-    /// Whether iCloud Drive or a File Provider controls `url` or a folder above it. A value that can't be read counts as no.
-    private static func isUbiquitous(_ url: URL) -> Bool {
+    /// Whether iCloud Drive or a File Provider controls `url` or a folder above it. A value that can't be read counts as no, except on `url` itself.
+    static func isUbiquitous(
+        _ url: URL, read: (URL) throws -> Bool = { try $0.resourceValues(forKeys: [.isUbiquitousItemKey]).isUbiquitousItem == true }
+    ) -> Bool {
         #if canImport(Darwin)
         let started = url.startAccessingSecurityScopedResource()
         defer { if started { url.stopAccessingSecurityScopedResource() } }
         #endif
         var folder = url.standardizedFileURL
+        // The picked folder's own flag unreadable: not known to be local-only, so it counts alone as today (#1397).
+        if (try? read(folder)) == nil { return true }
         while true {
-            if (try? folder.resourceValues(forKeys: [.isUbiquitousItemKey]).isUbiquitousItem) == true { return true }
+            if (try? read(folder)) == true { return true }
             let parent = folder.deletingLastPathComponent()
             if parent.path == folder.path || parent.pathComponents.count <= 1 { return false }
             folder = parent
