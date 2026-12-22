@@ -1002,7 +1002,7 @@
 			repositoryURL = "https://github.com/ericdahl-dev/ShowKit";
 			requirement = {
 				kind = exactVersion;
-				version = 0.9.4;
+				version = 0.9.5;
 			};
 		};
 /* End XCRemoteSwiftPackageReference section */
