@@ -50,7 +50,7 @@ struct ShowRecorderApp: App {
     /// like the Stop button. Marker is Shift-Command-M because Command-M is Minimize on the Mac.
     @CommandsBuilder private var takeCommands: some Commands {
         #if os(macOS)
-        CommandGroup(replacing: .newItem) {}
+        RecordWindowCommands()
         #endif
         CommandMenu("Take") {
             Button("Record") { model.record() }
@@ -68,8 +68,8 @@ struct ShowRecorderApp: App {
     private var windowScene: some Scene {
         #if os(macOS)
         // One window: a second one would share this model, and closing it would stand down the recorder, so File >
-        // New Window is removed (see `takeCommands`).
-        WindowGroup {
+        // New Window is removed (see `takeCommands`), and incoming links go to `QuitGuard`, which reuses this window.
+        WindowGroup(id: QuitGuard.recordWindowID) {
             RecordScreen(model: model)
                 .showRecorderAppearance(model.appearance)
                 // Crash reports and usage (ADR 0007): once per run.
@@ -89,7 +89,11 @@ struct ShowRecorderApp: App {
                         }
                     }
                 }
+                .modifier(RecordWindowLinks())
         }
+        // No `handlesExternalEvents` or `onOpenURL` here: on the Mac `QuitGuard` answers the Get URL Apple Event
+        // itself. Routed to this WindowGroup instead, every link opened another window, even with the open window
+        // preferring all events (stack #1445, checked on a Mac).
         .defaultSize(width: 1100, height: 720)
         #else
         WindowGroup {
@@ -97,7 +101,56 @@ struct ShowRecorderApp: App {
                 .showRecorderAppearance(model.appearance)
                 // Crash reports and usage (ADR 0007): once per run.
                 .task { await AppTelemetry.launch() }
+                .incomingLinks()
         }
+        .handlesExternalEvents(matching: ["*"])
         #endif
     }
 }
+
+#if os(macOS)
+/// Lets `QuitGuard` find the record window (to reuse it for an incoming link) and open it again once it was closed.
+private struct RecordWindowLinks: ViewModifier {
+    func body(content: Content) -> some View {
+        content
+            .background(RecordWindowTag())
+            .onAppear {
+                QuitGuard.recordWindowHasAppeared = true
+                linkLog("record window appeared")
+            }
+    }
+}
+
+/// Removes File > New Window (one record window only), and gives `QuitGuard` an `openWindow` as soon as the menu bar
+/// is built, before any window exists. A launch for a link gets no window of its own: AppKit sends the Get URL event
+/// instead of the usual open-app event, and `QuitGuard` keeps that event from SwiftUI, so the record window comes
+/// only from window restoration, and with none saved the link must open it (stack #1445, seen on a Mac).
+private struct RecordWindowCommands: Commands {
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some Commands {
+        let openWindow = openWindow
+        let _ = MainActor.assumeIsolated {
+            if QuitGuard.openRecordWindow == nil { linkLog("openWindow taken from the menu bar") }
+            QuitGuard.openRecordWindow = { openWindow(id: QuitGuard.recordWindowID) }
+        }
+        CommandGroup(replacing: .newItem) {}
+    }
+}
+#else
+private extension View {
+    /// Incoming `showrecorder://` links (Eric, 2026-12-19) only bring ShowRecorder to the front, which iOS does itself
+    /// on opening the link. `IncomingLink` reads no path or query, so a link never starts, stops or arms a Take,
+    /// changes a setting or touches a file. The window showing this view claims every link. (On the Mac, `QuitGuard`
+    /// takes links instead.)
+    func incomingLinks() -> some View {
+        handlesExternalEvents(preferring: ["*"], allowing: ["*"])
+            .onOpenURL { url in
+                switch IncomingLink.action(for: url) {
+                case .bringToFront, .ignore:
+                    break
+                }
+            }
+    }
+}
+#endif

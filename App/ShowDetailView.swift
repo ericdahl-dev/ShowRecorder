@@ -28,8 +28,9 @@ struct ShowDetailView: View {
     var body: some View {
         Group {
             if let takes {
+                ScrollViewReader { proxy in
                 List {
-                    soundcheckPlayerSection
+                    soundcheckPlayerSection(.top)
                     if takes.isEmpty {
                         Text("No Takes yet").secondaryText()
                     }
@@ -66,9 +67,34 @@ struct ShowDetailView: View {
                             }
                         }
                     }
+                    // "Get SoundcheckPlayer" sits below the Takes: it isn't about this Show's Takes until it is installed.
+                    soundcheckPlayerSection(.belowTakes)
                     if let message {
                         Section { Text(message).errorText() }
                     }
+                }
+                #if os(iOS)
+                // Room under the last footer, so a failure note there doesn't sit on the bottom edge of the iPad sheet.
+                // The List's last offset includes this margin, so the scroll below still ends with the whole note shown.
+                .contentMargins(.bottom, 16, for: .scrollContent)
+                #endif
+                // A failure note under "Get SoundcheckPlayer" can sit below the screen's edge: bring all of it into view.
+                // On iOS the note is the Section's footer, and a List can't scroll to an id on footer content (round 3:
+                // nothing moved, the note was cut off on iPhone and fully hidden below the iPad sheet's edge). So scroll
+                // to the button's row with the row at the top: at the end of the List that can't happen, so the List
+                // stops at its last offset, which shows the whole footer above the home indicator. On the Mac the note
+                // is inside the row, so the row's bottom is the note's bottom. Twice: the first may run before the
+                // footer's height is laid out.
+                .onChange(of: linkFailure) { old, new in
+                    guard old == nil, new != nil else { return }
+                    Task { @MainActor in
+                        await Task.yield()
+                        withAnimation { proxy.scrollTo(Self.soundcheckPlayerRowID, anchor: Self.failureScrollAnchor) }
+                        try? await Task.sleep(for: .milliseconds(100))
+                        guard linkFailure != nil else { return }
+                        withAnimation { proxy.scrollTo(Self.soundcheckPlayerRowID, anchor: Self.failureScrollAnchor) }
+                    }
+                }
                 }
             } else {
                 ProgressView()
@@ -103,10 +129,16 @@ struct ShowDetailView: View {
         }
         // SoundcheckPlayer may have been installed while this app was in the background.
         .onChange(of: scenePhase) { _, phase in
-            if phase == .active { playerInstalled = installedCheck.isInstalled() }
+            if phase == .active {
+                playerInstalled = installedCheck.isInstalled()
+                linkFailure = nil
+            }
         }
         // Leaving the Show stops playback, and the recorder gets Ready again.
-        .onDisappear { model.player.stop(reason: "left the Show") }
+        .onDisappear {
+            model.player.stop(reason: "left the Show")
+            linkFailure = nil
+        }
         .sheet(item: Binding(get: { deletingFile.map { FileID(take: $0.take, channel: $0.channel) } }, set: { deletingFile = $0.map { ($0.take, $0.channel) } })) { id in
             DeleteShowSheet(model: model, show: show, take: id.take, channel: id.channel) { Task { await reload() } }
                 .showRecorderAppearance(model.appearance)
@@ -139,38 +171,94 @@ struct ShowDetailView: View {
             takeBusy: model.takeBusy || SoundcheckPlayerButtonOverride.current.takeBusy)
     }
 
-    @ViewBuilder private var soundcheckPlayerSection: some View {
-        if let button = soundcheckPlayerButton {
+    @ViewBuilder private func soundcheckPlayerSection(_ placement: SoundcheckPlayerButton.Placement) -> some View {
+        if let button = soundcheckPlayerButton, button.placement == placement {
+            #if os(macOS)
+            // The Mac has no section footer under a row that reads as its note: keep the caption and the failure inside the row.
             Section {
-                Button { perform(button) } label: {
-                    Label(button.title, systemImage: button.systemImage)
-                        #if os(iOS)
-                        // In a List a Label's title doesn't take the disabled look by itself (it turned black while the
-                        // icon stayed blue): color the whole label, gray when disabled like Run Soundcheck.
-                        .foregroundStyle(button.isEnabled ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
-                        #endif
+                VStack(alignment: .leading, spacing: 4) {
+                    soundcheckPlayerControl(button)
+                    if let caption = button.caption {
+                        Text(caption).font(.caption).foregroundStyle(.secondary)
+                    } else if let linkFailure {
+                        failureNote(linkFailure)
+                    }
                 }
-                .disabled(!button.isEnabled)
+                .listRowSeparator(.hidden)
+                .id(Self.soundcheckPlayerRowID)
+            }
+            #else
+            Section {
+                soundcheckPlayerControl(button)
+                    .id(Self.soundcheckPlayerRowID)
             } footer: {
                 if let caption = button.caption {
                     Text(caption)
                 } else if let linkFailure {
-                    Text(linkFailure)
+                    failureNote(linkFailure)
                 }
             }
+            #endif
+        }
+    }
+
+    private func soundcheckPlayerControl(_ button: SoundcheckPlayerButton) -> some View {
+        Button { perform(button) } label: {
+            Label(button.title, systemImage: button.systemImage)
+                #if os(iOS)
+                // In a List a Label's title doesn't take the disabled look by itself (it turned black while the
+                // icon stayed blue): color the whole label, gray when disabled like Run Soundcheck.
+                .foregroundStyle(button.isEnabled ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
+                #endif
+        }
+        .disabled(!button.isEnabled)
+        .accessibilityHint(button.accessibilityHint)
+    }
+
+    /// The SoundcheckPlayer button's row, which the List scrolls to when its failure note appears.
+    private static let soundcheckPlayerRowID = "soundcheckPlayerRow"
+
+    #if os(macOS)
+    private static let failureScrollAnchor = UnitPoint.bottom
+    #else
+    private static let failureScrollAnchor = UnitPoint.top
+    #endif
+
+    /// The icon is orange, the text is the normal label color: orange text on the light background is 2.1:1, under AA.
+    /// `Color.primary`, not the hierarchical `.primary`: in an iOS Section footer that resolves to the footer's gray.
+    private func failureNote(_ message: String) -> some View {
+        Label {
+            Text(message).foregroundStyle(Color.primary)
+        } icon: {
+            Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
         }
     }
 
     private func perform(_ button: SoundcheckPlayerButton) {
         linkFailure = nil
-        // SoundcheckPlayer is about to play: stop this Show's playback first. The recorder is never touched here.
-        if button.stopsPlaybackFirst { model.player.stop(reason: "opened SoundcheckPlayer") }
-        let failed: @MainActor () -> Void = { linkFailure = button.failureMessage }
+        let failed: @MainActor () -> Void = {
+            linkFailure = button.failureMessage
+            AccessibilityNotification.Announcement(button.failureMessage).post()
+        }
         switch button.action {
         case .open(let url), .openStoreURL(let url):
+            #if DEBUG
+            if SoundcheckPlayerButtonOverride.current.opensFail { failed(); return }
+            #endif
             // Not accepted, e.g. SoundcheckPlayer is installed but doesn't declare its scheme yet: say so, stay here.
-            openURL(url) { accepted in if !accepted { failed() } }
+            // Only an accepted open stops this Show's playback (SoundcheckPlayer shows the Take list, it never plays);
+            // a failed open leaves it alone (`SoundcheckPlayerButton.outcome`). The recorder is never touched here.
+            openURL(url) { accepted in
+                switch button.outcome(openAccepted: accepted) {
+                case .stopPlayback: model.player.stop(reason: "opened SoundcheckPlayer")
+                case .showFailure: failed()
+                case .nothing: break
+                }
+            }
         case .showStorePage(let appID, let campaignToken, let providerToken):
+            #if DEBUG
+            if SoundcheckPlayerButtonOverride.current.opensFail { failed(); return }
+            #endif
             #if os(iOS)
             SoundcheckPlayerStorePage.present(
                 appID: appID, campaignToken: campaignToken, providerToken: providerToken, failed: failed)

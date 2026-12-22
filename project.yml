@@ -106,7 +106,7 @@ targets:
           - CFBundleURLName: dev.ericdahl.ShowRecorder
             CFBundleURLSchemes:
               - showrecorder
-        # The one app we ask canOpenURL about: SoundcheckPlayer, to offer "Play in SoundcheckPlayer" (iOS only; the Mac ignores it).
+        # The one app we ask canOpenURL about: SoundcheckPlayer, to offer "Open in SoundcheckPlayer" (iOS only; the Mac ignores it).
         LSApplicationQueriesSchemes:
           - soundcheckplayer
         UISupportedInterfaceOrientations:

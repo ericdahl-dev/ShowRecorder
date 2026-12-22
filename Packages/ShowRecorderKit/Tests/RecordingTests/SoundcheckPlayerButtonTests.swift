@@ -10,11 +10,11 @@ struct SoundcheckPlayerButtonTests {
                                     folderName: "Friday Gig", takeBusy: takeBusy)
     }
 
-    @Test("Installed: Play in SoundcheckPlayer, enabled, no caption")
+    @Test("Installed: Open in SoundcheckPlayer, enabled, no caption")
     func installed() {
         let button = make(installed: true)
-        #expect(button?.title == "Play in SoundcheckPlayer")
-        #expect(button?.systemImage == "play.circle")
+        #expect(button?.title == "Open in SoundcheckPlayer")
+        #expect(button?.systemImage == "arrow.up.forward.app")
         #expect(button?.isEnabled == true)
         #expect(button?.caption == nil)
         #expect(button?.action == .open(URL(string: "soundcheckplayer://show?name=Friday%20Gig")!))
@@ -49,20 +49,52 @@ struct SoundcheckPlayerButtonTests {
         }
     }
 
-    @Test("Only opening SoundcheckPlayer stops ShowRecorder's own playback first; the store page leaves it alone")
-    func stopsPlaybackFirst() {
-        #expect(make(installed: true)?.stopsPlaybackFirst == true)
-        #expect(make(installed: true, platform: .macOS)?.stopsPlaybackFirst == true)
-        #expect(make(installed: false, platform: .iOS)?.stopsPlaybackFirst == false)
-        #expect(make(installed: false, platform: .macOS)?.stopsPlaybackFirst == false)
+    @Test("Only a successful open of SoundcheckPlayer stops ShowRecorder's own playback; the store page leaves it alone")
+    func stopsPlaybackAfterOpen() {
+        #expect(make(installed: true)?.stopsPlaybackAfterOpen == true)
+        #expect(make(installed: true, platform: .macOS)?.stopsPlaybackAfterOpen == true)
+        #expect(make(installed: false, platform: .iOS)?.stopsPlaybackAfterOpen == false)
+        #expect(make(installed: false, platform: .macOS)?.stopsPlaybackAfterOpen == false)
+    }
+
+    @Test("What the system's answer to the tap does: playback stops only after an accepted open of SoundcheckPlayer")
+    func outcomeOfTheOpen() throws {
+        for platform in [SoundcheckPlayerLink.Platform.iOS, .macOS] {
+            let open = try #require(make(installed: true, platform: platform))
+            #expect(open.outcome(openAccepted: true) == .stopPlayback, "\(platform)")
+            // A failed open never stops playback: it shows the note and leaves the Show as it was.
+            #expect(open.outcome(openAccepted: false) == .showFailure, "\(platform)")
+
+            // The store page never stops playback, whether it opened or not.
+            let store = try #require(make(installed: false, platform: platform))
+            #expect(store.outcome(openAccepted: true) == .nothing, "\(platform)")
+            #expect(store.outcome(openAccepted: false) == .showFailure, "\(platform)")
+        }
+    }
+
+    @Test("Open stays at the top of the Show; Get goes below the Takes")
+    func placement() {
+        #expect(make(installed: true)?.placement == .top)
+        #expect(make(installed: true, platform: .macOS)?.placement == .top)
+        #expect(make(installed: false, platform: .iOS)?.placement == .belowTakes)
+        #expect(make(installed: false, platform: .macOS)?.placement == .belowTakes)
+    }
+
+    @Test("The hint says what the tap does; disabled, it gives the reason")
+    func accessibilityHint() {
+        #expect(make(installed: true)?.accessibilityHint == "Opens SoundcheckPlayer at this Show.")
+        #expect(make(installed: false)?.accessibilityHint == "Opens the App Store page.")
+        #expect(make(installed: true, takeBusy: true)?.accessibilityHint == "Not during a Take.")
+        #expect(make(installed: false, takeBusy: true)?.accessibilityHint == "Not during a Take.")
     }
 
     @Test("If the action fails, the note says which: SoundcheckPlayer, or the App Store and the connection")
     func failureMessage() {
-        let openFailed = "Couldn't open SoundcheckPlayer."
+        let openFailedIOS = "Couldn't open SoundcheckPlayer. Open it from the Home Screen."
+        let openFailedMac = "Couldn't open SoundcheckPlayer. Open it from Applications."
         let storeFailed = "Couldn't open the App Store. Check your internet connection and try again."
-        #expect(make(installed: true)?.failureMessage == openFailed)
-        #expect(make(installed: true, platform: .macOS)?.failureMessage == openFailed)
+        #expect(make(installed: true, platform: .iOS)?.failureMessage == openFailedIOS)
+        #expect(make(installed: true, platform: .macOS)?.failureMessage == openFailedMac)
         #expect(make(installed: false, platform: .iOS)?.failureMessage == storeFailed)
         #expect(make(installed: false, platform: .macOS)?.failureMessage == storeFailed)
     }
@@ -81,6 +113,7 @@ struct SoundcheckPlayerButtonTests {
             #expect(button?.title.contains("\u{2014}") == false)
             #expect(button?.caption?.contains("\u{2014}") == false)
             #expect(button?.failureMessage.contains("\u{2014}") == false)
+            #expect(button?.accessibilityHint.contains("\u{2014}") == false)
         }
     }
 }
@@ -92,6 +125,13 @@ struct SoundcheckPlayerButtonOverrideTests {
         let o = SoundcheckPlayerButtonOverride.parse(arguments: ["app"], isDebugBuild: true)
         #expect(o.installed == nil)
         #expect(o.takeBusy == false)
+        #expect(o.opensFail == false)
+    }
+
+    @Test("-soundcheckPlayerOpenFails makes the open and the store page fail, in a Debug build only")
+    func opensFail() {
+        #expect(SoundcheckPlayerButtonOverride.parse(arguments: ["-soundcheckPlayerOpenFails"], isDebugBuild: true).opensFail)
+        #expect(!SoundcheckPlayerButtonOverride.parse(arguments: ["-soundcheckPlayerOpenFails"], isDebugBuild: false).opensFail)
     }
 
     @Test("Flags override the installed check and the Take state in a Debug build")

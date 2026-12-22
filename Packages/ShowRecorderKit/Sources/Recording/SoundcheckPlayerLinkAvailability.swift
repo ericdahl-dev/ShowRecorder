@@ -1,4 +1,4 @@
-/// Where the "Play in SoundcheckPlayer" button is offered; raising either level is a one-line PR after Eric tries it on a
+/// Where the "Open in SoundcheckPlayer" button is offered; raising either level is a one-line PR after Eric tries it on a
 /// device, and the store level moves only once SoundcheckPlayer is READY_FOR_SALE (a product page for an unreleased ID
 /// shows an error).
 public enum SoundcheckPlayerLinkAvailability {
