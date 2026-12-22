@@ -28,4 +28,13 @@ public enum RecordingSessionKind: Equatable, Sendable {
         if monitorExperiment { return .monitor }
         return isPro && isAvailable && letOthersPlay ? .shared : .standard
     }
+
+    /// For a get-ready: during a Take (a media-services reset replaces the device mid-Take) it is `kept`, the Take's own
+    /// session, so the category never changes under a running Take; between Takes, `choose`.
+    public static func forGetReady(
+        isRecording: Bool, kept: Self, isPro: Bool, isAvailable: Bool, letOthersPlay: Bool, monitorExperiment: Bool
+    ) -> Self {
+        if isRecording { return kept }
+        return choose(isPro: isPro, isAvailable: isAvailable, letOthersPlay: letOthersPlay, monitorExperiment: monitorExperiment)
+    }
 }

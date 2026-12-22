@@ -754,28 +754,38 @@ final class RecordingSessionChoice {
 
     /// Whether the plan allows it now (`Licensing.Feature.otherAppsPlay`); set by `RecordScreenModel`.
     @ObservationIgnored var isPro: () -> Bool = { false }
+    /// Whether a Take is recording; set by `RecordScreenModel`.
+    @ObservationIgnored var isRecording: () -> Bool = { false }
 
-    /// The plan the last get-ready used. A mid-Take route move opens its input with the same one, so the session's
-    /// category never changes during a Take, even if the plan changes (a Trial ending).
-    @ObservationIgnored private(set) var readyPlan: AudioSessionPlan = .recording
+    /// The session the last get-ready between Takes chose. A mid-Take route move or media-services reset opens its input
+    /// with the same one, so the session's category never changes during a Take, even if the plan changes (a Trial ending).
+    @ObservationIgnored private var readyKind: RecordingSessionKind = .standard
+    var readyPlan: AudioSessionPlan { Self.plan(readyKind) }
 
     private init() {}
 
-    /// The session the next get-ready opens.
-    var kind: RecordingSessionKind {
+    /// The Debug headphone monitor experiment (#233); never on in Release.
+    private var monitorExperiment: Bool {
         #if DEBUG
-        let monitorExperiment = MonitorExperiment.shared.isEnabled
+        MonitorExperiment.shared.isEnabled
         #else
-        let monitorExperiment = false
+        false
         #endif
-        return RecordingSessionKind.choose(
+    }
+
+    /// The session the next get-ready between Takes opens.
+    var kind: RecordingSessionKind {
+        RecordingSessionKind.choose(
             isPro: isPro(), isAvailable: SharedRecordingAvailability.isAvailableInThisBuild,
             letOthersPlay: letOthersPlay, monitorExperiment: monitorExperiment)
     }
 
-    /// The plan for a get-ready, kept for the route moves of the Take that follows.
+    /// The plan for a get-ready, kept for the Take that follows; during a Take, the Take's own.
     func planForGetReady() -> AudioSessionPlan {
-        readyPlan = Self.plan(kind)
+        readyKind = RecordingSessionKind.forGetReady(
+            isRecording: isRecording(), kept: readyKind, isPro: isPro(),
+            isAvailable: SharedRecordingAvailability.isAvailableInThisBuild, letOthersPlay: letOthersPlay,
+            monitorExperiment: monitorExperiment)
         return readyPlan
     }
 
@@ -1336,6 +1346,7 @@ final class RecordScreenModel {
         mixerGain.allowsAutoGain = { [weak self] in self?.pro.licensing().canUse(.autoGain) ?? true }
         #if os(iOS)
         RecordingSessionChoice.shared.isPro = { pro.licensing().canUse(.otherAppsPlay) }
+        RecordingSessionChoice.shared.isRecording = { recorder.isRecording }
         #endif
         // "Set it up for recording" (#1400): through the same control the routing check reads with, never during a Take.
         routingFix.isRecording = { [weak self] in
