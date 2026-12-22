@@ -165,7 +165,7 @@ struct RecordScreen: View {
                 model.screenBecameActive()
                 Task {
                     await model.handle(.becameActive)
-                    model.drive.refresh()
+                    await model.refreshDriveOnBecomingActive()
                     // A Drive that was abandoned at Stop may be back (#817).
                     await model.recorder.recoverAbandonedCopies()
                 }
@@ -1234,9 +1234,10 @@ final class RecordScreenModel {
     /// What to do about audio interruptions, and the banner they leave. The `TakeSequencer` keeps it.
     var interruptions: InterruptionPolicy { sequencer.interruptions }
 
-    /// - Parameter pro: what is owned; a test passes a store that knows its purchases and never asks the App Store.
-    init(pro: ProStore = ProStore()) {
-        let drive = DriveFolderModel()
+    /// - Parameters:
+    ///   - pro: what is owned; a test passes a store that knows its purchases and never asks the App Store.
+    ///   - drive: the Drive folder; a test passes one whose reads it can count.
+    init(pro: ProStore = ProStore(), drive: DriveFolderModel = DriveFolderModel()) {
         let store = drive.store
         self.drive = drive
         let recorder = Recorder(driveFolder: {
@@ -1455,6 +1456,11 @@ final class RecordScreenModel {
     /// The app is in front again: stop counting, and get ready again if it was stood down for being idle.
     func screenBecameActive() {
         sequencer.appBecameActive()
+    }
+
+    /// The app is in front again (unlock, Control Center, a Mac window's focus): the Drive may have come or gone meanwhile.
+    func refreshDriveOnBecomingActive() async {
+        drive.refresh()
     }
 
     /// Whether the app is in front (#758): leaving it pauses a green banner's fade, so it gets its 10 s once back.
