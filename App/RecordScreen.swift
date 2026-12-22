@@ -731,11 +731,64 @@ struct AppInputDevices: InputDeviceSource {
         // The monitor experiment (#233) opens it with the plan chosen at get-ready, so no category change mid-Take.
         try MonitorExperiment.shared.openForRouteMove(sampleRate: sampleRate)
         #else
-        try SessionAudioDevice.current(sampleRate: sampleRate)
+        // The plan chosen at get-ready (#1486), so no category change mid-Take.
+        try SessionAudioDevice.current(sampleRate: sampleRate, plan: RecordingSessionChoice.shared.readyPlan)
         #endif
     }
     #endif
 }
+
+#if os(iOS)
+/// "Let other apps play while recording" (#1486): which audio session a get-ready opens. Off, not Pro, or not offered in
+/// this build, it is the record-only session of before #1486; with the Debug monitor experiment (#233) on, that wins.
+@MainActor
+@Observable
+final class RecordingSessionChoice {
+    static let shared = RecordingSessionChoice()
+    private static let settingKey = "letOtherAppsPlay1486"
+
+    /// The setting, off by default. Changed only between Takes (Settings locks it during one); the next get-ready uses it.
+    var letOthersPlay: Bool = UserDefaults.standard.bool(forKey: RecordingSessionChoice.settingKey) {
+        didSet { UserDefaults.standard.set(letOthersPlay, forKey: Self.settingKey) }
+    }
+
+    /// Whether the plan allows it now (`Licensing.Feature.otherAppsPlay`); set by `RecordScreenModel`.
+    @ObservationIgnored var isPro: () -> Bool = { false }
+
+    /// The plan the last get-ready used. A mid-Take route move opens its input with the same one, so the session's
+    /// category never changes during a Take, even if the plan changes (a Trial ending).
+    @ObservationIgnored private(set) var readyPlan: AudioSessionPlan = .recording
+
+    private init() {}
+
+    /// The session the next get-ready opens.
+    var kind: RecordingSessionKind {
+        #if DEBUG
+        let monitorExperiment = MonitorExperiment.shared.isEnabled
+        #else
+        let monitorExperiment = false
+        #endif
+        return RecordingSessionKind.choose(
+            isPro: isPro(), isAvailable: SharedRecordingAvailability.isAvailableInThisBuild,
+            letOthersPlay: letOthersPlay, monitorExperiment: monitorExperiment)
+    }
+
+    /// The plan for a get-ready, kept for the route moves of the Take that follows.
+    func planForGetReady() -> AudioSessionPlan {
+        readyPlan = Self.plan(kind)
+        return readyPlan
+    }
+
+    static func plan(_ kind: RecordingSessionKind) -> AudioSessionPlan {
+        switch kind {
+        case .standard: .recording
+        // Play and record with mixWithOthers, no output of our own, no Bluetooth input, the chosen input asked for (ShowKit 0.9.6).
+        case .shared: .sharedRecording
+        case .monitor: .monitorExperiment
+        }
+    }
+}
+#endif
 
 @MainActor
 @Observable
@@ -1281,6 +1334,9 @@ final class RecordScreenModel {
         mixerGain.makeProtection = { [weak self] queue in self?.makeClipProtection(queue: queue) }
         mixerGain.takeAllowance = { [weak self] in self?.recorder.takeAllowance }
         mixerGain.allowsAutoGain = { [weak self] in self?.pro.licensing().canUse(.autoGain) ?? true }
+        #if os(iOS)
+        RecordingSessionChoice.shared.isPro = { pro.licensing().canUse(.otherAppsPlay) }
+        #endif
         // "Set it up for recording" (#1400): through the same control the routing check reads with, never during a Take.
         routingFix.isRecording = { [weak self] in
             guard let self else { return false }
@@ -2059,7 +2115,15 @@ final class RecordScreenModel {
         let session = AVAudioSession.sharedInstance()
         // Inputs are only listed for a recording category; this doesn't activate the session. Play-and-record (the
         // Debug headphone monitor experiment, #233) records too, and resetting it would cut the monitor off.
-        if ![.record, .playAndRecord].contains(session.category) { try? session.setCategory(.record, mode: .measurement, options: []) }
+        // With "Let other apps play while recording" (#1486), play-and-record mixing with others, so listing the inputs
+        // never stops another app's playback.
+        if ![.record, .playAndRecord].contains(session.category) {
+            if RecordingSessionChoice.shared.kind == .shared {
+                try? session.setCategory(.playAndRecord, mode: .measurement, options: [.mixWithOthers])
+            } else {
+                try? session.setCategory(.record, mode: .measurement, options: [])
+            }
+        }
         let current = session.currentRoute.inputs.first
         var ports = session.availableInputs ?? []
         if let current, !ports.contains(where: { $0.uid == current.uid }) { ports.append(current) }
@@ -2078,7 +2142,9 @@ final class RecordScreenModel {
                     #if DEBUG
                     try MonitorExperiment.shared.openForGetReady(preferredInputUID: uid, sampleRate: Self.sessionRate(chosen, capAt48k: capAt48k))
                     #else
-                    try SessionAudioDevice.current(preferredInputUID: uid, sampleRate: Self.sessionRate(chosen, capAt48k: capAt48k))
+                    try SessionAudioDevice.current(
+                        preferredInputUID: uid, sampleRate: Self.sessionRate(chosen, capAt48k: capAt48k),
+                        plan: RecordingSessionChoice.shared.planForGetReady())
                     #endif
                 }))
         }
@@ -2092,7 +2158,8 @@ final class RecordScreenModel {
                     #if DEBUG
                     try MonitorExperiment.shared.openForGetReady(preferredInputUID: nil, sampleRate: Self.sessionRate(chosen, capAt48k: capAt48k))
                     #else
-                    try SessionAudioDevice.current(sampleRate: Self.sessionRate(chosen, capAt48k: capAt48k))
+                    try SessionAudioDevice.current(
+                        sampleRate: Self.sessionRate(chosen, capAt48k: capAt48k), plan: RecordingSessionChoice.shared.planForGetReady())
                     #endif
                 }))
         }
