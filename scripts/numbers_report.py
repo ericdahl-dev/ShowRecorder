@@ -15,8 +15,8 @@ Both work in one folder outside the repo, NUMBERS_DIR (default ~/.cache/showreco
 holds testers' feedback. `collect` reads PostHog, App Store Connect, Search Console, Chatwoot and GitHub (`gh`; all read only) with the same queries and helpers as
 weekly_numbers.py, so the page, the weekly table and the daily email agree. It also rewrites glitchtip.json from
 GlitchTip's API (GLITCHTIP_API_TOKEN, read only), keeping each issue's hand-written note, and ads.json from Meta's Marketing API (META_ADS_TOKEN_READ, ads_read
-scope, GET only): the current campaign's ads, as below. A missing token or an error keeps the old file. The rest is
-written by hand into the folder before `render`, since no script can reach it:
+scope, GET only): the current campaign's ads, as below. A missing token or an error keeps the old file. The files in the
+folder (apple_ads.json and notes.json are written by hand before `render`, since no script can reach them):
   ads.json        Facebook ads, written by `collect`: {"read_at", "range", "start", "budget", "ads": [{"name", "tag", "spent",
                   "impressions", "reach", "clicks", "ends"}], "notices": [...]}
   glitchtip.json  {"read_at", "app": [{"title", "count"}], "web": [{"title", "count", "note"}]}
@@ -1251,7 +1251,10 @@ def fetch_meta_ads(today, previous):
     def get(path, **query):
         url = f"{META_ADS}/{path}?{urllib.parse.urlencode(query)}"
         with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=60) as r:
-            return json.load(r)["data"]
+            page = json.load(r)
+        if page.get("paging", {}).get("next"):  # a partial read would pick the wrong campaign; keep the old file
+            raise RuntimeError("more pages")
+        return page["data"]
 
     by_campaign = {}
     for a in get(f"{META_ACCOUNT}/adsets", fields="campaign_id,start_time,end_time,lifetime_budget", limit=500):
@@ -1259,14 +1262,15 @@ def fetch_meta_ads(today, previous):
 
     def window(campaign):
         sets = by_campaign[campaign]
-        return min(a["start_time"][:10] for a in sets), max(a.get("end_time", "9999")[:10] for a in sets)  # open-ended: no end_time
+        return min(a["start_time"][:10] for a in sets), max((a["end_time"][:10] for a in sets if "end_time" in a), default="")
 
-    # Old ads keep reading ACTIVE long after they end, so the status says nothing: the campaign is the one running today
+    # Old ads keep reading ACTIVE long after they end, so the status says nothing: the campaign is the one running
+    # today. An ad set with no end date never counts, so it can only win by starting last.
     now = [c for c in by_campaign if window(c)[0] <= today.isoformat() <= window(c)[1]]
     campaign = max(now or by_campaign, key=lambda c: window(c)[0])
     adsets = by_campaign[campaign]
     start, ends = window(campaign)
-    ads = get(f"{campaign}/ads", fields="name,effective_status,creative{url_tags,object_story_spec,asset_feed_spec}",
+    ads = get(f"{campaign}/ads", fields="name,creative{url_tags,object_story_spec,asset_feed_spec}",
               limit=100)
     insights = {i["ad_id"]: i for i in get(
         f"{campaign}/insights", level="ad", fields="ad_id,spend,impressions,reach,inline_link_clicks", limit=100,
@@ -1284,14 +1288,13 @@ def fetch_meta_ads(today, previous):
     span = f"{first:%b} {first.day} – " + (f"{last.day}" if first.month == last.month else f"{last:%b} {last.day}")
     return {
         "read_at": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M+00:00"),
-        "range": f"{span}, {last.year} (Ads Manager, through today)", "start": start,
+        "range": f"{span}, {last.year}", "start": start,
         "budget": sum(int(a.get("lifetime_budget", 0)) for a in adsets) // 100, "ads": rows,
-        "notices": [f"${spent:,.2f} spent so far for {clicks} link clicks" + (f", about ${spent / clicks:,.2f} a click." if clicks else "."),
-                    f"Delivery: {sum(a['effective_status'] == 'ACTIVE' for a in ads)} of {len(ads)} ads active."]}
+        "notices": [f"${spent:,.2f} spent so far for {clicks} link clicks" + (f", about ${spent / clicks:,.2f} a click." if clicks else ".")]}
 
 
 REPO = "ericdahl-dev/ShowRecorder"
-REPOS =(REPO, "ericdahl-dev/SoundcheckPlayer", "ericdahl-dev/ShowKit")  # the Engineering table's rows
+REPOS = (REPO, "ericdahl-dev/SoundcheckPlayer", "ericdahl-dev/ShowKit")  # the Engineering table's rows
 
 
 def gh(*args):

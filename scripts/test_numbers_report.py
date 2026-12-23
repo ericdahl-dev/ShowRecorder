@@ -555,16 +555,16 @@ class MetaAdsTests(unittest.TestCase):
         {"campaign_id": "2", "start_time": "2018-10-30T15:39:30-0700", "end_time": "2018-10-31T15:39:29-0700",
          "effective_status": "ACTIVE"},
         {"campaign_id": "4", "start_time": "2019-04-01T04:37:41-0700"}]  # no end_time at all
-    ADS = [{"id": "a1", "name": "R3 X32 ad", "effective_status": "ACTIVE",
+    ADS = [{"id": "a1", "name": "R3 X32 ad",
             "creative": {"url_tags": "utm_content={{site_source_name}}",
                          "object_story_spec": {"link_data": {"link": LINK % "fbad3-x32"}}}},
-           {"id": "a2", "name": "R3 XR18 ad", "effective_status": "ACTIVE",
+           {"id": "a2", "name": "R3 XR18 ad",
             "creative": {"asset_feed_spec": {"link_urls": [{"website_url": LINK % "fbad3-xr18"}]}}},
-           {"id": "a3", "name": "R3 any mixer ad", "effective_status": "ACTIVE", "creative": {}}]
+           {"id": "a3", "name": "R3 any mixer ad", "creative": {}}]
     INSIGHTS = [{"ad_id": "a1", "spend": "9.15", "impressions": "792", "reach": "676", "inline_link_clicks": "41"},
                 {"ad_id": "a2", "spend": "8.93", "impressions": "809", "reach": "682", "inline_link_clicks": "42"}]
 
-    def run_fetch(self, adsets=None, previous=None):
+    def run_fetch(self, adsets=None, previous=None, today=None, paging=None):
         """(result, requests): fetch_meta_ads with META_ADS_TOKEN_READ set and every request answered from the fakes."""
         import io, unittest.mock, urllib.parse
         requests = []
@@ -574,18 +574,18 @@ class MetaAdsTests(unittest.TestCase):
             path = urllib.parse.urlparse(request.full_url).path
             data = {"adsets": adsets or self.ADSETS, "ads": self.ADS, "insights": self.INSIGHTS}[path.rsplit("/", 1)[1]]
             response = unittest.mock.MagicMock()
-            response.__enter__.return_value = io.BytesIO(json.dumps({"data": data}).encode())
+            response.__enter__.return_value = io.BytesIO(json.dumps({"data": data, **(paging or {})}).encode())
             return response
 
         with unittest.mock.patch.dict(os.environ, {"META_ADS_TOKEN_READ": "sekrit"}), \
                 unittest.mock.patch("urllib.request.urlopen", urlopen):
-            return nr.fetch_meta_ads(self.TODAY, previous), requests
+            return nr.fetch_meta_ads(today or self.TODAY, previous), requests
 
     def test_reads_the_current_campaigns_ads_in_the_ads_json_shape(self):
         ads, _ = self.run_fetch(previous={"ads": [{"name": "R3 any mixer ad", "tag": "fbad3-anymixer"}]})
         self.assertEqual(ads["start"], "2026-12-21")
         self.assertEqual(ads["budget"], 100)
-        self.assertEqual(ads["range"], "Dec 21 \u2013 23, 2026 (Ads Manager, through today)")
+        self.assertEqual(ads["range"], "Dec 21 \u2013 23, 2026")
         self.assertEqual(ads["ads"], [
             {"name": "R3 X32 ad", "tag": "fbad3-x32", "spent": 9.15, "impressions": 792, "reach": 676, "clicks": 41,
              "ends": "2026-12-31"},
@@ -595,7 +595,7 @@ class MetaAdsTests(unittest.TestCase):
              "ends": "2026-12-31"}])
         self.assertRegex(ads["read_at"], r"^\d{4}-\d\d-\d\dT\d\d:\d\d\+00:00$")
         self.assertEqual(ads["notices"][0], "$18.08 spent so far for 83 link clicks, about $0.22 a click.")
-        self.assertEqual(ads["notices"][1], "Delivery: 3 of 3 ads active.")
+        self.assertEqual(len(ads["notices"]), 1)
 
     def test_only_gets_with_the_token_in_a_header_never_the_url(self):
         _, requests = self.run_fetch()
@@ -618,6 +618,15 @@ class MetaAdsTests(unittest.TestCase):
         _, requests = self.run_fetch(adsets=[a for a in self.ADSETS if a["campaign_id"] not in ("3", "4")])
         self.assertTrue(any("/1/ads" in r.full_url for r in requests))
         self.assertFalse(any("/2/" in r.full_url for r in requests))
+
+    def test_an_ad_set_with_no_end_date_never_counts_as_running_today(self):
+        _, requests = self.run_fetch(today=D(2027, 1, 2))  # Round 3 has just ended; the open-ended 2019 ad set must lose
+        self.assertTrue(any("/3/ads" in r.full_url for r in requests))
+        self.assertFalse(any("/4/" in r.full_url for r in requests))
+
+    def test_more_pages_of_ad_sets_is_an_error(self):
+        with self.assertRaises(RuntimeError):
+            self.run_fetch(paging={"paging": {"next": "https://graph.facebook.com/v23.0/x?after=y"}})
 
     def test_without_a_token_nothing_is_read(self):
         import unittest.mock
