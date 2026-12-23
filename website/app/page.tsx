@@ -458,7 +458,7 @@ export default function Home() {
           <div className="grid grid--top">
             <div className="span-5 stack-6">
               <h2 id="soundcheckplayer-title">
-                Then soundcheck with the Take. <span className="muted">Without the band.</span>
+                Soundcheck with the Take. <span className="muted">Without the band.</span>
               </h2>
               <p className="t-lead">
                 SoundcheckPlayer, from the maker of ShowRecorder, plays the tracks back from an iPhone or Mac into a
@@ -466,13 +466,12 @@ export default function Home() {
                 hand, from a list it shows. It is in testing now.
               </p>
               <p>
-                <a className="btn btn--primary" href={soundcheckPlayerLink("home-section", "/virtual-soundcheck")}>
+                <a className="link" href={soundcheckPlayerLink("home-section", "/virtual-soundcheck")}>
                   How a virtual soundcheck works
-                  <Arrow />
                 </a>
               </p>
             </div>
-            <div className="panel panel--shot span-4 start-8">
+            <div className="panel panel--shot span-4 start-9">
               <Screenshot shot={SHOTS.soundcheckPlayer} sizes={PHONE_SIZES} />
             </div>
           </div>

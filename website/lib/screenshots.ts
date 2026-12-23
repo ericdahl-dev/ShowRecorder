@@ -140,7 +140,7 @@ export const SHOTS = {
       width: 600,
       height: 1304,
       device: "phone",
-      alt: "SoundcheckPlayer on iPhone playing Take 2 of Saturday Show at 0:11: a meter for each of 12 channels with its Stem's name, the chips 192.168.1.20, 1-12 on USB and 10 Stems, and the Markers Walk-in, Song 1 and Song 2.",
+      alt: "SoundcheckPlayer on iPhone playing Take 2 of Saturday Show: a level meter for each of 12 channels, and the Markers Walk-in, Song 1 and Song 2.",
     };
     return { dark: shot, light: shot };
   })(),
