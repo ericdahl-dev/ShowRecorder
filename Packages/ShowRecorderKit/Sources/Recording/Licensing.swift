@@ -65,6 +65,8 @@ public struct Licensing: Equatable, Sendable {
         case showExtras
         /// Arming and not arming single USB Channels (#991).
         case channelArming
+        /// Letting other apps play while recording (#1486).
+        case otherAppsPlay
     }
 
     /// A moment an offer may come due.
@@ -144,7 +146,7 @@ public struct Licensing: Equatable, Sendable {
         case .drive: return license.allowsDrive
         case .autoGain: return license.allowsAutoGain
         case .rateAbove48k: return !license.capsAt48k
-        case .typedNames, .channelArming: return !license.limits
+        case .typedNames, .channelArming, .otherAppsPlay: return !license.limits
         case .showExtras: return license.allowsProExtras
         }
     }

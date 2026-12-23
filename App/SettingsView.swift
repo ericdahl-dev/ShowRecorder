@@ -79,6 +79,26 @@ struct SettingsView: View {
                     ))
                     .disabled(locked(.input))
                     #endif
+                    #if os(iOS)
+                    // Pro (#1486): on Free it shows off, says Pro, and turning it on opens the paywall, as Record to does.
+                    if SharedRecordingAvailability.isAvailableInThisBuild {
+                        let allowed = model.pro.licensing().canUse(.otherAppsPlay)
+                        Toggle(allowed ? "Let other apps play while recording" : "Let other apps play while recording (Pro)", isOn: Binding(
+                            get: { allowed && RecordingSessionChoice.shared.letOthersPlay },
+                            set: { on in
+                                if on, !allowed {
+                                    showingPaywall = true
+                                } else {
+                                    RecordingSessionChoice.shared.letOthersPlay = on
+                                    model.sequencer.settingsChanged()
+                                }
+                            }
+                        ))
+                        .disabled(locked(.input))
+                        Text("For a backing-track app on the same USB connection. Off, ShowRecorder has the audio to itself.")
+                            .font(.footnote).secondaryText()
+                    }
+                    #endif
                     // A dropdown menu. The choice is stored the moment it is picked (in the binding's setter), so it does
                     // not depend on the screen redrawing when the appearance changes under the open menu.
                     Picker("Appearance", selection: Binding(
