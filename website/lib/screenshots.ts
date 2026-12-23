@@ -132,4 +132,16 @@ export const SHOTS = {
     dark: phoneDark("x32-files", X32_FILES_ALT),
     light: phone("x32-files", X32_FILES_ALT),
   },
+  // SoundcheckPlayer, the companion app (website/public/images/iphone-playing-into-mixer-dark.jpg in the
+  // SoundcheckPlayer repo; its Dark capture, 600 x 1304, used in both themes).
+  soundcheckPlayer: (() => {
+    const shot: Shot = {
+      src: "/images/soundcheckplayer-playing-dark.jpg",
+      width: 600,
+      height: 1304,
+      device: "phone",
+      alt: "SoundcheckPlayer on iPhone playing Take 2 of Saturday Show at 0:11: a meter for each of 12 channels with its Stem's name, the chips 192.168.1.20, 1-12 on USB and 10 Stems, and the Markers Walk-in, Song 1 and Song 2.",
+    };
+    return { dark: shot, light: shot };
+  })(),
 } satisfies Record<string, { dark: Shot; light: Shot }>;

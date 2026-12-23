@@ -11,7 +11,7 @@ import { SitePage } from "@/components/SitePage";
 import { newestRelease } from "@/lib/changelog";
 import { PAGES, pageMetadata } from "@/lib/metadata";
 import { SHOTS } from "@/lib/screenshots";
-import { PRO_PRICE_TEXT, ctaNote } from "@/lib/site";
+import { PRO_PRICE_TEXT, ctaNote, soundcheckPlayerLink } from "@/lib/site";
 import { faqPageJsonLd, jsonLdScript, softwareApplicationJsonLd, webSiteJsonLd } from "@/lib/structuredData";
 
 export const metadata = pageMetadata(PAGES.home);
@@ -449,6 +449,32 @@ export default function Home() {
                 See every feature
               </a>
             </p>
+          </div>
+        </div>
+      </section>
+
+      <section id="soundcheckplayer" className="section" aria-labelledby="soundcheckplayer-title">
+        <div className="wrap">
+          <div className="grid grid--top">
+            <div className="span-5 stack-6">
+              <h2 id="soundcheckplayer-title">
+                Then soundcheck with the Take. <span className="muted">Without the band.</span>
+              </h2>
+              <p className="t-lead">
+                SoundcheckPlayer, from the maker of ShowRecorder, plays the tracks back from an iPhone or Mac into a
+                mixer that takes them back over USB, each on its own channel. You switch the channels on the mixer by
+                hand, from a list it shows. It is in testing now.
+              </p>
+              <p>
+                <a className="btn btn--primary" href={soundcheckPlayerLink("home-section", "/virtual-soundcheck")}>
+                  How a virtual soundcheck works
+                  <Arrow />
+                </a>
+              </p>
+            </div>
+            <div className="panel panel--shot span-4 start-8">
+              <Screenshot shot={SHOTS.soundcheckPlayer} sizes={PHONE_SIZES} />
+            </div>
           </div>
         </div>
       </section>
