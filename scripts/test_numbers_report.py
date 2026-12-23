@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Tests for numbers_report.py: the numbers it collects and the page it renders. No network, no keys.
 Run: python3 scripts/test_numbers_report.py"""
-import datetime, os, sys, unittest
+import datetime, json, os, sys, unittest
 
 sys.dont_write_bytecode = True  # scripts/__pycache__ is tracked; running the tests mustn't change it
 
@@ -539,6 +539,119 @@ class GlitchTipTests(unittest.TestCase):
         g = nr.glitchtip_summary([], self.WEB, previous, self.SINCE, self.NOW)
         self.assertEqual(g["web"][0]["note"], "One visitor on the WING guide.")
         self.assertNotIn("note", nr.glitchtip_summary([], self.WEB, None, self.SINCE, self.NOW)["web"][0])
+
+
+class MetaAdsTests(unittest.TestCase):
+    """fetch_meta_ads against fake Graph API answers: no network, no token."""
+    TODAY = D(2026, 12, 23)
+    LINK = "https://showrecorder.app/mixers/x32?utm_source=facebook&utm_medium=paid&utm_campaign=%s"
+    ADSETS = [  # Round 3 (id 3) runs today; Round 1 ended in November; a 2018 ad set still reads ACTIVE
+        {"campaign_id": "3", "start_time": "2026-12-21T00:00:00-0800", "end_time": "2026-12-31T21:00:00-0800",
+         "lifetime_budget": "3400"},
+        {"campaign_id": "3", "start_time": "2026-12-21T00:00:00-0800", "end_time": "2026-12-31T21:00:00-0800",
+         "lifetime_budget": "6600"},
+        {"campaign_id": "1", "start_time": "2026-11-09T00:10:21-0800", "end_time": "2026-11-18T00:00:00-0800",
+         "lifetime_budget": "3000"},
+        {"campaign_id": "2", "start_time": "2018-10-30T15:39:30-0700", "end_time": "2018-10-31T15:39:29-0700",
+         "effective_status": "ACTIVE"},
+        {"campaign_id": "4", "start_time": "2019-04-01T04:37:41-0700"}]  # no end_time at all
+    ADS = [{"id": "a1", "name": "R3 X32 ad",
+            "creative": {"url_tags": "utm_content={{site_source_name}}",
+                         "object_story_spec": {"link_data": {"link": LINK % "fbad3-x32"}}}},
+           {"id": "a2", "name": "R3 XR18 ad",
+            "creative": {"asset_feed_spec": {"link_urls": [{"website_url": LINK % "fbad3-xr18"}]}}},
+           {"id": "a3", "name": "R3 any mixer ad", "creative": {}}]
+    INSIGHTS = [{"ad_id": "a1", "spend": "9.15", "impressions": "792", "reach": "676", "inline_link_clicks": "41"},
+                {"ad_id": "a2", "spend": "8.93", "impressions": "809", "reach": "682", "inline_link_clicks": "42"}]
+
+    def run_fetch(self, adsets=None, previous=None, today=None, paging=None):
+        """(result, requests): fetch_meta_ads with META_ADS_TOKEN_READ set and every request answered from the fakes."""
+        import io, unittest.mock, urllib.parse
+        requests = []
+
+        def urlopen(request, timeout=None):
+            requests.append(request)
+            path = urllib.parse.urlparse(request.full_url).path
+            data = {"adsets": adsets or self.ADSETS, "ads": self.ADS, "insights": self.INSIGHTS}[path.rsplit("/", 1)[1]]
+            response = unittest.mock.MagicMock()
+            response.__enter__.return_value = io.BytesIO(json.dumps({"data": data, **(paging or {})}).encode())
+            return response
+
+        with unittest.mock.patch.dict(os.environ, {"META_ADS_TOKEN_READ": "sekrit"}), \
+                unittest.mock.patch("urllib.request.urlopen", urlopen):
+            return nr.fetch_meta_ads(today or self.TODAY, previous), requests
+
+    def test_reads_the_current_campaigns_ads_in_the_ads_json_shape(self):
+        ads, _ = self.run_fetch(previous={"ads": [{"name": "R3 any mixer ad", "tag": "fbad3-anymixer"}]})
+        self.assertEqual(ads["start"], "2026-12-21")
+        self.assertEqual(ads["budget"], 100)
+        self.assertEqual(ads["range"], "Dec 21 \u2013 23, 2026")
+        self.assertEqual(ads["ads"], [
+            {"name": "R3 X32 ad", "tag": "fbad3-x32", "spent": 9.15, "impressions": 792, "reach": 676, "clicks": 41,
+             "ends": "2026-12-31"},
+            {"name": "R3 XR18 ad", "tag": "fbad3-xr18", "spent": 8.93, "impressions": 809, "reach": 682, "clicks": 42,
+             "ends": "2026-12-31"},
+            {"name": "R3 any mixer ad", "tag": "fbad3-anymixer", "spent": 0, "impressions": 0, "reach": 0, "clicks": 0,
+             "ends": "2026-12-31"}])
+        self.assertRegex(ads["read_at"], r"^\d{4}-\d\d-\d\dT\d\d:\d\d\+00:00$")
+        self.assertEqual(ads["notices"][0], "$18.08 spent so far for 83 link clicks, about $0.22 a click.")
+        self.assertEqual(len(ads["notices"]), 1)
+
+    def test_only_gets_with_the_token_in_a_header_never_the_url(self):
+        _, requests = self.run_fetch()
+        self.assertTrue(requests)
+        for r in requests:
+            self.assertEqual(r.get_method(), "GET")
+            self.assertTrue(r.full_url.startswith("https://graph.facebook.com/v23.0/"))
+            self.assertNotIn("sekrit", r.full_url)
+            self.assertEqual(r.get_header("Authorization"), "Bearer sekrit")
+
+    def test_asks_only_the_current_campaign_for_link_clicks_from_its_start_to_today(self):
+        _, requests = self.run_fetch()
+        urls = [r.full_url for r in requests if "/act_28466173/" not in r.full_url]
+        self.assertTrue(urls and all("/3/" in u for u in urls))  # not Round 1 (id 1), not the 2018 ad that reads ACTIVE (id 2)
+        insights = next(u for u in urls if "/insights" in u)
+        for part in ("inline_link_clicks", "level=ad", "2026-12-21", "2026-12-23"):
+            self.assertIn(part, insights)
+
+    def test_with_no_campaign_running_today_the_one_that_started_last_is_read(self):
+        _, requests = self.run_fetch(adsets=[a for a in self.ADSETS if a["campaign_id"] not in ("3", "4")])
+        self.assertTrue(any("/1/ads" in r.full_url for r in requests))
+        self.assertFalse(any("/2/" in r.full_url for r in requests))
+
+    def test_an_ad_set_with_no_end_date_never_counts_as_running_today(self):
+        _, requests = self.run_fetch(today=D(2027, 1, 2))  # Round 3 has just ended; the open-ended 2019 ad set must lose
+        self.assertTrue(any("/3/ads" in r.full_url for r in requests))
+        self.assertFalse(any("/4/" in r.full_url for r in requests))
+
+    def test_more_pages_of_ad_sets_is_an_error(self):
+        with self.assertRaises(RuntimeError):
+            self.run_fetch(paging={"paging": {"next": "https://graph.facebook.com/v23.0/x?after=y"}})
+
+    def test_without_a_token_nothing_is_read(self):
+        import unittest.mock
+        with unittest.mock.patch.dict(os.environ, {}, clear=True), \
+                unittest.mock.patch("urllib.request.urlopen", side_effect=AssertionError("network")):
+            self.assertIsNone(nr.fetch_meta_ads(self.TODAY, None))
+
+    def test_an_error_keeps_the_old_file_and_prints_only_its_type(self):
+        import contextlib, io, tempfile, unittest.mock
+        numbers = {"store": {"total": {"downloads": 1}, "first": "a", "last": "b"}, "testflight": {"beta_review": []}}
+        with tempfile.TemporaryDirectory() as d:
+            old = os.path.join(d, "ads.json")
+            with open(old, "w") as f:
+                f.write('{"old": true}')
+            err = io.StringIO()
+            with unittest.mock.patch.object(nr, "DIR", d), unittest.mock.patch.object(nr, "collect", return_value=numbers), \
+                    unittest.mock.patch.object(nr, "fetch_glitchtip", return_value=None), \
+                    unittest.mock.patch.object(nr, "fetch_meta_ads", side_effect=RuntimeError("Bearer sekrit")), \
+                    unittest.mock.patch.object(sys, "argv", ["numbers_report.py", "collect"]), \
+                    contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()):
+                nr.main()
+            with open(old) as f:
+                self.assertEqual(json.load(f), {"old": True})
+            self.assertIn("RuntimeError", err.getvalue())
+            self.assertNotIn("sekrit", err.getvalue())
 
 
 def gsc_rows(*rows):

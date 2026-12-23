@@ -14,9 +14,10 @@ report (asc_campaigns.py; numbers.json "download_sources": [{"date", "source", "
 Both work in one folder outside the repo, NUMBERS_DIR (default ~/.cache/showrecorder-numbers), because the data
 holds testers' feedback. `collect` reads PostHog, App Store Connect, Search Console, Chatwoot and GitHub (`gh`; all read only) with the same queries and helpers as
 weekly_numbers.py, so the page, the weekly table and the daily email agree. It also rewrites glitchtip.json from
-GlitchTip's API (GLITCHTIP_API_TOKEN, read only), keeping each issue's hand-written note. The rest is written by
-hand into the folder before `render`, since no script can reach it:
-  ads.json        Facebook Ads Manager: {"read_at", "range", "start", "budget", "ads": [{"name", "tag", "spent",
+GlitchTip's API (GLITCHTIP_API_TOKEN, read only), keeping each issue's hand-written note, and ads.json from Meta's Marketing API (META_ADS_TOKEN_READ, ads_read
+scope, GET only): the current campaign's ads, as below. A missing token or an error keeps the old file. The files in the
+folder (apple_ads.json and notes.json are written by hand before `render`, since no script can reach them):
+  ads.json        Facebook ads, written by `collect`: {"read_at", "range", "start", "budget", "ads": [{"name", "tag", "spent",
                   "impressions", "reach", "clicks", "ends"}], "notices": [...]}
   glitchtip.json  {"read_at", "app": [{"title", "count"}], "web": [{"title", "count", "note"}]}
   apple_ads.json  Apple Ads (dashboard now, its API later): {"read_at", "range", "start", "credit", "campaigns":
@@ -934,9 +935,8 @@ def render(n, ads=None, glitchtip=None, notes=None, apple_ads=None):
             "Store sales, TestFlight, app usage and errors, SoundcheckPlayer's site and TestFlight beta, Google Search, and every week since launch. Each section says when its numbers were read.</p>"
             f"</header>{strip}{website}{ads_html}{apple_html}{app_store}{sources_html}{weeks_html}{testflight}{usage}{sp_html}{search_html}{errors}{support_html}{eng_html}"
             f"{extra_sections}{needs}<footer>Built by scripts/numbers_report.py from PostHog (Owned Sites), App Store "
-            "Connect, Google Search Console, Chatwoot, GitHub, "
-            "and hand-read Apple Ads, "
-            "Facebook Ads Manager and GlitchTip numbers.</footer></main>"
+            "Connect, Google Search Console, Chatwoot, GitHub, Facebook Ads Manager, GlitchTip "
+            "and hand-read Apple Ads numbers.</footer></main>"
             f"<script>var D = {json.dumps(chart)};\n{CHART_JS}</script>\n")
 
 
@@ -1234,6 +1234,64 @@ def fetch_glitchtip(since, previous):
                              datetime.datetime.now(datetime.timezone.utc))
 
 
+META_ADS = "https://graph.facebook.com/v23.0"
+META_ACCOUNT = "act_28466173"
+
+
+def fetch_meta_ads(today, previous):
+    """ads.json from Meta's Marketing API, read only (GET), or None when META_ADS_TOKEN_READ isn't set. The current
+    campaign is the one whose ad sets' dates include today, else the one that started last.
+    A tag is the utm_campaign in the ad's link; an ad whose link can't be read keeps its tag from `previous`."""
+    import re, urllib.parse, urllib.request
+    if not os.environ.get("META_ADS_TOKEN_READ"):
+        return None
+    headers = {"Authorization": "Bearer " + os.environ["META_ADS_TOKEN_READ"]}
+
+    def get(path, **query):
+        url = f"{META_ADS}/{path}?{urllib.parse.urlencode(query)}"
+        with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=60) as r:
+            page = json.load(r)
+        if page.get("paging", {}).get("next"):  # a partial read would pick the wrong campaign; keep the old file
+            raise RuntimeError("more pages")
+        return page["data"]
+
+    by_campaign = {}
+    for a in get(f"{META_ACCOUNT}/adsets", fields="campaign_id,start_time,end_time,lifetime_budget", limit=500):
+        by_campaign.setdefault(a["campaign_id"], []).append(a)
+
+    def window(campaign):
+        sets = by_campaign[campaign]
+        return min(a["start_time"][:10] for a in sets), max((a["end_time"][:10] for a in sets if "end_time" in a), default="")
+
+    # Old ads keep reading ACTIVE long after they end, so the status says nothing: the campaign is the one running
+    # today. An ad set with no end date never counts, so it can only win by starting last.
+    now = [c for c in by_campaign if window(c)[0] <= today.isoformat() <= window(c)[1]]
+    campaign = max(now or by_campaign, key=lambda c: window(c)[0])
+    adsets = by_campaign[campaign]
+    start, ends = window(campaign)
+    ads = get(f"{campaign}/ads", fields="name,creative{url_tags,object_story_spec,asset_feed_spec}",
+              limit=100)
+    insights = {i["ad_id"]: i for i in get(
+        f"{campaign}/insights", level="ad", fields="ad_id,spend,impressions,reach,inline_link_clicks", limit=100,
+        time_range=json.dumps({"since": start, "until": today.isoformat()}))}
+    old_tags = {a["name"]: a["tag"] for a in (previous or {}).get("ads", [])}
+    rows = []
+    for ad in ads:
+        found = re.search(r"utm_campaign=([\w-]+)", json.dumps(ad.get("creative", {})))
+        i = insights.get(ad["id"], {})
+        rows.append({"name": ad["name"], "tag": found.group(1) if found else old_tags.get(ad["name"], ""),
+                     "spent": float(i.get("spend", 0)), "impressions": int(i.get("impressions", 0)),
+                     "reach": int(i.get("reach", 0)), "clicks": int(i.get("inline_link_clicks", 0)), "ends": ends})
+    spent, clicks = sum(r["spent"] for r in rows), sum(r["clicks"] for r in rows)
+    first, last = datetime.date.fromisoformat(start), today
+    span = f"{first:%b} {first.day} – " + (f"{last.day}" if first.month == last.month else f"{last:%b} {last.day}")
+    return {
+        "read_at": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M+00:00"),
+        "range": f"{span}, {last.year}", "start": start,
+        "budget": sum(int(a.get("lifetime_budget", 0)) for a in adsets) // 100, "ads": rows,
+        "notices": [f"${spent:,.2f} spent so far for {clicks} link clicks" + (f", about ${spent / clicks:,.2f} a click." if clicks else ".")]}
+
+
 REPO = "ericdahl-dev/ShowRecorder"
 REPOS = (REPO, "ericdahl-dev/SoundcheckPlayer", "ericdahl-dev/ShowKit")  # the Engineering table's rows
 
@@ -1448,6 +1506,15 @@ def main():
             with open(os.path.join(DIR, "glitchtip.json"), "w") as f:
                 json.dump(errors, f, indent=1)
             print(f"wrote {DIR}/glitchtip.json: {len(errors['app'])} app, {len(errors['web'])} website issues")
+        try:
+            ads = fetch_meta_ads(today, load("ads.json"))
+        except Exception as error:  # the old file stays; the page shows when it was read
+            ads = None
+            print(f"Meta ads not read ({type(error).__name__}); ads.json kept.", file=sys.stderr)
+        if ads is not None:
+            with open(os.path.join(DIR, "ads.json"), "w") as f:
+                json.dump(ads, f, indent=1)
+            print(f"wrote {DIR}/ads.json: {len(ads['ads'])} ads")
     elif command == "render":
         parts = load("numbers.json"), load("ads.json"), load("glitchtip.json"), load("notes.json"), load("apple_ads.json")
         path = os.path.join(DIR, "showrecorder-numbers.html")
