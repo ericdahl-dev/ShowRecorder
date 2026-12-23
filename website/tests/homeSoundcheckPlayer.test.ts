@@ -8,7 +8,7 @@ import { soundcheckPlayerLink } from "@/lib/site";
 const ROOT = path.resolve(__dirname, "..");
 const home = readFileSync(path.join(ROOT, "app", "page.tsx"), "utf8");
 const start = home.indexOf('<section id="soundcheckplayer"');
-// JSX wraps its text over lines: compare with the whitespace collapsed.
+// JSX wraps its text over lines: compare with the whitespace collapsed (and an apostrophe is &apos; in JSX).
 const section = (start < 0 ? "" : home.slice(start, home.indexOf("</section>", start))).replace(/\s+/g, " ");
 
 describe("the home page's SoundcheckPlayer section", () => {
@@ -31,7 +31,7 @@ describe("the home page's SoundcheckPlayer section", () => {
 
   it("uses the guides' paragraph and says it is in testing", () => {
     expect(section).toContain(
-      "SoundcheckPlayer, from the maker of ShowRecorder, plays the tracks back from an iPhone or Mac into a mixer that takes them back over USB, each on its own channel. You switch the channels on the mixer by hand, from a list it shows. It is in testing now.",
+      "SoundcheckPlayer, from the maker of ShowRecorder, plays the tracks back from an iPhone or Mac, each one on its own channel. It opens a ShowRecorder Take with its Markers. On an XR18 or MR18 it switches the channels to USB, and puts them back when you&apos;re done. It is in testing now.",
     );
   });
 

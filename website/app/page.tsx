@@ -461,9 +461,9 @@ export default function Home() {
                 Soundcheck with the Take. <span className="muted">Without the band.</span>
               </h2>
               <p className="t-lead">
-                SoundcheckPlayer, from the maker of ShowRecorder, plays the tracks back from an iPhone or Mac into a
-                mixer that takes them back over USB, each on its own channel. You switch the channels on the mixer by
-                hand, from a list it shows. It is in testing now.
+                SoundcheckPlayer, from the maker of ShowRecorder, plays the tracks back from an iPhone or Mac, each one
+                on its own channel. It opens a ShowRecorder Take with its Markers. On an XR18 or MR18 it switches the
+                channels to USB, and puts them back when you&apos;re done. It is in testing now.
               </p>
               <p>
                 <a className="link" href={soundcheckPlayerLink("home-section", "/virtual-soundcheck")}>
