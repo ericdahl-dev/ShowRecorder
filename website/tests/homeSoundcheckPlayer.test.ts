@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { soundcheckPlayerLink } from "@/lib/site";
 
-// The home page's SoundcheckPlayer section: after the features, one tagged button, no App Store link while both
+// The home page's SoundcheckPlayer section: after the features, one tagged link, no App Store link while both
 // SoundcheckPlayer versions are in App Review, and the same words the guides use, saying it is in testing.
 
 const ROOT = path.resolve(__dirname, "..");
@@ -17,7 +17,7 @@ describe("the home page's SoundcheckPlayer section", () => {
     expect(start).toBeLessThan(home.indexOf('<section id="pricing"'));
   });
 
-  it("has one button, to the virtual soundcheck guide, tagged home-section", () => {
+  it("has one link, to the virtual soundcheck guide, tagged home-section", () => {
     expect(section.match(/<a /g)).toHaveLength(1);
     expect(section).toContain('soundcheckPlayerLink("home-section", "/virtual-soundcheck")');
     expect(soundcheckPlayerLink("home-section", "/virtual-soundcheck")).toBe(
