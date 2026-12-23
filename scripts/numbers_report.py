@@ -935,9 +935,8 @@ def render(n, ads=None, glitchtip=None, notes=None, apple_ads=None):
             "Store sales, TestFlight, app usage and errors, SoundcheckPlayer's site and TestFlight beta, Google Search, and every week since launch. Each section says when its numbers were read.</p>"
             f"</header>{strip}{website}{ads_html}{apple_html}{app_store}{sources_html}{weeks_html}{testflight}{usage}{sp_html}{search_html}{errors}{support_html}{eng_html}"
             f"{extra_sections}{needs}<footer>Built by scripts/numbers_report.py from PostHog (Owned Sites), App Store "
-            "Connect, Google Search Console, Chatwoot, GitHub, "
-            "and hand-read Apple Ads, "
-            "Facebook Ads Manager and GlitchTip numbers.</footer></main>"
+            "Connect, Google Search Console, Chatwoot, GitHub, Facebook Ads Manager, GlitchTip "
+            "and hand-read Apple Ads numbers.</footer></main>"
             f"<script>var D = {json.dumps(chart)};\n{CHART_JS}</script>\n")
 
 
