@@ -2,6 +2,7 @@ import AudioIO
 import BroadcastWave
 import Destinations
 import Foundation
+import MixerLink
 @testable import Recording
 @testable import ShowReport
 import Testing
@@ -85,6 +86,24 @@ struct StereoTakeTests {
         #expect(timeline.takes.map { $0.stems.map(\.channels) } == [[1, 1], [2]])
         let rpp = try String(contentsOf: root.appending(path: "\(show)/\(show).RPP"), encoding: .utf8)
         #expect(rpp.components(separatedBy: "<TRACK").count - 1 == 3, "USB 01, Stereo and USB 02")
+    }
+
+    @Test("Gain Markers on either channel of the pair name the pair, as its file is named, not Stereo and USB 02 (#1245)")
+    func gainMarkersNameThePair() async throws {
+        let recorder = recorder()
+        let audio = FakeAudioDevice(inputChannelCount: 2)
+        try recorder.getReady(audio)
+        try recorder.startTake(sources: [Source(name: "Kick", color: .off), Source(name: "Snare", color: .off)])
+        audio.deliver(Self.block(from: 0))
+        recorder.logGainChange(TakeMetadata.GainChange(usbChannel: 1, channel: 1, headamp: 1, fromGainDb: 30, toGainDb: 26,
+                                                       reason: .clipProtection, compensations: []))
+        recorder.logGainChange(TakeMetadata.GainChange(usbChannel: 2, channel: 2, headamp: 2, fromGainDb: 10, toGainDb: 13.5,
+                                                       reason: .autoGain, compensations: []))
+        let names = ["Stereo: gain -4.0 dB (clip protection)", "Stereo: gain +3.5 dB (auto-gain)"]
+        #expect(recorder.markerEntries.map(\.name) == names)
+        try await recorder.stopTake()
+        let metadata = try TakeMetadata.read(fromTakeFolder: root.appending(path: "\(show)/Take 01"))
+        #expect(metadata.markers.filter { $0.origin == .gain }.map(\.name) == names)
     }
 
     @Test("Where the rule is off, a 2-input interface records two mono Stems, as before")

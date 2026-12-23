@@ -1305,7 +1305,9 @@ public final class Recorder {
 
     /// What the running Take's Stem for `usbChannel` is called on screen and in Markers: its shown name (#1386).
     private func shownChannelName(_ usbChannel: Int, in session: TakeSession) -> String {
-        stemNames[usbChannel] ?? session.channelName(usbChannel) ?? String(format: "USB %02d", usbChannel)
+        // Either channel of a stereo pair is named as the pair's file is (#1245), not "USB 02" for its right channel.
+        if let pair = session.metadata.usbChannels.first, pair.channels == 2, usbChannel <= 2 { return pair.name }
+        return stemNames[usbChannel] ?? session.channelName(usbChannel) ?? String(format: "USB %02d", usbChannel)
     }
 
     /// The USB routing changes of the running Take, for the record screen's warning (#21). Cleared when a Take starts.
