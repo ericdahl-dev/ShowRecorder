@@ -1241,8 +1241,8 @@ META_ACCOUNT = "act_28466173"
 
 def fetch_meta_ads(today, previous):
     """ads.json from Meta's Marketing API, read only (GET), or None when META_ADS_TOKEN_READ isn't set. The current
-    campaign is the newest one with running ads, else the newest. A tag is the utm_campaign in the ad's link; an ad
-    whose link can't be read keeps the tag it had in `previous`."""
+    campaign is the one whose ad sets' dates include today, else the one that started last.
+    A tag is the utm_campaign in the ad's link; an ad whose link can't be read keeps its tag from `previous`."""
     import re, urllib.parse, urllib.request
     if not os.environ.get("META_ADS_TOKEN_READ"):
         return None
@@ -1253,15 +1253,19 @@ def fetch_meta_ads(today, previous):
         with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=60) as r:
             return json.load(r)["data"]
 
-    def started(campaign):
-        return datetime.datetime.fromisoformat(campaign["start_time"])
+    by_campaign = {}
+    for a in get(f"{META_ACCOUNT}/adsets", fields="campaign_id,start_time,end_time,lifetime_budget", limit=500):
+        by_campaign.setdefault(a["campaign_id"], []).append(a)
 
-    campaigns = get(f"{META_ACCOUNT}/campaigns", fields="name,effective_status,start_time", limit=100)
-    running = [c for c in campaigns if c["effective_status"] == "ACTIVE"]
-    campaign = max(running or campaigns, key=started)["id"]
-    adsets = get(f"{campaign}/adsets", fields="start_time,end_time,lifetime_budget", limit=100)
-    start = min(a["start_time"][:10] for a in adsets)
-    ends = max(a["end_time"][:10] for a in adsets)
+    def window(campaign):
+        sets = by_campaign[campaign]
+        return min(a["start_time"][:10] for a in sets), max(a.get("end_time", "9999")[:10] for a in sets)  # open-ended: no end_time
+
+    # Old ads keep reading ACTIVE long after they end, so the status says nothing: the campaign is the one running today
+    now = [c for c in by_campaign if window(c)[0] <= today.isoformat() <= window(c)[1]]
+    campaign = max(now or by_campaign, key=lambda c: window(c)[0])
+    adsets = by_campaign[campaign]
+    start, ends = window(campaign)
     ads = get(f"{campaign}/ads", fields="name,effective_status,creative{url_tags,object_story_spec,asset_feed_spec}",
               limit=100)
     insights = {i["ad_id"]: i for i in get(

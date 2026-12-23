@@ -545,13 +545,16 @@ class MetaAdsTests(unittest.TestCase):
     """fetch_meta_ads against fake Graph API answers: no network, no token."""
     TODAY = D(2026, 12, 23)
     LINK = "https://showrecorder.app/mixers/x32?utm_source=facebook&utm_medium=paid&utm_campaign=%s"
-    CAMPAIGNS = [
-        {"id": "1", "name": "Round 1", "effective_status": "ACTIVE", "start_time": "2026-11-09T00:10:21-0800"},
-        {"id": "3", "name": "Round 3", "effective_status": "ACTIVE", "start_time": "2026-12-21T00:00:00-0800"},
-        {"id": "2", "name": "Post", "effective_status": "ACTIVE", "start_time": "2021-06-30T18:13:15-0700"},
-    ]
-    ADSETS = [{"start_time": "2026-12-21T00:00:00-0800", "end_time": "2026-12-31T21:00:00-0800", "lifetime_budget": "3400"},
-              {"start_time": "2026-12-21T00:00:00-0800", "end_time": "2026-12-31T21:00:00-0800", "lifetime_budget": "6600"}]
+    ADSETS = [  # Round 3 (id 3) runs today; Round 1 ended in November; a 2018 ad set still reads ACTIVE
+        {"campaign_id": "3", "start_time": "2026-12-21T00:00:00-0800", "end_time": "2026-12-31T21:00:00-0800",
+         "lifetime_budget": "3400"},
+        {"campaign_id": "3", "start_time": "2026-12-21T00:00:00-0800", "end_time": "2026-12-31T21:00:00-0800",
+         "lifetime_budget": "6600"},
+        {"campaign_id": "1", "start_time": "2026-11-09T00:10:21-0800", "end_time": "2026-11-18T00:00:00-0800",
+         "lifetime_budget": "3000"},
+        {"campaign_id": "2", "start_time": "2018-10-30T15:39:30-0700", "end_time": "2018-10-31T15:39:29-0700",
+         "effective_status": "ACTIVE"},
+        {"campaign_id": "4", "start_time": "2019-04-01T04:37:41-0700"}]  # no end_time at all
     ADS = [{"id": "a1", "name": "R3 X32 ad", "effective_status": "ACTIVE",
             "creative": {"url_tags": "utm_content={{site_source_name}}",
                          "object_story_spec": {"link_data": {"link": LINK % "fbad3-x32"}}}},
@@ -561,7 +564,7 @@ class MetaAdsTests(unittest.TestCase):
     INSIGHTS = [{"ad_id": "a1", "spend": "9.15", "impressions": "792", "reach": "676", "inline_link_clicks": "41"},
                 {"ad_id": "a2", "spend": "8.93", "impressions": "809", "reach": "682", "inline_link_clicks": "42"}]
 
-    def run_fetch(self, campaigns=None, previous=None):
+    def run_fetch(self, adsets=None, previous=None):
         """(result, requests): fetch_meta_ads with META_ADS_TOKEN_READ set and every request answered from the fakes."""
         import io, unittest.mock, urllib.parse
         requests = []
@@ -569,10 +572,7 @@ class MetaAdsTests(unittest.TestCase):
         def urlopen(request, timeout=None):
             requests.append(request)
             path = urllib.parse.urlparse(request.full_url).path
-            if path.endswith("/campaigns"):
-                data = campaigns or self.CAMPAIGNS
-            else:
-                data = {"adsets": self.ADSETS, "ads": self.ADS, "insights": self.INSIGHTS}[path.rsplit("/", 1)[1]]
+            data = {"adsets": adsets or self.ADSETS, "ads": self.ADS, "insights": self.INSIGHTS}[path.rsplit("/", 1)[1]]
             response = unittest.mock.MagicMock()
             response.__enter__.return_value = io.BytesIO(json.dumps({"data": data}).encode())
             return response
@@ -608,20 +608,16 @@ class MetaAdsTests(unittest.TestCase):
 
     def test_asks_only_the_current_campaign_for_link_clicks_from_its_start_to_today(self):
         _, requests = self.run_fetch()
-        urls = [r.full_url for r in requests if "/campaigns" not in r.full_url]
-        self.assertTrue(all("/3/" in u for u in urls))  # not Round 1 (id 1), not the 2021 posts (id 2)
+        urls = [r.full_url for r in requests if "/act_28466173/" not in r.full_url]
+        self.assertTrue(urls and all("/3/" in u for u in urls))  # not Round 1 (id 1), not the 2018 ad that reads ACTIVE (id 2)
         insights = next(u for u in urls if "/insights" in u)
         for part in ("inline_link_clicks", "level=ad", "2026-12-21", "2026-12-23"):
             self.assertIn(part, insights)
 
-    def test_without_running_campaigns_the_most_recent_one_is_read(self):
-        ads, _ = self.run_fetch(campaigns=[dict(c, effective_status="PAUSED") for c in self.CAMPAIGNS])
-        self.assertEqual(ads["start"], "2026-12-21")
-
-    def test_a_running_campaign_beats_a_newer_paused_one(self):
-        campaigns = [dict(self.CAMPAIGNS[1], effective_status="PAUSED"), self.CAMPAIGNS[0]]
-        _, requests = self.run_fetch(campaigns=campaigns)
+    def test_with_no_campaign_running_today_the_one_that_started_last_is_read(self):
+        _, requests = self.run_fetch(adsets=[a for a in self.ADSETS if a["campaign_id"] not in ("3", "4")])
         self.assertTrue(any("/1/ads" in r.full_url for r in requests))
+        self.assertFalse(any("/2/" in r.full_url for r in requests))
 
     def test_without_a_token_nothing_is_read(self):
         import unittest.mock
