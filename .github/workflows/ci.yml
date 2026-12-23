@@ -72,10 +72,14 @@ jobs:
     # The three checks run side by side on their own runners. Each compiles from scratch anyway (a fresh
     # checkout defeats incremental builds, and Xcode's compilation cache saved only about 10% when measured),
     # so splitting them cuts the wait from the sum of the three to the longest one.
+    #
+    # The Release leg is the slowest (about 10 of the 11 minutes, #1488), so a pull request leaves it out: the leg doesn't
+    # exist there, which leaves `app` a plain success. Pushes to main and release branches run all four, and the gate
+    # below needs them. A Release-only bug (#505) is then caught after the merge, not before.
     strategy:
       fail-fast: false
       matrix:
-        check: [package tests, package tests (Release), macOS build, iOS Simulator build]
+        check: ${{ fromJSON(github.event_name == 'pull_request' && '["package tests","macOS build","iOS Simulator build"]' || '["package tests","package tests (Release)","macOS build","iOS Simulator build"]') }}
     steps:
       - uses: actions/checkout@v4
 
