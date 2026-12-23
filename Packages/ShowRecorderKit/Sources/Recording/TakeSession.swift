@@ -617,9 +617,11 @@ final class TakeSession {
         let abandonedKinds = copies.filter { $0.writer.wasAbandoned || ($0.kind == .drive && $0.writer.hasFailed && !$0.writer.wasRetiredForSpace) }.map(\.kind)
         if !abandonedKinds.isEmpty { metadata.abandonedCopies = abandonedKinds.sorted { $0.rawValue < $1.rawValue } }
         collectDropouts(&metadata, copies: copies, standby: standby)
-        // Levels are kept per captured channel; Take.json lists only the recorded ones, by USB Channel number.
-        for (channel, summary) in levels.summary.enumerated() {
-            guard let index = metadata.usbChannels.firstIndex(where: { $0.usbChannel == channel + 1 }) else { continue }
+        // Levels are kept per captured channel; Take.json lists only the recorded ones, by USB Channel number. A stereo
+        // pair's one listing covers both its channels (#1245).
+        for index in metadata.usbChannels.indices {
+            let first = metadata.usbChannels[index].usbChannel - 1
+            guard let summary = levels.summary(of: first..<first + (metadata.usbChannels[index].channels ?? 1)) else { continue }
             metadata.usbChannels[index].peakDbfs = summary.peakDbfs
             metadata.usbChannels[index].averageDbfs = summary.averageDbfs
         }
