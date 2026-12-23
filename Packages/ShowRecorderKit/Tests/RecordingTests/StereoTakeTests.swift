@@ -106,6 +106,29 @@ struct StereoTakeTests {
         #expect(metadata.markers.filter { $0.origin == .gain }.map(\.name) == names)
     }
 
+    @Test("The pair's levels in Take.json and the Show report cover both channels: the louder peak, the power average of both (#1245)",
+          arguments: [44_100, 48_000, 88_200, 96_000])
+    func pairLevelsCoverBothChannels(rate: Int) async throws {
+        let recorder = recorder()
+        let audio = FakeAudioDevice(inputChannelCount: 2, sampleRate: Double(rate))
+        try recorder.getReady(audio)
+        try recorder.startTake()
+        for _ in 0..<5 {
+            audio.deliver([Array(repeating: 0.1, count: rate / 10), Array(repeating: 0.5, count: rate / 10)])
+            _ = recorder.takeChannelLevels()
+        }
+        try await recorder.stopTake()
+
+        let listing = try #require(TakeMetadata.read(fromTakeFolder: root.appending(path: "\(show)/Take 01")).usbChannels.first)
+        let peak = try #require(listing.peakDbfs), average = try #require(listing.averageDbfs)
+        // A constant level's average rectified level is itself; the pair's average is the power average of both channels.
+        let left = 0.1 * VUMeter.formFactor, right = 0.5 * VUMeter.formFactor
+        #expect(abs(peak - 20 * log10(0.5)) < 0.01, "peak \(peak), the right channel's")
+        #expect(abs(average - 20 * log10(((left * left + right * right) / 2).squareRoot())) < 0.01, "average \(average)")
+        let reported = try #require(ShowReport(showFolder: root.appending(path: show)).takes.first?.usbChannels.first)
+        #expect(reported.peakDbfs == listing.peakDbfs && reported.averageDbfs == listing.averageDbfs)
+    }
+
     @Test("Where the rule is off, a 2-input interface records two mono Stems, as before")
     func ruleOff() async throws {
         let recorder = recorder(stereo: false)

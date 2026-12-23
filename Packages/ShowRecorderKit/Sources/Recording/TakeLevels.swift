@@ -38,6 +38,16 @@ struct TakeLevels {
         }
     }
 
+    /// The level of `channels` (from 0) taken together, as a stereo pair's (#1245): the loudest peak of any of them, and the
+    /// power average of all their windows, weighted by frames, as one channel's is. Nil when none of them was captured.
+    func summary(of channels: Range<Int>) -> Summary? {
+        let channels = channels.clamped(to: peaks.indices)
+        guard !channels.isEmpty else { return nil }
+        let frameCount = channels.reduce(0) { $0 + frames[$1] }
+        let average = frameCount > 0 ? (channels.reduce(0) { $0 + powerSums[$1] } / Double(frameCount)).squareRoot() : 0
+        return Summary(peakDbfs: Self.dbfs(Double(channels.map { peaks[$0] }.max() ?? 0)), averageDbfs: Self.dbfs(average))
+    }
+
     /// The USB Channel (from 1) that peaked loudest, and its peak; nil with no channels.
     func loudest() -> TakeSignal.Loudest? {
         summary.enumerated().max { $0.element.peakDbfs < $1.element.peakDbfs }
