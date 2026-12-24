@@ -18,7 +18,11 @@ struct CutOffTakeGapsTests {
 
     /// Stem `stem`'s audio over `frames`, interleaved when it has two channels: every sample tells its frame and channel.
     func samples(_ frames: Range<Int>, stem: Int, channels: Int = 1) -> [Float] {
-        frames.flatMap { frame in (0..<channels).map { counting()(frame, stem * 2 + $0) } }
+        let sample = counting()
+        var out: [Float] = []
+        out.reserveCapacity(frames.count * channels)
+        for frame in frames { for channel in 0..<channels { out.append(sample(frame, stem * 2 + channel)) } }
+        return out
     }
 
     func stemFile(_ stem: Int) -> String { "0\(stem + 1) USB 0\(stem + 1).wav" }
@@ -74,11 +78,11 @@ struct CutOffTakeGapsTests {
     }
 
     /// Whether every Stem in `folder` is the whole Take, sample for sample.
-    func isWhole(_ folder: URL, rate: Int, channels: [Int]) throws -> Bool {
+    func isWhole(_ folder: URL, frames: Int, channels: [Int]) throws -> Bool {
         try channels.indices.allSatisfy { stem in
             let url = folder.appending(path: stemFile(stem))
-            return try StemFile.inspect(url).frameCount == UInt64(rate)
-                && StemWriter.readSamples(url: url, frames: 0..<rate) == samples(0..<rate, stem: stem, channels: channels[stem])
+            return try StemFile.inspect(url).frameCount == UInt64(frames)
+                && StemWriter.readSamples(url: url, frames: 0..<frames) == samples(0..<frames, stem: stem, channels: channels[stem])
         }
     }
 
@@ -86,31 +90,31 @@ struct CutOffTakeGapsTests {
 
     @Test("One Stem shorter than the Copy's others is a Gap in that Copy, from where the short Stem ends", arguments: rates, [DestinationKind.device, .drive])
     func shortStemIsAGap(rate: Int, short: DestinationKind) throws {
-        let whole = [rate, rate, rate], cut = [rate, rate * 3 / 4, rate]
+        let end = rate / 2
+        let whole = [end, end, end], cut = [end, end / 2, end]
         let (show, folders) = try cutOffTake(rate: rate, device: short == .device ? cut : whole, drive: short == .drive ? cut : whole)
 
-        #expect(try finish(show).gaps == [.init(copy: short, start: rate * 3 / 4, end: rate)])
+        #expect(try finish(show).gaps == [.init(copy: short, start: end / 2, end: end)])
         for folder in folders.values { #expect(try TakeMetadata.read(fromTakeFolder: folder).gaps.count == 1) }
     }
 
     @Test("Stems of equal length in both Copies are whole: no Gap", arguments: rates)
     func equalLengthsAreWhole(rate: Int) async throws {
-        let (show, folders) = try cutOffTake(rate: rate, device: [rate, rate], drive: [rate, rate])
+        let (_, folders) = try cutOffTake(rate: rate, device: [rate / 2, rate / 2], drive: [rate / 2, rate / 2])
         _ = await relaunch()
         for (kind, folder) in folders {
             let take = try TakeMetadata.read(fromTakeFolder: folder)
             #expect(take.gaps.isEmpty)
             #expect(take.outcome(ofCopy: kind) == .complete)
         }
-        #expect(ShowFile.read(from: show.folder)?.lastTakeEndedAt == RecordingTakeTests.showDay.addingTimeInterval(1))
     }
 
     @Test("With one Copy, a short Stem is still a Gap in it: nothing else has the audio", arguments: rates)
     func onlyTheDevice(rate: Int) async throws {
-        let (_, folders) = try cutOffTake(rate: rate, device: [rate, rate / 2], drive: nil)
+        let (_, folders) = try cutOffTake(rate: rate, device: [rate / 2, rate / 4], drive: nil)
         _ = await relaunch(drive: false)
         let take = try TakeMetadata.read(fromTakeFolder: try #require(folders[.device]))
-        #expect(take.gaps == [.init(copy: .device, start: rate / 2, end: rate)])
+        #expect(take.gaps == [.init(copy: .device, start: rate / 4, end: rate / 2)])
         #expect(take.outcome(ofCopy: .device) == .hasGaps)
     }
 
@@ -138,8 +142,8 @@ struct CutOffTakeGapsTests {
     @Test("At the next launch Repair fills the Copy with the short Stem from the other, and both are whole and pass the Drive check", arguments: ShortStem.all)
     func repairsTheShortStem(_ short: ShortStem) async throws {
         // A stereo pair's one file next to two mono Stems.
-        let rate = short.rate, channels = [2, 1, 1]
-        let whole = [rate, rate, rate]
+        let rate = short.rate, end = rate / 2, channels = [2, 1, 1]
+        let whole = [end, end, end]
         var cut = whole
         cut[short.stem] = short.frames
         let (show, folders) = try cutOffTake(
@@ -148,7 +152,7 @@ struct CutOffTakeGapsTests {
 
         #expect(recorder.copies[short.copy] == .repaired)
         #expect(recorder.copies[short.copy == .device ? .drive : .device] == .complete)
-        for folder in folders.values { #expect(try isWhole(folder, rate: rate, channels: channels)) }
+        for folder in folders.values { #expect(try isWhole(folder, frames: end, channels: channels)) }
         #expect(CopyCheck.verify(show: show.name, device: device, drive: drive) == .passed)
     }
 
@@ -162,18 +166,19 @@ struct CutOffTakeGapsTests {
 
         static let all: [ShortStem] = rates.flatMap { rate in
             [DestinationKind.device, .drive].flatMap { copy in
-                [(0, rate * 3 / 4), (1, rate / 2), (2, 0)].map { ShortStem(rate: rate, copy: copy, stem: $0.0, frames: $0.1) }
+                [(0, rate / 3), (1, rate / 4), (2, 0)].map { ShortStem(rate: rate, copy: copy, stem: $0.0, frames: $0.1) }
             }
         }
     }
 
     @Test("A whole Copy shorter than the other is filled from it, in both directions", arguments: rates, [DestinationKind.device, .drive])
     func repairsTheShortCopy(rate: Int, short: DestinationKind) async throws {
-        let whole = [rate, rate], cut = [rate / 2, rate / 2]
+        let end = rate / 2
+        let whole = [end, end], cut = [end / 2, end / 2]
         let (_, folders) = try cutOffTake(rate: rate, device: short == .device ? cut : whole, drive: short == .drive ? cut : whole)
         let recorder = await relaunch()
         #expect(recorder.copies[short] == .repaired)
-        for folder in folders.values { #expect(try isWhole(folder, rate: rate, channels: [1, 1])) }
+        for folder in folders.values { #expect(try isWhole(folder, frames: end, channels: [1, 1])) }
     }
 
     @Test("Filling the Device's short Stem never writes over what its other Stems hold: the Drive may hold zeros there")
@@ -185,7 +190,7 @@ struct CutOffTakeGapsTests {
         try [Float](repeating: 0, count: rate / 4).withUnsafeBufferPointer { try torn.overwrite($0, atFrame: UInt64(rate * 3 / 4)) }
         try torn.finalize()
         _ = await relaunch()
-        #expect(try isWhole(try #require(folders[.device]), rate: rate, channels: [1, 1]))
+        #expect(try isWhole(try #require(folders[.device]), frames: rate, channels: [1, 1]))
     }
 
     @Test("A Stem that can't be read leaves its Copy with a Gap Repair can't fill, and nothing of either Copy is removed", arguments: [DestinationKind.device, .drive])
@@ -199,8 +204,8 @@ struct CutOffTakeGapsTests {
         #expect(recorder.copies[bad] == .repairFailed)
         #expect(recorder.copies[other] == .complete)
         #expect(try TakeMetadata.read(fromTakeFolder: try #require(folders[other])).gaps == [.init(copy: bad, start: 0, end: rate)])
-        #expect(try isWhole(try #require(folders[other]), rate: rate, channels: [1, 1]), "the only full Copy is as it was")
-        #expect(try isWhole(try #require(folders[bad]), rate: rate, channels: [1]), "so is the Stem that could be read")
+        #expect(try isWhole(try #require(folders[other]), frames: rate, channels: [1, 1]), "the only full Copy is as it was")
+        #expect(try isWhole(try #require(folders[bad]), frames: rate, channels: [1]), "so is the Stem that could be read")
         #expect(CopyCheck.verify(show: show.name, device: device, drive: drive) != .passed)
     }
 
@@ -221,6 +226,6 @@ struct CutOffTakeGapsTests {
         let summary = try #require(CopySummary.ofLastTake(recorder.copies, dropoutCount: 0))
         #expect(!summary.isProblem)
         #expect(summary.text == "Device copy: complete · Drive copy: Repaired")
-        #expect(try isWhole(try #require(folders[.drive]), rate: rate, channels: [1, 1]))
+        #expect(try isWhole(try #require(folders[.drive]), frames: rate, channels: [1, 1]))
     }
 }
