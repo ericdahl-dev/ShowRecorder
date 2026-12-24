@@ -743,11 +743,11 @@ public final class Recorder {
         }
         switch await releaseFromDevice(show: show, take: take) {
         case .released:
-            // As `TakeDeleter` does: the Device's report and projects no longer list the Take. Through the one writer, off the
-            // main thread, as every other rewrite of a Show's extras (#1325).
+            // As `TakeDeleter` does: the Device's report and projects no longer list the Take. Queued behind any earlier
+            // rewrite, which may have read the Show with the Take still in it (#1325).
             let copy = Show(name: show, folder: deviceFolder.appending(path: show, directoryHint: .isDirectory), takeCount: 0)
-            let write = reportWriter
-            await runOffPool { write(copy, allowsProExtras) }
+            writeReportsOffMain(([.device: copy], allowsProExtras))
+            await waitBounded(reportTask, for: reportWaitLimit)
             return .init(deleted: [.device], failed: [])
         case .kept(let reasons): return refuse(reasons)
         case .stopped: return refuse(["A Take started, so nothing was deleted."])
@@ -855,6 +855,8 @@ public final class Recorder {
         _ copies: Set<DestinationKind>,
         _ delete: @escaping @Sendable (_ device: URL, _ drive: URL?, _ openShow: String?) -> ShowDeleter.Outcome
     ) async -> ShowDeleter.Outcome {
+        // A queued rewrite that has read the Show would write the deleted Take back into its report (#1325).
+        await waitBounded(reportTask, for: reportWaitLimit)
         if let refused = deleteRefusal(copies) { return refused }
         editsInProgress += 1
         defer { endEdit() }
@@ -1615,6 +1617,9 @@ public final class Recorder {
             abandonedDriveWriters[session.show.name, default: [:]][finished.metadata.take] = WeakWriter(writer: writer)
         }
         suspectCopies = finished.abandoned
+        let heldBack = reportsAfterTake
+        reportsAfterTake = []
+        for job in heldBack { writeReportsOffMain(job) }
         for change in gainChangesWhileFinishing { currentShow?.logGainChange(change, skipping: finished.abandoned) }
         gainChangesWhileFinishing = []
         repair.enqueue(finished.metadata, folders: finished.folders, holding: finished.access, abandoned: finished.abandoned)
@@ -1683,20 +1688,34 @@ public final class Recorder {
         writeReportsOffMain(job)
     }
 
-    /// Writes a rewrite off the main thread and one at a time: a Drive that hangs (one Stop didn't know about) can't block
-    /// the UI, and two rewrites never overlap (#588).
-    private func writeReportsOffMain(_ job: (copies: [Show], allowed: Bool)) {
-        let previous = reportTask, write = reportWriter, limit = reportWaitLimit
+    /// Queues a rewrite (a move's, a recovery's, a finished Repair's, Delete from iPhone's) off the main thread, so a Drive
+    /// that hangs (one Stop didn't know about) can't block the UI (#588). Queued rewrites go one at a time, up to
+    /// `reportWaitLimit`; Stop's own, and those of the other deletes and the renames, aren't queued.
+    private func writeReportsOffMain(_ job: (copies: [DestinationKind: Show], allowed: Bool)) {
+        let previous = reportTask, write = reportWriter, limit = reportWaitLimit, resolve = driveFolder
         reportTask = Task {
             // One that hangs on a Drive holds the next only for a while: they all rewrite the same files.
             await waitBounded(previous, for: limit)
-            await runOffPool { for copy in job.copies { write(copy, job.allowed) } }
+            for kind in DestinationKind.allCases where !suspectCopies.contains(kind) {
+                guard let copy = job.copies[kind] else { continue }
+                // A Take may have started while this waited: never during it (#320).
+                guard !isRecording else {
+                    reportsAfterTake.append(([kind: copy], job.allowed))
+                    continue
+                }
+                await runOffPool {
+                    // Whoever queued this may have let the Drive go by now, so it is opened for the write.
+                    let access = kind == .drive ? resolve() : nil
+                    defer { access?.end() }
+                    write(copy, job.allowed)
+                }
+            }
         }
     }
 
     /// What a rewrite writes and where: not during a Take, and not on a Copy `skipped` or the last Take's abandoned Copy
     /// (`suspectCopies`) names, since its Destination may be hung (#673).
-    private func reportJob(skipping skipped: Set<DestinationKind>, whileFinishing: Bool) -> (copies: [Show], allowed: Bool)? {
+    private func reportJob(skipping skipped: Set<DestinationKind>, whileFinishing: Bool) -> (copies: [DestinationKind: Show], allowed: Bool)? {
         // A Repair's rewrite is not made while a Take is being saved either: Stop rewrites them when it is published (that
         // call is `whileFinishing`), and the Drive it is waiting on may be the one that hangs.
         guard !isRecording, whileFinishing || !isFinishing else { return nil }
@@ -1704,7 +1723,7 @@ public final class Recorder {
         let allowed = takeStartedThisLaunch ? (lastAllowance?.showReport ?? true) : extrasRule()
         let shows = currentShow?.copies ?? [:]
         let skip = skipped.union(suspectCopies)
-        let copies = DestinationKind.allCases.filter { !skip.contains($0) }.compactMap { shows[$0] }
+        let copies = shows.filter { !skip.contains($0.key) }
         return (copies, allowed)
     }
 
@@ -1726,6 +1745,9 @@ public final class Recorder {
         Show.refreshExtras(showFolder: copy.folder, allowed: allowed)
     }
     @ObservationIgnored private var reportTask: Task<Void, Never>?
+    /// Queued rewrites a running Take held back, made once it is saved: its Stop writes only its own Show, and no Drive Copy
+    /// when it had none.
+    @ObservationIgnored private var reportsAfterTake: [(copies: [DestinationKind: Show], allowed: Bool)] = []
     /// How long a report rewrite, or `waitForRepair`, waits for an earlier rewrite before going on without it.
     @ObservationIgnored var reportWaitLimit: Duration = .seconds(10)
     /// The Copies the last Take's Stop gave up on: their Destination may be hung, so nothing writes them from the main thread.
