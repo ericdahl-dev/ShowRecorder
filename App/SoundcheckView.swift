@@ -140,7 +140,7 @@ struct RoutingCheckView: View {
                     findings(report)
                     if case .routing(let current) = outcome.reading {
                         lastTwo(current)
-                        setUp(current, readOn: outcome.mixer)
+                        setUp(current, readOn: outcome.connection)
                     }
                     Section("USB Channels") {
                         ForEach(report.rows) { row in
@@ -175,7 +175,7 @@ struct RoutingCheckView: View {
         #endif
         .task { if outcome == nil { outcome = await model.routingCheckNow() } }
         .sheet(item: $confirming) { confirming in
-            RoutingFixConfirmSheet(lines: confirming.lines, mixer: confirming.mixer, undoNote: RoutingFix.undoNote(canUndo: fix.canUndo)) {
+            RoutingFixConfirmSheet(lines: confirming.lines, mixer: confirming.mixer, undoNote: fix.undoNote(for: confirming)) {
                 self.confirming = nil
                 Task {
                     await fix.setUp(confirming, lastTwo: RoutingCheck.lastTwo(model.routingLastTwo, for: confirming.current))
@@ -216,8 +216,10 @@ struct RoutingCheckView: View {
     /// "Set it up for recording" and Undo (#1400). Never offered during a Take; the fix refuses one that starts while
     /// the confirm sheet is up, too.
     @ViewBuilder
-    private func setUp(_ current: USBSendRouting, readOn mixer: String?) -> some View {
-        let confirmation = RoutingFix.confirmation(for: current, mixer: mixer, lastTwo: RoutingCheck.lastTwo(model.routingLastTwo, for: current))
+    private func setUp(_ current: USBSendRouting, readOn connection: MixerConnection?) -> some View {
+        let confirmation = connection.flatMap {
+            RoutingFix.confirmation(for: current, connection: $0, lastTwo: RoutingCheck.lastTwo(model.routingLastTwo, for: current))
+        }
         let offered = model.usbRoutingControl != nil && RoutingFix.offersSetUp(changes: confirmation?.changes, isRecording: recording)
         if offered || fix.canUndo || fix.message != nil {
             Section {
@@ -301,7 +303,7 @@ private struct FindingLabelStyle: LabelStyle {
 /// Every change "Set it up for recording" will write, shown before anything is written (#1400).
 private struct RoutingFixConfirmSheet: View {
     let lines: [String]
-    let mixer: String?
+    let mixer: String
     /// What Undo will put back (`RoutingFix.undoNote`).
     let undoNote: String
     let confirm: () -> Void
@@ -313,7 +315,7 @@ private struct RoutingFixConfirmSheet: View {
                 Section {
                     ForEach(lines, id: \.self) { Text($0) }
                 } header: {
-                    Text(mixer.map { "Changes on \($0)" } ?? "Changes on the Mixer")
+                    Text("Changes on \(mixer)")
                 } footer: {
                     Text(undoNote)
                 }

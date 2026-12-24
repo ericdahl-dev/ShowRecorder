@@ -161,17 +161,21 @@ struct RoutingSoundcheckTests {
         #expect(RoutingCheck.guideSlug(for: .xAir, model: "XR18") == "xr18")
     }
 
-    @Test("A routing read keeps the Mixer it came from, and a Mixer Link that moves during the read gives no routing")
+    @Test("A routing read keeps the connection it was read on, and a Mixer Link that moves during the read gives no routing")
     @MainActor
-    func readKeepsItsMixer() async {
+    func readKeepsItsConnection() async {
         let routing = USBSendRouting.xAir(.standard(lastTwo: .inputs))
-        let same = await RoutingCheck.read({ .routing(routing) }, mixerName: { "FOH · XR18" })
+        let connection = MixerConnection(identity: MixerIdentity(networkName: "FOH", model: "XR18", firmware: "1.22"))
+        let same = await RoutingCheck.read({ (.routing(routing), connection) }, mixerName: { "FOH · XR18" })
         #expect(same.reading == .routing(routing))
-        #expect(same.mixer == "FOH · XR18")
+        #expect(same.connection == connection)
+        // The Link's name is cached: a Mixer renamed since it came up isn't refused.
+        let renamed = await RoutingCheck.read({ (.routing(routing), connection) }, mixerName: { "Old name · XR18" })
+        #expect(renamed.reading == .routing(routing))
         var name = "FOH · XR18"
-        let moved = await RoutingCheck.read({ name = "MON · XR18"; return .routing(routing) }, mixerName: { name })
+        let moved = await RoutingCheck.read({ name = "MON · XR18"; return (.routing(routing), connection) }, mixerName: { name })
         #expect(moved.reading == .unreadable("The Mixer Link moved to another Mixer while the routing was being read. Run the check again."))
-        #expect(moved.mixer == "MON · XR18")
+        #expect(moved.connection == nil)
     }
 
     @Test("A run reads the routing after the test Take, never during it, judges the step with it and hands the check over")
@@ -189,6 +193,7 @@ struct RoutingSoundcheckTests {
         }
         defer { feeding.cancel() }
 
+        let connection = MixerConnection(identity: MixerIdentity(networkName: "FOH", model: "XR18", firmware: "1.22"))
         var recordingWhenRead: Bool?
         var handed: RoutingCheck.Outcome?
         let steps = await Soundcheck.run(
@@ -198,7 +203,7 @@ struct RoutingSoundcheckTests {
             mixerName: { "FOH · XR18" },
             readRouting: {
                 recordingWhenRead = recorder.isRecording
-                return .routing(.xAir(XAirUSBRouting(sends: [1: .init(source: 0, tap: 0), 2: .init(source: 36, tap: 8)])))
+                return (.routing(.xAir(XAirUSBRouting(sends: [1: .init(source: 0, tap: 0), 2: .init(source: 36, tap: 8)]))), connection)
             },
             routing: { handed = $0 })
 
@@ -210,7 +215,7 @@ struct RoutingSoundcheckTests {
         #expect(outcome.report?.rows.map(\.label) == ["USB 1 ← Ch 1 Kick", "USB 2 ← Main L"])
         #expect(outcome.report?.rows.map(\.hadSignal) == [true, false])
         #expect(outcome.signalRows.map(\.hadSignal) == [true, false])
-        #expect(outcome.mixer == "FOH · XR18")
+        #expect(outcome.connection == connection)
     }
 
     @Test("A run on an unsure Mixer warns and hands over why; once the Mixer is picked, a later run reads and judges it")
@@ -232,7 +237,7 @@ struct RoutingSoundcheckTests {
         var handed: RoutingCheck.Outcome?
 
         let unsure = await Soundcheck.run(sequencer: sequencer, mixer: .notLinked, sources: [], expectedUSBChannels: nil, driveChosen: false,
-                                          takeLength: .milliseconds(300), readRouting: { reading }, routing: { handed = $0 })
+                                          takeLength: .milliseconds(300), readRouting: { (reading, nil) }, routing: { handed = $0 })
         let unsureStep = try #require(unsure.first { $0.kind == .channels })
         #expect(unsureStep.passed && unsureStep.isWarning)
         #expect(unsureStep.message.contains("The USB routing wasn't checked: 2 Mixers of this kind"))
@@ -243,7 +248,7 @@ struct RoutingSoundcheckTests {
         // Picked in Find Mixers: the routing reads, and USB 2 after the fader fails the step.
         reading = .routing(.xAir(XAirUSBRouting(sends: [1: .init(source: 0, tap: 0), 2: .init(source: 1, tap: 10)])))
         let picked = await Soundcheck.run(sequencer: sequencer, mixer: .notLinked, sources: [], expectedUSBChannels: nil, driveChosen: false,
-                                          takeLength: .milliseconds(300), readRouting: { reading }, routing: { handed = $0 })
+                                          takeLength: .milliseconds(300), readRouting: { (reading, nil) }, routing: { handed = $0 })
         let pickedStep = try #require(picked.first { $0.kind == .channels })
         #expect(!pickedStep.passed)
         #expect(!pickedStep.isWarning)

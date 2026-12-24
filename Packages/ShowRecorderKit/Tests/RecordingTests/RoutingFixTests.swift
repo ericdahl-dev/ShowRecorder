@@ -10,14 +10,18 @@ import Testing
 struct RoutingFixTests {
     struct NoReply: Error {}
 
-    /// A fake Mixer: what was written, what it answers, and whether a Take is running.
+    static let foh = MixerIdentity(networkName: "FOH", model: "XR18", firmware: "1.22")
+
+    /// A fake Mixer: what was written, what it answers, and whether a Take is running. It keeps one `MixerConnection` until
+    /// it reconnects and, like the Mixer Link, writes nothing on any other.
     @MainActor
     final class FakeMixer {
         var routing: USBSendRouting
         var written: [USBSendRouting] = []
         var recording = false
-        var name: String? = "FOH · XR18"
-        /// What each write leaves unconfirmed; nil confirms everything.
+        private(set) var connection: MixerConnection
+        var address = "10.0.0.20"
+        /// What each write leaves as it was, unconfirmed; nil writes and confirms everything.
         var unconfirmed: USBSendRouting?
         var fails = false
         var readFails = false
@@ -27,31 +31,59 @@ struct RoutingFixTests {
         var duringWrite: (RoutingFix) -> Void = { _ in }
         var reads = 0
 
-        init(_ routing: USBSendRouting) { self.routing = routing }
+        init(_ routing: USBSendRouting, _ identity: MixerIdentity = RoutingFixTests.foh) {
+            self.routing = routing
+            connection = MixerConnection(identity: identity)
+        }
+
+        /// The Mixer Link is on a new connection: to the same Mixer, or to another one that answers there now.
+        func reconnect(as identity: MixerIdentity? = nil) {
+            connection = MixerConnection(identity: identity ?? connection.identity)
+        }
 
         func fix() -> RoutingFix {
             let fix = RoutingFix()
             fix.isRecording = { [unowned self] in self.recording }
-            fix.mixerName = { [unowned self] in self.name }
+            fix.address = { [unowned self] in self.address }
             fix.describe = { _ in "No reply from 10.0.0.9." }
             fix.read = { [unowned self] in
                 self.reads += 1
                 self.duringRead()
                 if self.readFails { throw NoReply() }
-                return self.routing
+                return (self.routing, self.connection)
             }
-            fix.write = { [unowned self, unowned fix] wanted in
+            fix.write = { [unowned self, unowned fix] wanted, connection in
                 self.duringWrite(fix)
                 if self.fails { throw NoReply() }
+                guard connection == self.connection else { return nil }
                 self.written.append(wanted)
+                self.land(wanted)
                 return self.unconfirmed ?? wanted.unconfirmed(in: wanted)
             }
             return fix
         }
 
+        private func land(_ wanted: USBSendRouting) {
+            switch (routing, wanted) {
+            case (.xAir(var now), .xAir(let wanted)):
+                var lost: [Int: XAirUSBRouting.Send] = [:]
+                if case .xAir(let left)? = unconfirmed { lost = left.sends }
+                for (usb, send) in wanted.sends where lost[usb] == nil { now.sends[usb] = send }
+                routing = .xAir(now)
+            case (.x32(var now), .x32(let wanted)):
+                var lost: [Int: Int] = [:]
+                if case .x32(let left)? = unconfirmed { lost = left.cardBlocks }
+                for (block, bank) in wanted.cardBlocks where lost[block] == nil { now.cardBlocks[block] = bank }
+                now.userOuts.merge(wanted.userOuts) { $1 }
+                now.userIns.merge(wanted.userIns) { $1 }
+                routing = .x32(now)
+            default: break
+            }
+        }
+
         /// What the operator confirms: the changes for the routing the check read on this Mixer.
         func confirmed(lastTwo: LastTwoUSBChannels = .inputs) -> RoutingFix.Confirmation {
-            RoutingFix.confirmation(for: routing, mixer: name, lastTwo: lastTwo)!
+            RoutingFix.confirmation(for: routing, connection: connection, lastTwo: lastTwo)!
         }
     }
 
@@ -185,47 +217,62 @@ struct RoutingFixTests {
         #expect(fix.message == "Not during a Take. Stop the Take first.")
     }
 
-    @Test("Undo belongs to the Mixer it was made on: on another Mixer it writes nothing and says why")
-    func undoOnAnotherMixer() async {
-        let mixer = FakeMixer(Self.mainMix)
-        let fix = mixer.fix()
-        await fix.setUp(mixer.confirmed(), lastTwo: .inputs)
-        mixer.name = "MON · XR18"
-        await fix.undo()
-        #expect(mixer.written.count == 1)
-        #expect(fix.message == "Undo puts back the routing of FOH · XR18, and the Mixer Link is on another Mixer now.")
-    }
-
     // MARK: The Mixer as it is when writing, not as it was when checked
 
-    @Test("A Mixer Link that moved to another Mixer since the check writes nothing there, and says so")
-    func linkMovedSinceTheCheck() async {
+    static let reconnected = "The Mixer Link reconnected since the check. Nothing was written. Look over the changes and try again."
+
+    @Test("A Mixer Link on a new connection since the check writes nothing, even with the same name and routing there, and shows the changes to confirm again")
+    func reconnectedSinceTheCheck() async throws {
         let mixer = FakeMixer(Self.mainMix)
         let fix = mixer.fix()
         let confirmed = mixer.confirmed()
-        mixer.name = "MON · XR18"
+        mixer.reconnect()
         await fix.setUp(confirmed, lastTwo: .inputs)
         #expect(mixer.written.isEmpty)
         #expect(!fix.canUndo)
-        #expect(fix.message == "The check read FOH · XR18, and the Mixer Link is on another Mixer now. Nothing was written: run the check again.")
+        #expect(fix.message == Self.reconnected)
+        let again = try #require(fix.reconfirm)
+        #expect(again.connection == mixer.connection)
+        await fix.setUp(again, lastTwo: .inputs)
+        #expect(mixer.written.count == 1)
     }
 
-    @Test("A Mixer Link that moves while the routing is read again writes nothing, and keeps nothing for Undo")
-    func linkMovesDuringTheRead() async {
+    @Test("The confirm sheet names the Mixer as it named itself on the connection, also after another one answers there")
+    func sheetNamesTheConnectionsMixer() async {
         let mixer = FakeMixer(Self.mainMix)
         let fix = mixer.fix()
-        mixer.duringRead = { mixer.name = "MON · XR18" }
+        let confirmed = mixer.confirmed()
+        #expect(confirmed.mixer == "FOH (XR18)")
+        mixer.reconnect(as: MixerIdentity(networkName: "MON", model: "XR18", firmware: "1.22"))
+        await fix.setUp(confirmed, lastTwo: .inputs)
+        #expect(mixer.written.isEmpty)
+        #expect(fix.reconfirm?.mixer == "MON (XR18)")
+    }
+
+    @Test("A Mixer Link that reconnects right before the write writes nothing, and keeps nothing for Undo")
+    func reconnectsBeforeTheWrite() async {
+        let mixer = FakeMixer(Self.mainMix)
+        let fix = mixer.fix()
+        mixer.duringWrite = { _ in mixer.reconnect() }
         await fix.setUp(mixer.confirmed(), lastTwo: .inputs)
         #expect(mixer.written.isEmpty)
         #expect(!fix.canUndo)
-        #expect(fix.message == "The check read FOH · XR18, and the Mixer Link is on another Mixer now. Nothing was written: run the check again.")
-        // Undo after a move writes nothing either.
-        mixer.duringRead = {}
-        mixer.name = "FOH · XR18"
+        #expect(fix.message == Self.reconnected)
+    }
+
+    @Test("A later set up that writes nothing leaves the earlier Undo as it was")
+    func refusedLaterSetUpKeepsUndo() async {
+        let mixer = FakeMixer(Self.mainMix)
+        let fix = mixer.fix()
         await fix.setUp(mixer.confirmed(), lastTwo: .inputs)
-        mixer.name = "MON · XR18"
-        await fix.undo()
+        mixer.duringWrite = { _ in mixer.reconnect() }
+        await fix.setUp(mixer.confirmed(lastTwo: .mainMix), lastTwo: .mainMix)
         #expect(mixer.written.count == 1)
+        #expect(fix.canUndo)
+        // USB 17-18 are still on the inputs written first: Undo knows them.
+        mixer.duringWrite = { _ in }
+        await fix.undo()
+        #expect(fix.undoConfirmation != nil)
     }
 
     @Test("A routing changed on the Mixer since the check writes nothing and shows the changes as they are now; Undo then puts back that read")
@@ -242,7 +289,7 @@ struct RoutingFixTests {
         #expect(fix.message == "The routing on the Mixer changed since the check. Nothing was written: confirm the changes as they are now.")
         let again = try #require(fix.reconfirm)
         #expect(again.lines == ["USB 3: Bus 1 → Ch 3"])
-        #expect(again.mixer == "FOH · XR18")
+        #expect(again.connection == mixer.connection)
         await fix.setUp(again, lastTwo: .inputs)
         #expect(mixer.written == [.xAir(XAirUSBRouting(sends: [3: .init(source: 2, tap: 0)]))])
         #expect(fix.reconfirm == nil)
@@ -333,9 +380,12 @@ struct RoutingFixTests {
         #expect(mixer.written.last == Self.mainMix)
         #expect(!fix.canUndo)
         // After a successful Undo, the next set up takes a new snapshot.
-        mixer.routing = Self.mainMix
+        var edited = XAirUSBRouting.standard(lastTwo: .inputs)
+        edited.sends[3] = .init(source: 26, tap: 0)
+        mixer.routing = .xAir(edited)
         await fix.setUp(mixer.confirmed(), lastTwo: .inputs)
-        #expect(fix.undoRouting == Self.mainMix)
+        await fix.undo()
+        #expect(mixer.written.last == .xAir(edited))
     }
 
     @Test("A Take that started during a write with unconfirmed USB Channels hears of both")
@@ -349,9 +399,17 @@ struct RoutingFixTests {
     }
 
     @Test("The confirm sheet says what Undo will put back: the routing as it is now, or the one from before the first set up")
-    func confirmSheetUndoNote() {
-        #expect(RoutingFix.undoNote(canUndo: false) == "Undo puts the routing back as it is now.")
-        #expect(RoutingFix.undoNote(canUndo: true) == "Undo puts back the routing from before the first set-up.")
+    func confirmSheetUndoNote() async {
+        let mixer = FakeMixer(Self.mainMix)
+        let fix = mixer.fix()
+        #expect(fix.undoNote(for: mixer.confirmed()) == "Undo puts the routing back as it is now.")
+        await fix.setUp(mixer.confirmed(), lastTwo: .inputs)
+        #expect(fix.undoNote(for: mixer.confirmed(lastTwo: .mainMix)) == "Undo puts back the routing from before the first set-up.")
+        // After a reconnect, only while Undo could still go back to the first one.
+        mixer.reconnect()
+        #expect(fix.undoNote(for: mixer.confirmed(lastTwo: .mainMix)) == "Undo puts back the routing from before the first set-up.")
+        mixer.reconnect(as: MixerIdentity(networkName: "MON", model: "XR18", firmware: "1.22"))
+        #expect(fix.undoNote(for: mixer.confirmed(lastTwo: .mainMix)) == "Undo puts the routing back as it is now.")
     }
 
     @Test("A Take that started during the read writes nothing")
@@ -362,5 +420,279 @@ struct RoutingFixTests {
         await fix.setUp(mixer.confirmed(), lastTwo: .inputs)
         #expect(mixer.written.isEmpty)
         #expect(fix.message == "Not during a Take. Stop the Take first.")
+    }
+
+    // MARK: Undo after a reconnect
+
+    /// Set up on FOH, then the Mixer Link reconnects.
+    private func setUpThenReconnect(_ mixer: FakeMixer, _ fix: RoutingFix, as identity: MixerIdentity? = nil) async {
+        await fix.setUp(mixer.confirmed(), lastTwo: .inputs)
+        mixer.reconnect(as: identity)
+        mixer.written = []
+    }
+
+    @Test("After a reconnect, Undo writes nothing until the operator confirms the changes on the Mixer that answers now")
+    func undoAfterReconnectAsks() async throws {
+        let mixer = FakeMixer(Self.mainMix)
+        let fix = mixer.fix()
+        await setUpThenReconnect(mixer, fix)
+        mixer.address = "10.0.0.21"
+        await fix.undo()
+        #expect(mixer.written.isEmpty)
+        #expect(fix.canUndo)
+        let asked = try #require(fix.undoConfirmation)
+        #expect(asked.title == "Undo on FOH (XR18)?")
+        #expect(asked.address == "10.0.0.21 (10.0.0.20 at set-up)")
+        #expect(asked.confirmation.lines.count == 18)
+        #expect(asked.confirmation.lines.first == "USB 1: Ch 1 (AIN) → Main L (POST)")
+        #expect(asked.confirmation.connection == mixer.connection)
+        await fix.undo(asked)
+        #expect(mixer.routing == Self.mainMix)
+        #expect(fix.message == "Put back as it was.")
+        #expect(!fix.canUndo)
+    }
+
+    @Test("The address shows alone when it is the one from the set up")
+    func undoSameAddress() async {
+        let mixer = FakeMixer(Self.mainMix)
+        let fix = mixer.fix()
+        await setUpThenReconnect(mixer, fix)
+        await fix.undo()
+        #expect(fix.undoConfirmation?.address == "10.0.0.20")
+    }
+
+    @Test("Undo on the connection it was made on never asks, and reads nothing first")
+    func undoOnTheSameConnection() async {
+        let mixer = FakeMixer(Self.mainMix)
+        let fix = mixer.fix()
+        await fix.setUp(mixer.confirmed(), lastTwo: .inputs)
+        let reads = mixer.reads
+        await fix.undo()
+        #expect(mixer.reads == reads)
+        #expect(fix.undoConfirmation == nil)
+        #expect(!fix.canUndo)
+    }
+
+    @Test("Undo belongs to the Mixer it was made on: another name, model or firmware writes nothing and says why", arguments: [
+        (MixerIdentity(networkName: "MON", model: "XR18", firmware: "1.22"), "MON (XR18), firmware 1.22"),
+        (MixerIdentity(networkName: "FOH", model: "XR16", firmware: "1.22"), "FOH (XR16), firmware 1.22"),
+        (MixerIdentity(networkName: "FOH", model: "XR18", firmware: "1.26"), "FOH (XR18), firmware 1.26"),
+    ])
+    func undoOnAnotherMixer(identity: MixerIdentity, named: String) async {
+        let mixer = FakeMixer(Self.mainMix)
+        let fix = mixer.fix()
+        await setUpThenReconnect(mixer, fix, as: identity)
+        await fix.undo()
+        #expect(mixer.written.isEmpty)
+        #expect(fix.undoConfirmation == nil)
+        #expect(fix.canUndo)
+        #expect(fix.message == "This Mixer answers as \(named). Undo belongs to FOH (XR18), firmware 1.22. Nothing was written.")
+    }
+
+    @Test("A partial set up, then a reconnect: every USB Channel is as it was or as written, so Undo works")
+    func partialSetUpThenReconnect() async throws {
+        let mixer = FakeMixer(Self.mainMix)
+        mixer.unconfirmed = .xAir(XAirUSBRouting(sends: [5: .init(source: 4, tap: 0)]))
+        let fix = mixer.fix()
+        await setUpThenReconnect(mixer, fix)
+        mixer.unconfirmed = nil
+        // USB 6 took its source and lost its tap: source and tap are looked at apart.
+        guard case .xAir(var half) = mixer.routing else { return }
+        half.sends[6] = .init(source: 5, tap: 10)
+        mixer.routing = .xAir(half)
+        await fix.undo()
+        let asked = try #require(fix.undoConfirmation)
+        #expect(!asked.confirmation.lines.contains { $0.hasPrefix("USB 5:") })
+        #expect(asked.confirmation.lines.contains("USB 6: Ch 6 → Main R"))
+        await fix.undo(asked)
+        #expect(mixer.routing == Self.mainMix)
+        #expect(!fix.canUndo)
+    }
+
+    @Test("A partial Undo, then a reconnect: Undo works for the rest")
+    func partialUndoThenReconnect() async throws {
+        let mixer = FakeMixer(Self.mainMix)
+        let fix = mixer.fix()
+        await fix.setUp(mixer.confirmed(), lastTwo: .inputs)
+        mixer.unconfirmed = .xAir(XAirUSBRouting(sends: [5: .init(source: 36, tap: 10)]))
+        await fix.undo()
+        #expect(fix.canUndo)
+        mixer.reconnect()
+        mixer.unconfirmed = nil
+        await fix.undo()
+        let asked = try #require(fix.undoConfirmation)
+        #expect(asked.confirmation.lines == ["USB 5: Ch 5 (AIN) → Main L (POST)"])
+        await fix.undo(asked)
+        #expect(mixer.routing == Self.mainMix)
+        #expect(!fix.canUndo)
+    }
+
+    @Test("A route changed by hand to something else, then a reconnect: Undo refuses, writes nothing and stays")
+    func changedByHandThenReconnect() async {
+        let mixer = FakeMixer(Self.mainMix)
+        let fix = mixer.fix()
+        await setUpThenReconnect(mixer, fix)
+        let written = mixer.routing
+        guard case .xAir(var edited) = written else { return }
+        edited.sends[5] = .init(source: 26, tap: 0)
+        mixer.routing = .xAir(edited)
+        await fix.undo()
+        #expect(fix.message == "USB 5 isn't as ShowRecorder set it up. Nothing was written.")
+        // The tap alone counts too.
+        edited.sends[6]?.tap = 2
+        mixer.routing = .xAir(edited)
+        await fix.undo()
+        #expect(fix.message == "USB 5-6 aren't as ShowRecorder set them up. Nothing was written.")
+        #expect(mixer.written.isEmpty)
+        #expect(fix.undoConfirmation == nil)
+        #expect(fix.canUndo)
+        // Put right on the Mixer, Undo is offered again.
+        mixer.routing = written
+        await fix.undo()
+        #expect(fix.undoConfirmation != nil)
+    }
+
+    @Test("After a reconnect to a Mixer that is already as it was, Undo is done and writes nothing")
+    func alreadyAsItWas() async {
+        let mixer = FakeMixer(Self.mainMix)
+        let fix = mixer.fix()
+        await setUpThenReconnect(mixer, fix)
+        mixer.routing = Self.mainMix
+        await fix.undo()
+        #expect(mixer.written.isEmpty)
+        #expect(!fix.canUndo)
+        #expect(fix.undoConfirmation == nil)
+        #expect(fix.message == "The routing is already as it was before the set-up. Nothing was written.")
+    }
+
+    @Test("Set up A, then B with the same name and another routing: Undo puts back B's own routing")
+    func sameNameSecondMixer() async {
+        let a = FakeMixer(Self.mainMix)
+        let fix = a.fix()
+        await fix.setUp(a.confirmed(), lastTwo: .inputs)
+        // B answers there now, with its own routing.
+        var own = XAirUSBRouting.standard(lastTwo: .inputs)
+        own.sends[3] = .init(source: 26, tap: 0)
+        a.reconnect()
+        a.routing = .xAir(own)
+        #expect(fix.undoNote(for: a.confirmed()) == "Undo puts the routing back as it is now.")
+        await fix.setUp(a.confirmed(), lastTwo: .inputs)
+        await fix.undo()
+        #expect(a.routing == .xAir(own))
+        #expect(!fix.canUndo)
+    }
+
+    @Test("After a reconnect, a set up with the other last-two choice keeps the original routing for Undo")
+    func otherLastTwoAfterReconnect() async throws {
+        let mixer = FakeMixer(Self.mainMix)
+        let fix = mixer.fix()
+        await setUpThenReconnect(mixer, fix)
+        await fix.setUp(mixer.confirmed(lastTwo: .mainMix), lastTwo: .mainMix)
+        #expect(mixer.written.count == 1)
+        // The snapshot keeps its first connection, so Undo asks, and knows what was written last.
+        await fix.undo()
+        #expect(mixer.written.count == 1)
+        await fix.undo(try #require(fix.undoConfirmation))
+        #expect(mixer.routing == Self.mainMix)
+    }
+
+    @Test("A connection that is gone when the operator confirms Undo writes nothing, says so, and isn't tried again by itself")
+    func staleAtConfirm() async throws {
+        let mixer = FakeMixer(Self.mainMix)
+        let fix = mixer.fix()
+        await setUpThenReconnect(mixer, fix)
+        await fix.undo()
+        let asked = try #require(fix.undoConfirmation)
+        mixer.reconnect()
+        let reads = mixer.reads
+        await fix.undo(asked)
+        #expect(mixer.written.isEmpty)
+        #expect(mixer.reads == reads)
+        #expect(fix.canUndo)
+        #expect(fix.message == "The Mixer Link reconnected. Nothing was written. Tap Undo again.")
+    }
+
+    @Test("A Take that started while Undo asked: confirming writes nothing")
+    func takeStartedWhileUndoAsked() async throws {
+        let mixer = FakeMixer(Self.mainMix)
+        let fix = mixer.fix()
+        await setUpThenReconnect(mixer, fix)
+        await fix.undo()
+        let asked = try #require(fix.undoConfirmation)
+        mixer.recording = true
+        await fix.undo(asked)
+        #expect(mixer.written.isEmpty)
+        #expect(fix.canUndo)
+        #expect(fix.message == "Not during a Take. Stop the Take first.")
+    }
+
+    @Test("A Mixer that doesn't answer Undo isn't a new connection: nothing is read or asked, and Undo stays")
+    func undoThatThrows() async {
+        let mixer = FakeMixer(Self.mainMix)
+        let fix = mixer.fix()
+        await setUpThenReconnect(mixer, fix)
+        let reads = mixer.reads
+        mixer.fails = true
+        await fix.undo()
+        #expect(mixer.reads == reads)
+        #expect(fix.canUndo)
+        #expect(fix.undoConfirmation == nil)
+        #expect(fix.message == "Couldn't put it back: No reply from 10.0.0.9.")
+        // Nor does a read that fails after the reconnect change anything.
+        mixer.fails = false
+        mixer.readFails = true
+        await fix.undo()
+        #expect(mixer.written.isEmpty)
+        #expect(fix.canUndo)
+        #expect(fix.message == "Couldn't read the routing before writing: No reply from 10.0.0.9. Nothing was written.")
+    }
+
+    // MARK: The X32's user outs and ins
+
+    static let x32Users = USBSendRouting.x32(X32CardRouting(
+        cardBlocks: [0: 0, 1: 1, 2: 32, 3: 29], userOuts: Dictionary(uniqueKeysWithValues: (25...32).map { ($0, 0) }),
+        userIns: Dictionary(uniqueKeysWithValues: (1...8).map { ($0, $0) })))
+
+    @Test("X32 user outs and ins are never written: not by the set up, by Undo, or by Undo after a reconnect", arguments: [false, true])
+    func x32UserOutsAndInsNeverWritten(reconnects: Bool) async throws {
+        let mixer = FakeMixer(Self.x32Users, MixerIdentity(networkName: "FOH", model: "X32", firmware: "4.06"))
+        let fix = mixer.fix()
+        await fix.setUp(mixer.confirmed(), lastTwo: .inputs)
+        // Someone sets a user out since: Undo leaves it, and it doesn't hold Undo up.
+        guard case .x32(var edited) = mixer.routing else { return }
+        edited.userOuts[25] = 12
+        mixer.routing = .x32(edited)
+        if reconnects {
+            mixer.reconnect()
+            await fix.undo()
+            let asked = try #require(fix.undoConfirmation)
+            #expect(asked.confirmation.lines == ["USB 17-24: Local In 17-24 → User in 1-8", "USB 25-32: Local In 25-32 → User out 25-32"])
+            await fix.undo(asked)
+        } else {
+            await fix.undo()
+        }
+        #expect(!fix.canUndo)
+        #expect(mixer.written.count == 2)
+        for case .x32(let written) in mixer.written {
+            #expect(written.userOuts.isEmpty)
+            #expect(written.userIns.isEmpty)
+        }
+        guard case .x32(let now) = mixer.routing else { return }
+        #expect(now.cardBlocks == [0: 0, 1: 1, 2: 32, 3: 29])
+        #expect(now.userOuts[25] == 12)
+    }
+
+    @Test("An X32 card block changed by hand, then a reconnect: Undo refuses and names its USB Channels")
+    func x32BlockChangedByHand() async {
+        let mixer = FakeMixer(Self.x32Users, MixerIdentity(networkName: "FOH", model: "X32", firmware: "4.06"))
+        let fix = mixer.fix()
+        await setUpThenReconnect(mixer, fix)
+        guard case .x32(var edited) = mixer.routing else { return }
+        edited.cardBlocks[3] = 20
+        mixer.routing = .x32(edited)
+        await fix.undo()
+        #expect(mixer.written.isEmpty)
+        #expect(fix.canUndo)
+        #expect(fix.message == "USB 25-32 aren't as ShowRecorder set them up. Nothing was written.")
     }
 }

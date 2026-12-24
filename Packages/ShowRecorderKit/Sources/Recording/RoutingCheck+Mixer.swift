@@ -1,7 +1,7 @@
 import MixerLink
 
 /// The routing check's ties to the Mixer Link (#1400): names, the model, and the recording guide. Apart from
-/// RoutingCheck.swift, whose judges need only ShowKit's `USBSendRouting` and so also build on Linux.
+/// RoutingCheck.swift, whose judges need only ShowKit's `USBSendRouting`.
 extension RoutingCheck {
     /// USB Channel to the name the Mixer gives what it carries (as shown, `displayName`, #1386), only where the Mixer named it: a channel with no name
     /// would read "Ch 1 USB 01".
