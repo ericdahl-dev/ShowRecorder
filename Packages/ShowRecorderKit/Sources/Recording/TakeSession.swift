@@ -1048,7 +1048,8 @@ final class TakeSession {
 
     /// Starts the stand-in once the Drive falters: its writer failed, wrote nothing for `driveStallLimit` while audio
     /// arrived (a pulled Drive can hang rather than fail), or its ring overflowed (too slow to keep up).
-    private func standInIfDriveLost() {
+    /// It reads nothing from the Drive, so a hung Drive can't hold it up (#602).
+    func standInIfDriveLost() {
         guard var standby, standby.start == nil, !capture.awaitingFirstBlock,
               let drive = copies.first(where: { $0.kind == .drive }) else { return }
         let written = drive.writer.framesWritten
