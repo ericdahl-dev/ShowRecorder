@@ -1373,7 +1373,10 @@ final class RecordScreenModel {
             }
             return try await control.setUSBRouting(routing, on: connection)
         }
-        routingFix.describe = { error in (error as? MixerLinkProblem).map { MixerLinkWording.text(for: $0) } ?? error.localizedDescription }
+        routingFix.describe = { error in
+            if case .other(let text)? = error as? MixerLinkProblem { return text }
+            return (error as? MixerLinkProblem).map { MixerLinkWording.text(for: $0) } ?? error.localizedDescription
+        }
         pro.readyFamily = { [weak self] in self?.licenseFamily }
         followTakes()
         sequencer.didGetReady = { [unowned self] device in
