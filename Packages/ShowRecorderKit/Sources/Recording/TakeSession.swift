@@ -945,11 +945,10 @@ final class TakeSession {
 
     /// Starts the stand-in once the Drive falters: its writer failed, wrote nothing for `driveStallLimit` while audio
     /// arrived (a pulled Drive can hang rather than fail), or its ring overflowed (too slow to keep up).
-    /// Returns whether it started one now. It reads nothing from the Drive, so a hung Drive can't hold it up (#602).
-    @discardableResult
-    func standInIfDriveLost() -> Bool {
+    /// It reads nothing from the Drive, so a hung Drive can't hold it up (#602).
+    func standInIfDriveLost() {
         guard var standby, standby.start == nil, !capture.awaitingFirstBlock,
-              let drive = copies.first(where: { $0.kind == .drive }) else { return false }
+              let drive = copies.first(where: { $0.kind == .drive }) else { return }
         let written = drive.writer.framesWritten
         let now = ContinuousClock.now
         var stalled = false
@@ -965,7 +964,7 @@ final class TakeSession {
         // The ring's overflow shows at once; the writer only logs the Dropout once it wakes, which a stuck write delays.
         let overflowed = drive.feed.ring.overflowedFrames.load(ordering: .relaxed) > 0
         // A Dropout alone isn't a lost Drive: an input interruption gives every Copy one, and the Device had no audio to hold for it (#876).
-        guard drive.writer.hasFailed || stalled || overflowed else { return false }
+        guard drive.writer.hasFailed || stalled || overflowed else { return }
         let firstDrop = drive.writer.dropouts.map(\.lowerBound).min()
         // A stalled Drive isn't given up: one that only paused (waking up, a busy moment) carries on, and Repair fills
         // what it dropped from the stand-in. One that never comes back is abandoned at Stop, which never waits on it
@@ -1007,7 +1006,6 @@ final class TakeSession {
         self.standby = standby
         metadata.standIns = [.init(start: start, end: start)]
         writeMetadata()
-        return true
     }
 
     /// Moves the audio the writers had to drop into `Take.json` as Dropouts (one per Copy and stretch), with

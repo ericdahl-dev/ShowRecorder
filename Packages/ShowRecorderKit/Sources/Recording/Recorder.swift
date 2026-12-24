@@ -970,7 +970,7 @@ public final class Recorder {
     /// read is still under way, and the loop doesn't wait for it.
     private func lookAtDestinations() {
         guard isRecording, let session else { return }
-        if session.standInIfDriveLost() { refreshFromSession(session) }
+        session.standInIfDriveLost()
         guard freeSpaceRead == nil else { return }
         Task { [weak self] in await self?.checkDestinations(awaitingDrive: false) }
     }
