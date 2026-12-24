@@ -678,6 +678,17 @@ final class TakeSession {
         } else {
             standby.writer.waitStopped(until: driveDeadline.map { max($0, TakeWriter.deadline(standbyStopTimeout)) })
         }
+        // A stand-in that couldn't be written at all (a full Device) isn't one: nothing is listed, and nothing of it stays.
+        if let start = standby.start, standby.writer.hasFailed, !standby.writer.wasAbandoned {
+            let folder = StandInFiles.folder(of: standby, from: start)
+            let hasAudio = input.standInFiles.stems.contains {
+                ((try? StemFile.inspect(folder.appending(path: $0.file)))?.framesOnDisk ?? 0) > 0
+            }
+            if !hasAudio {
+                try? FileManager.default.removeItem(at: folder)
+                standby.start = nil
+            }
+        }
         return standby
     }
 
@@ -1002,9 +1013,14 @@ final class TakeSession {
             return max(lostFrom, newest + info.sampleRate / 10 - held, 0)
         }
 
+        /// The folder a stand-in that starts at Take frame `start` is written to.
+        static func folder(of standby: Standby, from start: Int) -> URL {
+            standby.folder.appending(path: TakeMetadata.StandIn(start: start, end: start).folderName, directoryHint: .isDirectory)
+        }
+
         /// Has `standby` write everything it holds from Take frame `start` on, and what comes after, to Stems of its own.
         func standIn(_ standby: inout Standby, from start: Int) {
-            let folder = standby.folder.appending(path: TakeMetadata.StandIn(start: start, end: start).folderName, directoryHint: .isDirectory)
+            let folder = Self.folder(of: standby, from: start)
             var startInfo = info
             startInfo.timeReference += UInt64(start)
             // A stereo pair's two stand-ins share one Stem: whichever starts first opens it (#1088).
