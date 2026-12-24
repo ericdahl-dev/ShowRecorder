@@ -1363,7 +1363,15 @@ final class RecordScreenModel {
             return try await control.readUSBRouting()
         }
         routingFix.write = { [weak self] routing, connection in
-            guard let control = self?.usbRoutingControl else { throw MixerLinkProblem.other("The Mixer Link is down.") }
+            guard let self, let control = usbRoutingControl else {
+                throw RoutingFix.NotWritten(reason: MixerLinkProblem.other("The Mixer Link is down."))
+            }
+            // ShowKit refuses another family's routing too, but its error doesn't say that nothing was written.
+            switch (routing, mixer.family) {
+            case (.xAir, .xAir), (.x32, .x32): break
+            case (.xAir, _): throw RoutingFix.NotWritten(reason: MixerLinkProblem.other("An X Air routing can't be written to an X32."))
+            case (.x32, _): throw RoutingFix.NotWritten(reason: MixerLinkProblem.other("An X32 routing can't be written to an X Air."))
+            }
             return try await control.setUSBRouting(routing, on: connection)
         }
         routingFix.describe = { error in (error as? MixerLinkProblem).map { MixerLinkWording.text(for: $0) } ?? error.localizedDescription }

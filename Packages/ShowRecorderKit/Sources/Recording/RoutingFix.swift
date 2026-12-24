@@ -43,9 +43,18 @@ public final class RoutingFix {
 
     struct NoMixer: Error {}
 
+    /// What `write` throws when it knows nothing was sent, and why: any other error may have come partway.
+    public struct NotWritten: Error {
+        public let reason: any Error
+
+        public init(reason: any Error) { self.reason = reason }
+    }
+
     public init() {}
 
     public var canUndo: Bool { snapshot != nil }
+    /// Whether the screen has an Undo or a message to show, also while the Mixer's routing can't be read.
+    public var hasUndoOrMessage: Bool { canUndo || message != nil }
 
     /// What Undo needs, saved as one: the routing before the first set up, the connection it was read on, never replaced on
     /// its own, the Mixer's address then, and the whole standard routing last written over it.
@@ -70,11 +79,14 @@ public final class RoutingFix {
         public let changes: USBSendRouting
         /// The Mixer connection the routing was read on.
         public let connection: MixerConnection
+        /// Why nothing was written, on a sheet that opens again (`reconfirm`): it covers the message behind it.
+        public let reason: String?
 
-        public init(current: USBSendRouting, changes: USBSendRouting, connection: MixerConnection) {
+        public init(current: USBSendRouting, changes: USBSendRouting, connection: MixerConnection, reason: String? = nil) {
             self.current = current
             self.changes = changes
             self.connection = connection
+            self.reason = reason
         }
 
         /// The Mixer, as it named itself on that connection: "FOH (XR18)".
@@ -90,8 +102,8 @@ public final class RoutingFix {
         /// "10.0.0.21 (10.0.0.20 at set-up)", or the address alone when it is the same.
         public let address: String
 
-        public var title: String { "Undo on \(confirmation.mixer)?" }
-        public static let explanation = "ShowRecorder reconnected since it set up this Mixer. It can't tell two Mixers with the same name apart, so make sure this is the one you set up."
+        public var question: String { "Is \(confirmation.mixer) the Mixer you set up?" }
+        public static let explanation = "The Mixer Link reconnected since the set-up, and another Mixer can have the same name. If you're not sure, tap Cancel. Nothing is written until you tap Put Back."
         public var id: String { confirmation.id }
     }
 
@@ -127,11 +139,11 @@ public final class RoutingFix {
     nonisolated static func undoRefusal(of snapshot: Snapshot, for fresh: USBSendRouting, on connection: MixerConnection) -> String? {
         let now = connection.identity, setUp = snapshot.connection.identity
         guard now == setUp else {
-            return "This Mixer answers as \(describe(now)). Undo belongs to \(describe(setUp)). Nothing was written."
+            return "The Mixer Link is on \(describe(now)). Undo is for \(describe(setUp)). Nothing was written. Connect to the Mixer you set up, then tap Undo again."
         }
         let others = usbChannelsNotSetUp(in: fresh, since: snapshot)
         guard others.isEmpty else {
-            return "\(RoutingCheck.usbList(others)) \(others.count == 1 ? "isn't" : "aren't") as ShowRecorder set \(others.count == 1 ? "it" : "them") up. Nothing was written."
+            return "\(RoutingCheck.usbList(others)) \(others.count == 1 ? "was" : "were") changed since the set-up, or this is another Mixer. Nothing was written. Check the Mixer Link is on the right Mixer. If it is, change the routing on the Mixer itself."
         }
         return nil
     }
@@ -170,7 +182,7 @@ public final class RoutingFix {
         unconfirmed.isEmpty ? takeStartedDuringWrite : "\(takeStartedDuringWrite) \(unconfirmedMessage(unconfirmed))"
     }
     nonisolated static let changedSinceCheck = "The routing on the Mixer changed since the check. Nothing was written: confirm the changes as they are now."
-    nonisolated static let reconnectedSinceCheck = "The Mixer Link reconnected since the check. Nothing was written. Look over the changes and try again."
+    nonisolated static let reconnectedSinceCheck = "The Mixer Link reconnected since the check. Nothing was written. Check the Mixer's name and the changes, then try again."
     nonisolated static let reconnectedDuringUndo = "The Mixer Link reconnected. Nothing was written. Tap Undo again."
     nonisolated static let alreadyPutBack = "The routing is already as it was before the set-up. Nothing was written."
 
@@ -264,21 +276,22 @@ public final class RoutingFix {
     /// never reports success when one started meanwhile.
     public func setUp(_ confirmed: Confirmation, lastTwo: LastTwoUSBChannels) async {
         guard !isWriting else { return }
+        reconfirm = nil
         guard !isRecording() else {
             message = Self.takeRunning
             return
         }
         isWriting = true
         defer { isWriting = false }
-        reconfirm = nil
         guard let (fresh, connection) = await readAgain() else { return }
         guard let changes = Self.changes(to: fresh, lastTwo: lastTwo) else {
             message = "Already set up for recording."
             return
         }
         guard connection == confirmed.connection, fresh == confirmed.current, changes == confirmed.changes else {
-            reconfirm = Confirmation(current: fresh, changes: changes, connection: connection)
-            message = connection == confirmed.connection ? Self.changedSinceCheck : Self.reconnectedSinceCheck
+            let reason = connection == confirmed.connection ? Self.changedSinceCheck : Self.reconnectedSinceCheck
+            reconfirm = Confirmation(current: fresh, changes: changes, connection: connection, reason: reason)
+            message = reason
             return
         }
         // The earliest snapshot on this Mixer stays: a retry after "Couldn't confirm", or a second set up after another
@@ -306,7 +319,7 @@ public final class RoutingFix {
             }
         } catch {
             unconfirmed = []
-            message = isRecording() ? Self.takeStartedDuringWrite : "Couldn't set it up: \(describe(error)) Undo puts back what was there."
+            message = isRecording() ? Self.takeStartedDuringWrite : "Couldn't set it up: \(reason(error)) Undo puts back what was there."
         }
     }
 
@@ -362,7 +375,7 @@ public final class RoutingFix {
             guard isRecording() else { return fresh }
             message = Self.takeRunning
         } catch {
-            message = "Couldn't read the routing before writing: \(describe(error)) Nothing was written."
+            message = "Couldn't read the routing before writing: \(reason(error)) Nothing was written."
         }
         return nil
     }
@@ -382,8 +395,15 @@ public final class RoutingFix {
             }
         } catch {
             unconfirmed = []
-            message = isRecording() ? Self.takeStartedDuringWrite : "Couldn't put it back: \(describe(error))"
+            let written = error is NotWritten ? "Nothing was written." : "Some of it may have been written. Tap Undo to try again."
+            message = isRecording() ? Self.takeStartedDuringWrite : "Couldn't put it back: \(reason(error)) \(written)"
         }
         return true
+    }
+
+    /// `describe`'s words for a failed read or write, as a sentence: another one follows it.
+    private func reason(_ error: any Error) -> String {
+        let words = describe((error as? NotWritten)?.reason ?? error)
+        return words.hasSuffix(".") ? words : words + "."
     }
 }
