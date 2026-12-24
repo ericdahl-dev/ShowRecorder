@@ -328,6 +328,14 @@ final class TakeRepair {
             let source = copies.first { $0.kind != target.kind }
             let sourceGaps = metadata.gaps.filter { $0.copy != target.kind }.map { $0.start..<$0.end }
 
+            // A Device Copy that ended early keeps what its longer Stems hold past its shortest: it is audio, and a Drive that
+            // lost power may hold zeros there. Each Stem only gets the end it lacks (#1495).
+            var filled = gaps
+            if let source, target.kind == .device {
+                let ended = framesHeld(in: target.folder, stems: stems), sourceEnded = framesHeld(in: source.folder, stems: stems)
+                filled.removeAll { $0.start >= ended && $0.end >= sourceEnded }
+            }
+
             var copied = source != nil
             // Drive only: the Device holds stand-ins, each starting at its own Take frame, instead of a Copy.
             let standIns = target.kind == .drive ? metadata.standIns : nil
@@ -345,7 +353,7 @@ final class TakeRepair {
                             }
                         } else {
                             // Only frames the source holds: inside its own Gaps the target may hold frames it lacks (#630).
-                            let ranges = gaps.flatMap { CopyCoverage.subtracting(sourceGaps, from: $0.start..<$0.end) }
+                            let ranges = filled.flatMap { CopyCoverage.subtracting(sourceGaps, from: $0.start..<$0.end) }
                             try StemRepair.fill(
                                 target: target.folder.appending(path: stem), from: source.folder.appending(path: stem),
                                 ranges: ranges, length: length, markers: markers, shouldStop: shouldStop)

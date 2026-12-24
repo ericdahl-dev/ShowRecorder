@@ -44,7 +44,7 @@ enum AbandonedCopyRecovery {
                 sampleRate: metadata.sampleRate, description: "", originator: "ShowRecorder",
                 timeReference: metadata.timeReference, originationDate: metadata.startedAt)
             // The frames every Stem has: a Copy is as long as its shortest Stem.
-            // (Shorter than CutOffTake's longest: Repair fills a longer Stem's extra from the Device.) Nil when a Stem can't be read.
+            // (Repair fills a longer Stem's extra from the Device.) Nil when a Stem can't be read.
             func frames(in folder: URL) -> Int? {
                 let lengths = metadata.usbChannels.compactMap { CutOffTake.finishStem(at: folder.appending(path: $0.stemFile), info: info) }
                 return lengths.isEmpty || lengths.count != metadata.usbChannels.count ? nil : Int(lengths.min() ?? 0)

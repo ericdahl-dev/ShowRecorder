@@ -9,7 +9,8 @@ import TakeFile
 /// - Each Stem's header is rewritten to cover the whole samples on disk: a header is committed every 2 s, so up to
 ///   2 s of audio that reached the disk would otherwise be hidden. A torn last sample is cut off and the pad byte
 ///   added. A Stem whose header isn't the size this writer makes is left alone rather than risk its audio.
-/// - A Copy shorter than the longest gets a Gap in `Take.json`, which Repair then fills.
+/// - A Copy is as long as its shortest Stem (0 for one that can't be read). What it lacks up to the Take's end is a Gap in
+///   `Take.json`, which Repair then fills from the other Copy (#1495).
 /// - Levels aren't worked out (that would read every sample at launch); Markers are already in the Stems up to the
 ///   last header commit.
 enum CutOffTake {
@@ -19,6 +20,9 @@ enum CutOffTake {
         /// When the Take ended, from its longest Copy.
         var endedAt: Date
     }
+
+    /// The most the writer gives one Stem before the next: how far apart a kill between two writes leaves a Copy's Stems.
+    private static let writeFrames = 4096
 
     /// The last Take of the Show at `deviceShow` (and its Drive Copy at `driveShow`, when reachable), finished if it
     /// was cut off; nil when the Show's last Take finished normally or there is none.
@@ -64,7 +68,8 @@ enum CutOffTake {
         let info = StemWriter.Info(
             sampleRate: metadata.sampleRate, description: "", originator: "ShowRecorder",
             timeReference: metadata.timeReference, originationDate: metadata.startedAt)
-        var lengths: [DestinationKind: UInt64] = [:]
+        var lengths: [DestinationKind: Int] = [:]
+        var longest = 0
         for copy in copies {
             // Drive only: the Device holds stand-ins, each in its own folder from its own Take frame, not a Copy.
             if copy.kind == .device, let standIns = metadata.standIns {
@@ -76,17 +81,21 @@ enum CutOffTake {
                         .max() ?? 0
                     return .init(start: standIn.start, end: standIn.start + Int(frames))
                 }
-                lengths[.device] = UInt64(metadata.standIns?.map(\.end).max() ?? 0)
+                let end = metadata.standIns?.map(\.end).max() ?? 0
+                lengths[.device] = end
+                longest = max(longest, end)
                 continue
             }
-            lengths[copy.kind] = metadata.usbChannels
-                .compactMap { finishStem(at: copy.folder.appending(path: $0.stemFile), info: info) }
-                .max() ?? 0
+            let stems = metadata.usbChannels.map { Int(finishStem(at: copy.folder.appending(path: $0.stemFile), info: info) ?? 0) }
+            lengths[copy.kind] = stems.min() ?? 0
+            longest = max(longest, stems.max() ?? 0)
         }
-        let coverage = CopyCoverage(stemLengths: lengths.mapValues { Int($0) })
-        let longest = UInt64(coverage.end)
+        let coverage = CopyCoverage(stemLengths: lengths)
+        // Where no Copy has every Stem to the longest one's end: within a write of it, that is where the app died, the Take's
+        // end and not a loss. Further apart, audio is gone, and every Copy has a Gap up to there.
+        let takeEnd = longest - coverage.end <= writeFrames ? coverage.end : longest
         // A Drive only Take has no Device Copy to have Gaps in.
-        for gap in coverage.gaps(takeEnd: coverage.end) where !metadata.gaps.contains(gap) && (metadata.standIns == nil || gap.copy != .device) {
+        for gap in coverage.gaps(takeEnd: takeEnd) where !metadata.gaps.contains(gap) && (metadata.standIns == nil || gap.copy != .device) {
             metadata.gaps.append(gap)
         }
         for copy in copies { try? metadata.write(to: copy.folder) }
