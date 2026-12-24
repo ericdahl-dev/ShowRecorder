@@ -945,10 +945,20 @@ public final class Recorder {
             destinationChecks = Task { [weak self] in
                 while !Task.isCancelled {
                     try? await Task.sleep(for: destinationCheckInterval)
-                    await self?.checkDestinations(awaitingDrive: false)
+                    self?.lookAtDestinations()
                 }
             }
         }
+    }
+
+    /// The one-second loop's look. A lost Drive comes first and never waits: a free-space read that hangs, this Take's or an
+    /// earlier one's, must not keep the stand-in from starting (#602). The rest of the check runs as its own task, unless a
+    /// read is still under way, and the loop doesn't wait for it.
+    private func lookAtDestinations() {
+        guard isRecording, let session else { return }
+        session.standInIfDriveLost()
+        guard freeSpaceRead == nil else { return }
+        Task { [weak self] in await self?.checkDestinations(awaitingDrive: false) }
     }
 
     /// How a Drive's start went (#914).
