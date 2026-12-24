@@ -30,7 +30,8 @@ struct StandInAtStopTests {
         var isPair = false
         var testDescription: String { "\(rate) Hz, \(isAsync ? "async" : "inline") Stop\(isPair ? ", stereo pair" : "")" }
         static let all = [44_100, 48_000, 88_200, 96_000].flatMap { rate in [Stop(rate: rate, isAsync: false), Stop(rate: rate, isAsync: true)] }
-        static let allWithPairs = all + all.map { Stop(rate: $0.rate, isAsync: $0.isAsync, isPair: true) }
+        static let pairs = all.map { Stop(rate: $0.rate, isAsync: $0.isAsync, isPair: true) }
+        static let allWithPairs = all + pairs
     }
 
     /// What the Drive does, with no check of the Destinations run after it.
@@ -45,7 +46,8 @@ struct StandInAtStopTests {
         case overflows
     }
 
-    /// A Stem that takes `limit` frames. The write past them waits on `gate`, if there is one, then fails if `fails`.
+    /// A Stem that takes `limit` frames. The write past them waits on `gate`, if there is one, then fails if `fails`. With
+    /// `firstMarkersFail` the first write of Markers fails, and later ones work.
     final class FaultyStem: StemSink, @unchecked Sendable {
         struct Failure: Error {}
         let inner: StemWriter
@@ -53,12 +55,17 @@ struct StandInAtStopTests {
         let gate: TestGate?
         let fails: Bool
         let closeFails: Bool
-        init(_ inner: StemWriter, limit: Int = .max, gate: TestGate? = nil, fails: Bool = false, closeFails: Bool = false) {
+        var firstMarkersFail: Bool
+        init(
+            _ inner: StemWriter, limit: Int = .max, gate: TestGate? = nil, fails: Bool = false, closeFails: Bool = false,
+            firstMarkersFail: Bool = false
+        ) {
             self.inner = inner
             self.limit = limit
             self.gate = gate
             self.fails = fails
             self.closeFails = closeFails
+            self.firstMarkersFail = firstMarkersFail
         }
         var frameCount: UInt64 { inner.frameCount }
         func append(_ samples: UnsafeBufferPointer<Float>) throws {
@@ -73,7 +80,13 @@ struct StandInAtStopTests {
             try inner.finalize()
             if closeFails { throw Failure() }
         }
-        @discardableResult func setMarkers(_ markers: [StemMarker]) throws -> Int { try inner.setMarkers(markers) }
+        @discardableResult func setMarkers(_ markers: [StemMarker]) throws -> Int {
+            if firstMarkersFail {
+                firstMarkersFail = false
+                throw Failure()
+            }
+            return try inner.setMarkers(markers)
+        }
     }
 
     /// A Drive only recorder that checks its Destinations only when told to.
@@ -256,6 +269,51 @@ struct StandInAtStopTests {
         #expect(metadata.standIns == nil, "Take.json lists a stand-in that has no audio")
         #expect(metadata.gaps.last?.end == total)
         #expect(CopySummary.ofLastTake(recorder.copies, dropoutCount: recorder.dropoutCount)?.text == "Drive copy: Repair failed")
+    }
+
+    @Test("A stereo pair's stand-in whose first open fails isn't opened again for the other side: its silence is never a Repair (#602)",
+          arguments: Stop.pairs, [false, true])
+    func pairWhoseFirstOpenFails(stop: Stop, startedDuringTheTake: Bool) async throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let limit = stop.rate * 22 / 10, total = stop.rate * 25 / 10
+        let hasFailed = Atomic<Bool>(false)
+        let recorder = recorder(stop, standInStem: { real in
+            if !hasFailed.exchange(true, ordering: .relaxed) { throw Full() }
+            return real
+        }, driveStem: { FaultyStem($0, limit: limit, fails: true) })
+        let audio = FakeAudioDevice(inputChannelCount: 2, sampleRate: Double(stop.rate))
+        try await recordPastTheDrive(limit: limit, total: total, audio, recorder)
+        if startedDuringTheTake { await recorder.checkDestinations() }
+
+        try await recorder.stopTake()
+        await recorder.waitForRepair()
+
+        #expect(recorder.copies[.drive] == .repairFailed)
+        if startedDuringTheTake {
+            // Its Take.json listed the stand-in during the Take, so the Device's Take stays.
+            #expect(FileManager.default.fileExists(atPath: deviceTake.path), "the Device's Take was deleted")
+        } else {
+            #expect(CopySummary.ofLastTake(recorder.copies, dropoutCount: recorder.dropoutCount)?.text == "Drive copy: Repair failed")
+            #expect(!FileManager.default.fileExists(atPath: deviceTake.path), "an empty Take is left on the Device")
+            #expect(try TakeMetadata.read(fromTakeFolder: driveTake).standIns == nil)
+        }
+    }
+
+    @Test("A stereo pair's stand-in whose first Markers can't be written keeps both sides (#602)", arguments: Stop.pairs)
+    func pairWhoseFirstMarkersFail(stop: Stop) async throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let limit = stop.rate * 22 / 10, total = stop.rate * 25 / 10
+        let recorder = recorder(
+            stop, standInStem: { FaultyStem($0, firstMarkersFail: true) }, driveStem: { FaultyStem($0, limit: limit, fails: true) })
+        let audio = FakeAudioDevice(inputChannelCount: 2, sampleRate: Double(stop.rate))
+        try await recordPastTheDrive(limit: limit, total: total, audio, recorder)
+        #expect(recorder.addMarker(named: "End"))
+
+        try await recorder.stopTake()
+        await recorder.waitForRepair()
+
+        #expect(recorder.copies[.drive] == .repaired)
+        try expectWholeOnDrive(frames: total, isPair: true)
     }
 
     @Test("When one Stem of a stand-in can't be opened at Stop, the other's audio stays on the Device (#602)", arguments: Stop.all, [0, 1])
