@@ -239,12 +239,17 @@ final class TakeWriter: @unchecked Sendable {
                 try writeDropout(unlogged)
                 try writeMarkers()
             }
+            // Every stand-in asked for and not yet started starts before any Stem closes: the first side of a stereo pair to
+            // close closes the file they share, with silence for the other (#602).
+            for case let standIn as StandInSink in stems { try standIn.startIfAsked(); noteProgress() }
             // One slow finalize is counted like a write; a single one slower than Stop's window still looks hung.
             for stem in stems { try stem.finalize(); noteProgress() }
         } catch where !abandoned.load(ordering: .acquiring) {
             failed.store(true, ordering: .releasing)
             onFailure(error)
             ring.discardAll()
+            // As above: the other side of a stereo pair starts before the file they share is closed (#602).
+            for case let standIn as StandInSink in stems { try? standIn.startIfAsked() }
             // Close what can be closed, so the Stems that did get written open.
             for stem in stems { try? stem.finalize() }
         } catch {
