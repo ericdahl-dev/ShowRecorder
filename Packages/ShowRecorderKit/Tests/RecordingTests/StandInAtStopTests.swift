@@ -361,7 +361,8 @@ struct StandInAtStopTests {
         try await recorder.stopTake()
         await recorder.waitForRepair()
 
-        #expect(!opened.load(ordering: .relaxed), "a stand-in was opened")
+        let wasOpened = opened.load(ordering: .relaxed)
+        #expect(!wasOpened, "a stand-in was opened")
         let metadata = try TakeMetadata.read(fromTakeFolder: driveTake)
         #expect(metadata.standIns == nil)
         #expect(metadata.gaps.isEmpty)
@@ -383,7 +384,8 @@ struct StandInAtStopTests {
         try await recorder.stopTake()
         await recorder.waitForRepair()
 
-        #expect(!opened.load(ordering: .relaxed), "a stand-in was opened")
+        let wasOpened = opened.load(ordering: .relaxed)
+        #expect(!wasOpened, "a stand-in was opened")
         #expect(try TakeMetadata.read(fromTakeFolder: driveTake).standIns == nil)
         #expect(!FileManager.default.fileExists(atPath: deviceTake.path), "no Take folder on the Device")
     }
