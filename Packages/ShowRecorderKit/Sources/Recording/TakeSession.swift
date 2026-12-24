@@ -70,7 +70,8 @@ struct StemSpec {
 final class StereoPairOpener: @unchecked Sendable {
     private let lock = NSLock()
     private let open: () throws -> any StemSink
-    private var lanes: (left: any StemSink, right: any StemSink)?
+    /// The one open, kept if it failed too: a second try for the other side would record this one as silence (#602).
+    private var opened: Result<(left: any StemSink, right: any StemSink), any Error>?
 
     init(open: @escaping () throws -> any StemSink) {
         self.open = open
@@ -78,8 +79,9 @@ final class StereoPairOpener: @unchecked Sendable {
 
     func lane(_ side: StemSpec.StereoSide) throws -> any StemSink {
         try lock.withLock {
-            let lanes = try self.lanes ?? StereoPair.lanes(writingTo: open())
-            self.lanes = lanes
+            let opened = self.opened ?? Result { StereoPair.lanes(writingTo: try open()) }
+            self.opened = opened
+            let lanes = try opened.get()
             return side == .left ? lanes.left : lanes.right
         }
     }

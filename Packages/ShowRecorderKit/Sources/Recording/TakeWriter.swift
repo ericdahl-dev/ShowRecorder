@@ -248,6 +248,8 @@ final class TakeWriter: @unchecked Sendable {
             failed.store(true, ordering: .releasing)
             onFailure(error)
             ring.discardAll()
+            // As above: the other side of a stereo pair starts before the file they share is closed (#602).
+            for case let standIn as StandInSink in stems { try? standIn.startIfAsked() }
             // Close what can be closed, so the Stems that did get written open.
             for stem in stems { try? stem.finalize() }
         } catch {
