@@ -20,7 +20,6 @@ struct RoutingFixTests {
         var written: [USBSendRouting] = []
         var recording = false
         private(set) var connection: MixerConnection
-        var address = "10.0.0.20"
         /// What each write leaves as it was, unconfirmed; nil writes and confirms everything.
         var unconfirmed: USBSendRouting?
         var fails = false
@@ -44,7 +43,6 @@ struct RoutingFixTests {
         func fix() -> RoutingFix {
             let fix = RoutingFix()
             fix.isRecording = { [unowned self] in self.recording }
-            fix.address = { [unowned self] in self.address }
             fix.describe = { _ in "No reply from 10.0.0.9." }
             fix.read = { [unowned self] in
                 self.reads += 1
@@ -454,13 +452,11 @@ struct RoutingFixTests {
         let mixer = FakeMixer(Self.mainMix)
         let fix = mixer.fix()
         await setUpThenReconnect(mixer, fix)
-        mixer.address = "10.0.0.21"
         await fix.undo()
         #expect(mixer.written.isEmpty)
         #expect(fix.canUndo)
         let asked = try #require(fix.undoConfirmation)
         #expect(asked.question == "Is FOH (XR18) the Mixer you set up?")
-        #expect(asked.address == "10.0.0.21 (10.0.0.20 at set-up)")
         #expect(asked.confirmation.lines.count == 18)
         #expect(asked.confirmation.lines.first == "USB 1: Ch 1 (AIN) → Main L (POST)")
         #expect(asked.confirmation.connection == mixer.connection)
@@ -468,15 +464,6 @@ struct RoutingFixTests {
         #expect(mixer.routing == Self.mainMix)
         #expect(fix.message == "Put back as it was.")
         #expect(!fix.canUndo)
-    }
-
-    @Test("The address shows alone when it is the one from the set up")
-    func undoSameAddress() async {
-        let mixer = FakeMixer(Self.mainMix)
-        let fix = mixer.fix()
-        await setUpThenReconnect(mixer, fix)
-        await fix.undo()
-        #expect(fix.undoConfirmation?.address == "10.0.0.20")
     }
 
     @Test("Undo on the connection it was made on never asks, and reads nothing first")

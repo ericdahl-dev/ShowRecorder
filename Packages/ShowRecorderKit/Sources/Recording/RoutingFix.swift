@@ -31,8 +31,6 @@ public final class RoutingFix {
 
     /// Whether a Take is running, starting or asked for (`takeUnderWay`), read before and after every read and write.
     @ObservationIgnored public var isRecording: () -> Bool = { false }
-    /// The Mixer's address now, shown when Undo asks: a hint, never a reason to refuse.
-    @ObservationIgnored public var address: () -> String = { "" }
     /// Reads the linked Mixer's routing and the connection it is on (`USBRoutingControl.readUSBRouting`), right before writing.
     @ObservationIgnored public var read: () async throws -> (routing: USBSendRouting, connection: MixerConnection) = { throw NoMixer() }
     /// Writes a routing on that connection and returns what of it didn't read back; nil when the connection is no longer
@@ -57,12 +55,11 @@ public final class RoutingFix {
     public var hasUndoOrMessage: Bool { canUndo || message != nil }
 
     /// What Undo needs, saved as one: the routing before the first set up, the connection it was read on, never replaced on
-    /// its own, the Mixer's address then, and the whole standard routing last written over it.
+    /// its own, and every whole standard routing written over it since: a write that landed only partly leaves some of each.
     struct Snapshot: Equatable {
         let original: USBSendRouting
         let connection: MixerConnection
-        let address: String
-        var standard: USBSendRouting
+        var standards: [USBSendRouting]
 
         /// What Undo writes: on the X32 only the card blocks, as the set up does. The user outs and ins may have changed
         /// since, and nobody would see them overwritten.
@@ -99,8 +96,6 @@ public final class RoutingFix {
     /// What the operator confirms when Undo goes to a new Mixer connection.
     public struct UndoConfirmation: Equatable, Identifiable, Sendable {
         public let confirmation: Confirmation
-        /// "10.0.0.21 (10.0.0.20 at set-up)", or the address alone when it is the same.
-        public let address: String
 
         public var question: String { "Is \(confirmation.mixer) the Mixer you set up?" }
         public static let explanation = "The Mixer Link reconnected since the set-up, and another Mixer can have the same name. If you're not sure, tap Cancel. Nothing is written until you tap Put Back."
@@ -156,21 +151,20 @@ public final class RoutingFix {
     /// The USB Channels in `fresh` that are neither as `snapshot` read them nor as ShowRecorder wrote them. On the X Air the
     /// source and the tap count apart, since one of the two writes can be lost; on the X32 only the card blocks count.
     nonisolated private static func usbChannelsNotSetUp(in fresh: USBSendRouting, since snapshot: Snapshot) -> [Int] {
-        switch (fresh, snapshot.original, snapshot.standard) {
-        case (.xAir(let now), .xAir(let original), .xAir(let standard)):
+        // A routing of another family holds nothing `fresh` could match, so all of it counts as changed.
+        let known = [snapshot.original] + snapshot.standards
+        switch fresh {
+        case .xAir(let now):
             return (1...XAirUSBRouting.usbChannelCount).filter { usb in
                 guard let send = now.sends[usb] else { return true }
-                let known = [original.sends[usb], standard.sends[usb]].compactMap { $0 }
-                return !known.contains { $0.source == send.source } || !known.contains { $0.tap == send.tap }
+                let sends = known.compactMap { if case .xAir(let routing) = $0 { routing.sends[usb] } else { nil } }
+                return !sends.contains { $0.source == send.source } || !sends.contains { $0.tap == send.tap }
             }
-        case (.x32(let now), .x32(let original), .x32(let standard)):
+        case .x32(let now):
             return (0...3).filter { block in
                 guard let bank = now.cardBlocks[block] else { return true }
-                return bank != original.cardBlocks[block] && bank != standard.cardBlocks[block]
+                return !known.contains { if case .x32(let routing) = $0 { routing.cardBlocks[block] == bank } else { false } }
             }.flatMap(usbChannels(ofBlock:))
-        default:
-            // Another family's routing: none of it is ShowRecorder's.
-            return Array(1...XAirUSBRouting.usbChannelCount)
         }
     }
 
@@ -184,6 +178,7 @@ public final class RoutingFix {
     nonisolated static let changedSinceCheck = "The routing on the Mixer changed since the check. Nothing was written: confirm the changes as they are now."
     nonisolated static let reconnectedSinceCheck = "The Mixer Link reconnected since the check. Nothing was written. Check the Mixer's name and the changes, then try again."
     nonisolated static let reconnectedDuringUndo = "The Mixer Link reconnected. Nothing was written. Tap Undo again."
+    nonisolated static let changedDuringUndo = "The routing on the Mixer changed. Nothing was written. Tap Undo again."
     nonisolated static let alreadyPutBack = "The routing is already as it was before the set-up. Nothing was written."
 
     /// The writes that make `current` the standard routing, with `lastTwo` on the X Air (the X32 offers only the inputs
@@ -299,9 +294,9 @@ public final class RoutingFix {
         let earlier = snapshot
         let standard = Self.standard(for: fresh, lastTwo: lastTwo)
         if keepsSnapshot(for: fresh, on: connection) {
-            snapshot?.standard = standard
+            snapshot?.standards.append(standard)
         } else {
-            snapshot = Snapshot(original: fresh, connection: connection, address: address(), standard: standard)
+            snapshot = Snapshot(original: fresh, connection: connection, standards: [standard])
         }
         do {
             guard let left = try await write(changes, connection) else {
@@ -317,6 +312,10 @@ public final class RoutingFix {
             } else {
                 message = unconfirmed.isEmpty ? "Set up for recording. The Mixer read back every change." : Self.unconfirmedMessage(unconfirmed)
             }
+        } catch let error as NotWritten {
+            snapshot = earlier
+            unconfirmed = []
+            message = "Couldn't set it up: \(reason(error)) Nothing was written."
         } catch {
             unconfirmed = []
             message = isRecording() ? Self.takeStartedDuringWrite : "Couldn't set it up: \(reason(error)) Undo puts back what was there."
@@ -346,23 +345,31 @@ public final class RoutingFix {
             message = Self.alreadyPutBack
             return
         }
-        let now = address()
-        undoConfirmation = UndoConfirmation(
-            confirmation: Confirmation(current: fresh, changes: changes, connection: connection),
-            address: now == snapshot.address ? now : "\(now) (\(snapshot.address) at set-up)")
+        undoConfirmation = UndoConfirmation(confirmation: Confirmation(current: fresh, changes: changes, connection: connection))
         message = nil
     }
 
-    /// Writes the changes the operator confirmed for Undo, only on the connection they were read on.
+    /// Writes the changes the operator confirmed for Undo, after reading the routing again: only on the connection they were
+    /// read on, and only while the routing is still as the sheet showed it.
     public func undo(_ confirmed: UndoConfirmation) async {
         guard !isWriting, canUndo else { return }
+        undoConfirmation = nil
         guard !isRecording() else {
             message = Self.takeRunning
             return
         }
         isWriting = true
         defer { isWriting = false }
-        if await !putBack(confirmed.confirmation.changes, on: confirmed.confirmation.connection) {
+        guard let (fresh, connection) = await readAgain() else { return }
+        guard connection == confirmed.confirmation.connection else {
+            message = Self.reconnectedDuringUndo
+            return
+        }
+        guard fresh == confirmed.confirmation.current else {
+            message = Self.changedDuringUndo
+            return
+        }
+        if await !putBack(confirmed.confirmation.changes, on: connection) {
             message = Self.reconnectedDuringUndo
         }
     }

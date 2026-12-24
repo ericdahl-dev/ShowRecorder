@@ -1357,14 +1357,13 @@ final class RecordScreenModel {
             guard let self else { return false }
             return RoutingFix.takeUnderWay(isRecording: recorder.isRecording, isStarting: recorder.isStarting, startRequested: startRequested)
         }
-        routingFix.address = { [weak self] in self?.mixer.address ?? "" }
         routingFix.read = { [weak self] in
-            guard let control = self?.usbRoutingControl else { throw MixerLinkProblem.other("The Mixer Link is down.") }
+            guard let control = self?.usbRoutingControl else { throw MixerLinkProblem.other("The Mixer can't be reached right now.") }
             return try await control.readUSBRouting()
         }
         routingFix.write = { [weak self] routing, connection in
             guard let self, let control = usbRoutingControl else {
-                throw RoutingFix.NotWritten(reason: MixerLinkProblem.other("The Mixer Link is down."))
+                throw RoutingFix.NotWritten(reason: MixerLinkProblem.other("The Mixer can't be reached right now."))
             }
             // ShowKit refuses another family's routing too, but its error doesn't say that nothing was written.
             switch (routing, mixer.family) {

@@ -128,6 +128,8 @@ struct RoutingCheckView: View {
     @State private var confirming: RoutingFix.Confirmation?
     /// Undo's changes to confirm after a reconnect, while their sheet is up.
     @State private var confirmingUndo: RoutingFix.UndoConfirmation?
+    /// From the tap on Undo until its sheet or message shows, the Mixer read again included.
+    @State private var undoing = false
 
     private var fix: RoutingFix { model.routingFix }
     private var recording: Bool {
@@ -179,7 +181,8 @@ struct RoutingCheckView: View {
         #endif
         .task { if outcome == nil { outcome = await model.routingCheckNow() } }
         .sheet(item: $confirming) { confirming in
-            RoutingFixConfirmSheet(title: "Set Up for Recording", action: "Set Up", confirmation: confirming,
+            RoutingFixConfirmSheet(title: "Set Up for Recording", action: "Set Up",
+                                   placement: confirming.reason == nil ? .confirmationAction : Self.noReturnPlacement, confirmation: confirming,
                                    intro: confirming.reason.map { [$0] } ?? [], note: fix.undoNote(for: confirming)) {
                 self.confirming = nil
                 Task {
@@ -192,9 +195,9 @@ struct RoutingCheckView: View {
             .showRecorderAppearance(model.appearance)
         }
         .sheet(item: $confirmingUndo) { confirming in
-            RoutingFixConfirmSheet(title: "Undo Set-Up", action: "Put Back", placement: Self.putBackPlacement,
+            RoutingFixConfirmSheet(title: "Undo Set-Up", action: "Put Back", placement: Self.noReturnPlacement,
                                    confirmation: confirming.confirmation, question: confirming.question,
-                                   intro: [RoutingFix.UndoConfirmation.explanation, "Address: \(confirming.address)"]) {
+                                   intro: [RoutingFix.UndoConfirmation.explanation]) {
                 confirmingUndo = nil
                 Task {
                     await fix.undo(confirming)
@@ -205,8 +208,9 @@ struct RoutingCheckView: View {
         }
     }
 
-    /// On the Mac a confirmation action is the Return key's: a stray Return must never write to another Mixer.
-    private static var putBackPlacement: ToolbarItemPlacement {
+    /// On the Mac a confirmation action is the Return key's: once a sheet asks which Mixer this is, a stray Return must
+    /// never write.
+    private static var noReturnPlacement: ToolbarItemPlacement {
         #if os(macOS)
         .destructiveAction
         #else
@@ -251,7 +255,7 @@ struct RoutingCheckView: View {
             Section {
                 if offered, let confirmation {
                     Button("Set It Up for Recording…") { confirming = confirmation }
-                        .disabled(fix.isWriting)
+                        .disabled(fix.isWriting || undoing)
                 }
                 undoRows
             } footer: {
@@ -269,14 +273,16 @@ struct RoutingCheckView: View {
     private var undoRows: some View {
         if fix.canUndo {
             Button("Undo") {
+                undoing = true
                 Task {
                     await fix.undo()
                     outcome = await model.routingCheckNow(keepingSignalOf: outcome)
                     // The Mixer Link reconnected since the set up: the operator confirms the Mixer and the changes.
                     confirmingUndo = fix.undoConfirmation
+                    undoing = false
                 }
             }
-            .disabled(fix.isWriting || recording)
+            .disabled(fix.isWriting || undoing || recording)
         }
         if fix.isWriting { ProgressView("Writing to the Mixer…") }
         if let message = fix.message { Text(message) }
