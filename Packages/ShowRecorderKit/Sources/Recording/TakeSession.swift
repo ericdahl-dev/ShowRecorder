@@ -127,6 +127,10 @@ final class TakeSession {
 
         /// Stretches written as silence in this Copy because it joined after the Take began, as Take frames.
         var gaps: [Range<Int>] { earlierGaps + (writer.leadGap.map { [$0] } ?? []) }
+
+        /// Whether its ring had no room for some audio. It shows at once; the writer only logs the Dropout once it wakes, which
+        /// a stuck write delays.
+        var overflowed: Bool { feed.ring.overflowedFrames.load(ordering: .relaxed) > 0 }
     }
 
     /// What `checkDestinations` found.
@@ -163,6 +167,9 @@ final class TakeSession {
 
     /// How long Stop waits for each Copy's writer before giving it up (#320). Nil waits for ever.
     var stopTimeout: Duration?
+    /// Drive only: how long an inline Stop, which holds the main thread, waits for a standby it told to stop after the Drive,
+    /// when less than this is left of `stopTimeout` (#602).
+    nonisolated static let standbyStopTimeout: Duration = .seconds(2)
 
     /// The open Show, which gains a Drive folder when the Drive joins.
     private(set) var show: Show
@@ -307,7 +314,7 @@ final class TakeSession {
     }
 
     /// How much of the Take the standby holds: the Drive's ring (4 s), the time to notice it is lost and a margin.
-    static let standbySeconds = 10.0
+    nonisolated static let standbySeconds = 10.0
 
     /// Places a Marker at the Take's current sample position (frames written so far), in every Stem
     /// of every Copy and in `Take.json`.
@@ -544,8 +551,8 @@ final class TakeSession {
         // No Drive joins after this snapshot: one under way is canceled, and its Copy never joins (#814).
         attachClosed = true
         cancelAttach()
-        return FinishInput(capture: capture, copies: copies, standby: standby, metadata: metadata, levels: levels, stopTimeout: stopTimeout,
-                           takeJson: takeJson)
+        return FinishInput(capture: capture, copies: copies, standby: standby, standInFiles: standInFiles, metadata: metadata, levels: levels,
+                           stopTimeout: stopTimeout, takeJson: takeJson)
     }
 
     /// Writes what `finish(_:)` came to back into the session.
@@ -561,6 +568,8 @@ final class TakeSession {
         let capture: Capture
         let copies: [CopyRecord]
         let standby: Standby?
+        /// Starts the stand-in when the Drive is lost at Stop (#602).
+        let standInFiles: StandInFiles
         var metadata: TakeMetadata
         let levels: TakeLevels
         let stopTimeout: Duration?
@@ -577,18 +586,21 @@ final class TakeSession {
 
     nonisolated static func finish(_ input: FinishInput) -> Finished {
         input.takeJson.close()
-        let capture = input.capture, copies = input.copies, standby = input.standby, levels = input.levels
+        let capture = input.capture, copies = input.copies, levels = input.levels
         var metadata = input.metadata
         capture.stopCapturing()
         // Every writer is told to stop first, then all are waited on against one deadline, so two stuck Copies
         // hold Stop for one timeout, not two (#652). The deadline is taken after every stop request, so each writer
-        // still gets the full timeout from its own request (#320).
-        for copy in copies { copy.writer.requestStop() }
-        standby?.writer.requestStop()
+        // still gets the full timeout from its own request (#320). Drive only: a stand-in already writing stops with the Drive; a
+        // standby that isn't keeps its audio until the Drive has ended, in case it has to stand in (#602).
+        let standsIn = input.standby?.start != nil
+        let writers = copies.map(\.writer) + (standsIn ? input.standby.map { [$0.writer] } ?? [] : [])
+        for writer in writers { writer.requestStop() }
+        let deadline = input.stopTimeout.map(TakeWriter.deadline)
         if input.progressBased, let window = input.stopTimeout {
             let drive = copies.first { $0.kind == .drive }?.writer, rate = metadata.sampleRate
             if drive != nil { input.progress?.setSavingToDrive(true) }
-            TakeWriter.waitAll(copies.map(\.writer) + (standby.map { [$0.writer] } ?? []), noProgressFor: window, onPoll: {
+            TakeWriter.waitAll(writers, noProgressFor: window, onPoll: {
                 guard let drive, let progress = input.progress else { return }
                 let waiting = drive.isFinished || drive.wasAbandoned
                 progress.setDriveBacklog(frames: waiting ? 0 : drive.backlogFrames, sampleRate: rate)
@@ -597,10 +609,9 @@ final class TakeSession {
             // The Drive Copy gave up on is no longer being written; one that finished still has its Take.json to write below.
             if let drive, drive.wasAbandoned { input.progress?.setSavingToDrive(false) }
         } else {
-            let deadline = input.stopTimeout.map(TakeWriter.deadline)
-            for copy in copies { copy.writer.waitStopped(until: deadline) }
-            standby?.writer.waitStopped(until: deadline)
+            for writer in writers { writer.waitStopped(until: deadline) }
         }
+        let standby = standsIn ? input.standby : input.standby.map { stopStandby($0, after: deadline, input) }
         // A standby is a Copy only if it stood in or its folder is kept: its empty folder isn't one, even if removing it fails.
         var standbyFolder = standby?.folder
         if let standby {
@@ -646,6 +657,28 @@ final class TakeSession {
                                usbChannelsWithSignal: levels.usbChannelsWithSignal()),
             abandoned: abandoned, show: show,
             abandonedDriveWriter: copies.first { $0.kind == .drive && $0.writer.wasAbandoned }?.writer)
+    }
+
+    /// Drive only: stops a standby that wasn't writing at Stop, once the Drive has finished or been given up. If the Drive lost
+    /// audio the standby still holds, the stand-in is started first, so its writer writes it as it stops (#602).
+    /// `driveDeadline` is `stopTimeout` from the Drive's stop request.
+    nonisolated private static func stopStandby(_ standby: Standby, after driveDeadline: DispatchTime?, _ input: FinishInput) -> Standby {
+        var standby = standby
+        if !input.capture.awaitingFirstBlock, let drive = input.copies.first(where: { $0.kind == .drive }),
+           drive.writer.hasFailed || drive.overflowed {
+            // A Drive that failed at once can leave the standby still taking the last audio into memory: wait until it has it all.
+            let ring = standby.feed.ring
+            while ring.consumedFrames < ring.totalWrittenFrames, driveDeadline.map({ .now() < $0 }) ?? true { Thread.sleep(forTimeInterval: 0.002) }
+            let start = input.standInFiles.start(for: drive, heldBy: standby)
+            if start < standby.writer.framesWritten { input.standInFiles.standIn(&standby, from: start) }
+        }
+        standby.writer.requestStop()
+        if input.progressBased, let window = input.stopTimeout {
+            TakeWriter.waitAll([standby.writer], noProgressFor: window)
+        } else {
+            standby.writer.waitStopped(until: driveDeadline.map { max($0, TakeWriter.deadline(standbyStopTimeout)) })
+        }
+        return standby
     }
 
     // MARK: - Drive join and rejoin
@@ -930,11 +963,12 @@ final class TakeSession {
     }
 
     nonisolated private static func metadataFolders(copies: [CopyRecord], standby: Standby?) -> [URL] {
-        // A Copy Stop gave up on (set only at Stop) may hang on any file operation: Repair writes its Take.json off the main thread (#652).
-        var folders = copies.filter { !$0.writer.wasAbandoned }.map(\.folder)
-        // A stand-in's Take.json lets a crash mid-Take find it (and Repair it) on the next launch.
+        var folders: [URL] = []
+        // A stand-in's Take.json lets a crash mid-Take find it (and Repair it) on the next launch. First, so a Drive that hangs on
+        // its own can't leave the stand-in unlisted (#602).
         if let standby, standby.start != nil, !standby.writer.wasAbandoned { folders.append(standby.folder) }
-        return folders
+        // A Copy Stop gave up on (set only at Stop) may hang on any file operation: Repair writes its Take.json off the main thread (#652).
+        return folders + copies.filter { !$0.writer.wasAbandoned }.map(\.folder)
     }
 
     nonisolated private static func writeMetadata(_ metadata: TakeMetadata, copies: [CopyRecord], standby: Standby?) {
@@ -942,6 +976,59 @@ final class TakeSession {
     }
 
     // MARK: - Drive only
+
+    /// How a stand-in starts, for a Drive lost during the Take and one lost at Stop (#602): from where, and into which files.
+    /// Copied out of the session, so the finish can start one off the main actor.
+    struct StandInFiles: @unchecked Sendable {
+        let stems: [StemSpec]
+        let info: StemWriter.Info
+        let makeStem: (URL, StemWriter.Info, _ resumingAt: UInt64?) throws -> any StemSink
+
+        /// The Take frame a stand-in for `drive` starts at.
+        func start(for drive: CopyRecord, heldBy standby: Standby) -> Int {
+            // The earliest frame the standby will still hold when its writer next appends: a tenth of a second of margin
+            // for the blocks that arrive meanwhile. Audio the Drive lost before that stays a Gap no stand-in covers.
+            let held = Int(Double(info.sampleRate) * TakeSession.standbySeconds)
+            let newest = standby.sinks.map { Int($0.frameCount) }.max() ?? 0
+            // From where the Drive's audio stops being durable. A Drive whose write failed has its Stems cut back to the last
+            // header commit at a rejoin (#595), so that is exactly where the stand-in begins: no hand-written copy of the commit
+            // interval, which a late commit (a drain of up to a whole Dropout comes before it; a hung `fsync` leaves it there) can
+            // undershoot, leaving frames neither on the Drive nor in the stand-in (#602). A Drive that only stalled may yet carry on or
+            // fail later, so it starts at the earlier of its last commit and a margin of one commit interval (2 s): the overlap costs
+            // nothing; Repair only fills Gaps.
+            let durable = drive.writer.hasFailed
+                ? drive.writer.framesKept : min(drive.writer.framesWritten - info.sampleRate * 2, drive.writer.committedFrames)
+            let lostFrom = min(durable, drive.writer.dropouts.map(\.lowerBound).min() ?? .max)
+            return max(lostFrom, newest + info.sampleRate / 10 - held, 0)
+        }
+
+        /// Has `standby` write everything it holds from Take frame `start` on, and what comes after, to Stems of its own.
+        func standIn(_ standby: inout Standby, from start: Int) {
+            let folder = standby.folder.appending(path: TakeMetadata.StandIn(start: start, end: start).folderName, directoryHint: .isDirectory)
+            var startInfo = info
+            startInfo.timeReference += UInt64(start)
+            // A stereo pair's two stand-ins share one Stem: whichever starts first opens it (#1088).
+            var pairs: [String: StereoPairOpener] = [:]
+            for (spec, sink) in zip(stems, standby.sinks) where spec.isRecorded {
+                let url = folder.appending(path: spec.file)
+                let stemInfo = spec.info(from: startInfo)
+                let open: () throws -> any StemSink = { [makeStem] in
+                    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+                    return try makeStem(url, stemInfo, nil)
+                }
+                if let side = spec.stereoSide {
+                    let opener = pairs[spec.file] ?? StereoPairOpener(open: open)
+                    pairs[spec.file] = opener
+                    sink.standIn(from: start) { try opener.lane(side) }
+                } else {
+                    sink.standIn(from: start, open: open)
+                }
+            }
+            standby.start = start
+        }
+    }
+
+    private var standInFiles: StandInFiles { StandInFiles(stems: stems, info: info, makeStem: makeStem) }
 
     /// Starts the stand-in once the Drive falters: its writer failed, wrote nothing for `driveStallLimit` while audio
     /// arrived (a pulled Drive can hang rather than fail), or its ring overflowed (too slow to keep up).
@@ -960,48 +1047,13 @@ final class TakeSession {
         }
         // A Drive too slow to keep up drops audio but carries on: the standby stands in for it from the first drop,
         // and the Drive isn't given up, so Repair can fill it later.
-        // The ring's overflow shows at once; the writer only logs the Dropout once it wakes, which a stuck write delays.
-        let overflowed = drive.feed.ring.overflowedFrames.load(ordering: .relaxed) > 0
         // A Dropout alone isn't a lost Drive: an input interruption gives every Copy one, and the Device had no audio to hold for it (#876).
-        guard drive.writer.hasFailed || stalled || overflowed else { return }
-        let firstDrop = drive.writer.dropouts.map(\.lowerBound).min()
+        guard drive.writer.hasFailed || stalled || drive.overflowed else { return }
         // A stalled Drive isn't given up: one that only paused (waking up, a busy moment) carries on, and Repair fills
         // what it dropped from the stand-in. One that never comes back is abandoned at Stop, which never waits on it
         // longer than `stopTimeout` (#320).
-        // The earliest frame the standby will still hold when its writer next appends: a tenth of a second of margin
-        // for the blocks that arrive meanwhile. Audio the Drive lost before that stays a Gap no stand-in covers.
-        let held = Int(Double(info.sampleRate) * Self.standbySeconds)
-        let newest = standby.sinks.map { Int($0.frameCount) }.max() ?? 0
-        // From where the Drive's audio stops being durable. A Drive whose write failed has its Stems cut back to the last
-        // header commit at a rejoin (#595), so that is exactly where the stand-in begins: no hand-written copy of the commit
-        // interval, which a late commit (a drain of up to a whole Dropout comes before it; a hung `fsync` leaves it there) can
-        // undershoot, leaving frames neither on the Drive nor in the stand-in (#602). A Drive that only stalled may yet carry on or
-        // fail later, so it starts at the earlier of its last commit and a margin of one commit interval (2 s): the overlap costs
-        // nothing; Repair only fills Gaps.
-        let durable = drive.writer.hasFailed ? drive.writer.framesKept : min(written - info.sampleRate * 2, drive.writer.committedFrames)
-        let lostFrom = min(durable, firstDrop ?? .max)
-        let start = max(lostFrom, newest + info.sampleRate / 10 - held, 0)
-        let folder = standby.folder.appending(path: TakeMetadata.StandIn(start: start, end: start).folderName, directoryHint: .isDirectory)
-        var startInfo = info
-        startInfo.timeReference += UInt64(start)
-        // A stereo pair's two stand-ins share one Stem: whichever starts first opens it (#1088).
-        var pairs: [String: StereoPairOpener] = [:]
-        for (spec, sink) in zip(stems, standby.sinks) where spec.isRecorded {
-            let url = folder.appending(path: spec.file)
-            let stemInfo = spec.info(from: startInfo)
-            let open: () throws -> any StemSink = { [makeStem] in
-                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-                return try makeStem(url, stemInfo, nil)
-            }
-            if let side = spec.stereoSide {
-                let opener = pairs[spec.file] ?? StereoPairOpener(open: open)
-                pairs[spec.file] = opener
-                sink.standIn(from: start) { try opener.lane(side) }
-            } else {
-                sink.standIn(from: start, open: open)
-            }
-        }
-        standby.start = start
+        let start = standInFiles.start(for: drive, heldBy: standby)
+        standInFiles.standIn(&standby, from: start)
         self.standby = standby
         metadata.standIns = [.init(start: start, end: start)]
         writeMetadata()
