@@ -7,11 +7,12 @@ import Observation
 /// change mid-Take.
 ///
 /// The record screen keeps it, so closing the routing check loses nothing and Undo is still there when it opens again.
-/// What is written is held to what the operator confirmed: right before writing, the routing is read again on the same
-/// Mixer, and a Mixer Link that moved or a routing changed since the check writes nothing. Undo puts back that fresh
-/// read, and only on the Mixer it was made on. While it reads and writes, no Take can start (`refusesTakeStart`). The
-/// Mixer is reached through closures (the app gives them `USBRoutingControl`), so this builds and tests without a
-/// network.
+/// What is written is held to what the operator confirmed: right before writing, the routing is read again, and a new
+/// Mixer connection or a routing changed since the check writes nothing. Every write names the connection its routing was
+/// read on, and the Mixer Link refuses it on any other. Undo puts back that fresh read: on its own connection at once,
+/// after a reconnect only when the Mixer matches (`undoRefusal`) and the operator confirms again. While it reads and
+/// writes, no Take can start (`refusesTakeStart`). The Mixer is reached through closures (the app gives them
+/// `USBRoutingControl`), so this tests without a network.
 @MainActor
 @Observable
 public final class RoutingFix {
@@ -21,20 +22,21 @@ public final class RoutingFix {
     public private(set) var unconfirmed: [Int] = []
     /// A write is under way.
     public private(set) var isWriting = false
-    /// The routing as it was before the first set up, whole, for Undo; nil when there is nothing to undo.
-    public private(set) var undoRouting: USBSendRouting?
-    /// The Mixer `undoRouting` was read on.
-    @ObservationIgnored private var undoMixer: String?
-    /// The changes as they are now, when the routing on the Mixer changed since the check: shown to confirm again.
+    /// What Undo puts back, and where; nil when there is nothing to undo.
+    private(set) var snapshot: Snapshot?
+    /// The changes as they are now, when the routing or the Mixer connection changed since the check: shown to confirm again.
     public private(set) var reconfirm: Confirmation?
+    /// Undo's changes on a new Mixer connection: shown to confirm before anything is written.
+    public private(set) var undoConfirmation: UndoConfirmation?
 
     /// Whether a Take is running, starting or asked for (`takeUnderWay`), read before and after every read and write.
     @ObservationIgnored public var isRecording: () -> Bool = { false }
-    /// The Mixer's address now.
+    /// The Mixer's address now, shown when Undo asks: a hint, never a reason to refuse.
     @ObservationIgnored public var address: () -> String = { "" }
-    /// Reads the linked Mixer's routing (`USBRoutingControl.usbRouting`), right before writing.
+    /// Reads the linked Mixer's routing and the connection it is on (`USBRoutingControl.readUSBRouting`), right before writing.
     @ObservationIgnored public var read: () async throws -> (routing: USBSendRouting, connection: MixerConnection) = { throw NoMixer() }
-    /// Writes a routing to the linked Mixer and returns what of it didn't read back (`USBRoutingControl.setUSBRouting`).
+    /// Writes a routing on that connection and returns what of it didn't read back; nil when the connection is no longer
+    /// the Mixer's, and nothing was written (`USBRoutingControl.setUSBRouting`).
     @ObservationIgnored public var write: (USBSendRouting, MixerConnection) async throws -> USBSendRouting? = { _, _ in throw NoMixer() }
     /// A failed write's reason, in the app's words (`MixerLinkWording`).
     @ObservationIgnored public var describe: (any Error) -> String = { _ in "The Mixer didn't answer." }
@@ -43,9 +45,25 @@ public final class RoutingFix {
 
     public init() {}
 
-    public var canUndo: Bool { undoRouting != nil }
+    public var canUndo: Bool { snapshot != nil }
 
-    /// What the operator confirms: the changes for the routing the check read, and the Mixer it read them on.
+    /// What Undo needs, saved as one: the routing before the first set up, the connection it was read on, never replaced on
+    /// its own, the Mixer's address then, and the whole standard routing last written over it.
+    struct Snapshot: Equatable {
+        let original: USBSendRouting
+        let connection: MixerConnection
+        let address: String
+        var standard: USBSendRouting
+
+        /// What Undo writes: on the X32 only the card blocks, as the set up does. The user outs and ins may have changed
+        /// since, and nobody would see them overwritten.
+        var putBack: USBSendRouting {
+            guard case .x32(let routing) = original else { return original }
+            return .x32(X32CardRouting(cardBlocks: routing.cardBlocks))
+        }
+    }
+
+    /// What the operator confirms: the changes for the routing the check read, and the connection it read them on.
     public struct Confirmation: Equatable, Identifiable, Sendable {
         /// The routing as the check read it.
         public let current: USBSendRouting
@@ -59,21 +77,23 @@ public final class RoutingFix {
             self.connection = connection
         }
 
+        /// The Mixer, as it named itself on that connection: "FOH (XR18)".
         public var mixer: String { connection.identity.nameAndModel }
-
         /// The changes in plain words, as the confirm sheet shows them.
         public var lines: [String] { RoutingFix.changeLines(changes, from: current) }
         public var id: String { lines.joined(separator: "\n") }
     }
 
-    /// Not asked yet: Undo writes without a word on whatever Mixer answers with the same name.
-    public struct UndoConfirmation: Equatable, Sendable {
+    /// What the operator confirms when Undo goes to a new Mixer connection.
+    public struct UndoConfirmation: Equatable, Identifiable, Sendable {
         public let confirmation: Confirmation
+        /// "10.0.0.21 (10.0.0.20 at set-up)", or the address alone when it is the same.
         public let address: String
-        public var title: String { "" }
+
+        public var title: String { "Undo on \(confirmation.mixer)?" }
+        public static let explanation = "ShowRecorder reconnected since it set up this Mixer. It can't tell two Mixers with the same name apart, so make sure this is the one you set up."
+        public var id: String { confirmation.id }
     }
-    public var undoConfirmation: UndoConfirmation? { nil }
-    public func undo(_ confirmed: UndoConfirmation) async {}
 
     /// The confirmation for a routing read on `connection`; nil when there is nothing to change.
     nonisolated public static func confirmation(for current: USBSendRouting, connection: MixerConnection, lastTwo: LastTwoUSBChannels) -> Confirmation? {
@@ -88,9 +108,58 @@ public final class RoutingFix {
     /// Why a Take can't start now: the routing is being read or written. Nil when it can.
     public var refusesTakeStart: String? { isWriting ? Self.busy : nil }
 
-    /// The confirm sheet's note on Undo: with an earlier snapshot held, Undo puts back that one, not the routing now.
+    /// The confirm sheet's note on Undo: when setting up keeps the earlier snapshot, Undo puts back that one, not the
+    /// routing now.
     public func undoNote(for confirmed: Confirmation) -> String {
-        canUndo ? "Undo puts back the routing from before the first set-up." : "Undo puts the routing back as it is now."
+        keepsSnapshot(for: confirmed.current, on: confirmed.connection)
+            ? "Undo puts back the routing from before the first set-up." : "Undo puts the routing back as it is now."
+    }
+
+    /// Whether setting up `fresh`, read on `connection`, keeps the snapshot: on the same connection, or on a new one where
+    /// Undo could still use it. Otherwise it belongs to another Mixer, and the set up takes a new one.
+    private func keepsSnapshot(for fresh: USBSendRouting, on connection: MixerConnection) -> Bool {
+        guard let snapshot else { return false }
+        return snapshot.connection == connection || Self.undoRefusal(of: snapshot, for: fresh, on: connection) == nil
+    }
+
+    /// Why Undo can't put `snapshot` back on a new connection, where `fresh` was read; nil when it can. The Mixer must answer
+    /// with the same name, model and firmware, and every USB Channel must be as it was or as ShowRecorder wrote it.
+    nonisolated static func undoRefusal(of snapshot: Snapshot, for fresh: USBSendRouting, on connection: MixerConnection) -> String? {
+        let now = connection.identity, setUp = snapshot.connection.identity
+        guard now == setUp else {
+            return "This Mixer answers as \(describe(now)). Undo belongs to \(describe(setUp)). Nothing was written."
+        }
+        let others = usbChannelsNotSetUp(in: fresh, since: snapshot)
+        guard others.isEmpty else {
+            return "\(RoutingCheck.usbList(others)) \(others.count == 1 ? "isn't" : "aren't") as ShowRecorder set \(others.count == 1 ? "it" : "them") up. Nothing was written."
+        }
+        return nil
+    }
+
+    /// "FOH (XR18), firmware 1.22".
+    nonisolated private static func describe(_ identity: MixerIdentity) -> String {
+        "\(identity.nameAndModel), firmware \(identity.firmware)"
+    }
+
+    /// The USB Channels in `fresh` that are neither as `snapshot` read them nor as ShowRecorder wrote them. On the X Air the
+    /// source and the tap count apart, since one of the two writes can be lost; on the X32 only the card blocks count.
+    nonisolated private static func usbChannelsNotSetUp(in fresh: USBSendRouting, since snapshot: Snapshot) -> [Int] {
+        switch (fresh, snapshot.original, snapshot.standard) {
+        case (.xAir(let now), .xAir(let original), .xAir(let standard)):
+            return (1...XAirUSBRouting.usbChannelCount).filter { usb in
+                guard let send = now.sends[usb] else { return true }
+                let known = [original.sends[usb], standard.sends[usb]].compactMap { $0 }
+                return !known.contains { $0.source == send.source } || !known.contains { $0.tap == send.tap }
+            }
+        case (.x32(let now), .x32(let original), .x32(let standard)):
+            return (0...3).filter { block in
+                guard let bank = now.cardBlocks[block] else { return true }
+                return bank != original.cardBlocks[block] && bank != standard.cardBlocks[block]
+            }.flatMap(usbChannels(ofBlock:))
+        default:
+            // Another family's routing: none of it is ShowRecorder's.
+            return Array(1...XAirUSBRouting.usbChannelCount)
+        }
     }
 
     nonisolated public static let busy = "Setting up the Mixer's USB routing. Try again in a moment."
@@ -101,19 +170,23 @@ public final class RoutingFix {
         unconfirmed.isEmpty ? takeStartedDuringWrite : "\(takeStartedDuringWrite) \(unconfirmedMessage(unconfirmed))"
     }
     nonisolated static let changedSinceCheck = "The routing on the Mixer changed since the check. Nothing was written: confirm the changes as they are now."
-    nonisolated static func linkMoved(from mixer: String?) -> String {
-        "The check read \(mixer ?? "no Mixer"), and the Mixer Link is on another Mixer now. Nothing was written: run the check again."
-    }
+    nonisolated static let reconnectedSinceCheck = "The Mixer Link reconnected since the check. Nothing was written. Look over the changes and try again."
+    nonisolated static let reconnectedDuringUndo = "The Mixer Link reconnected. Nothing was written. Tap Undo again."
+    nonisolated static let alreadyPutBack = "The routing is already as it was before the set-up. Nothing was written."
 
     /// The writes that make `current` the standard routing, with `lastTwo` on the X Air (the X32 offers only the inputs
     /// there, #1406); nil when there is nothing to change.
     nonisolated public static func changes(to current: USBSendRouting, lastTwo: LastTwoUSBChannels) -> USBSendRouting? {
-        let standard: USBSendRouting = switch current {
+        guard let changes = standard(for: current, lastTwo: lastTwo).changes(from: current), !changes.isEmpty else { return nil }
+        return changes
+    }
+
+    /// The whole standard routing for `current`'s family.
+    nonisolated private static func standard(for current: USBSendRouting, lastTwo: LastTwoUSBChannels) -> USBSendRouting {
+        switch current {
         case .xAir: .xAir(.standard(lastTwo: lastTwo))
         case .x32: .x32(.standard())
         }
-        guard let changes = standard.changes(from: current), !changes.isEmpty else { return nil }
-        return changes
     }
 
     /// Whether to offer "Set it up for recording": something to change, and no Take running.
@@ -138,7 +211,7 @@ public final class RoutingFix {
         case (.x32(let wanted), .x32):
             let after = Dictionary(uniqueKeysWithValues: wanted.channels.map { ($0.usbChannel, $0) })
             return wanted.cardBlocks.keys.sorted().map { block in
-                let usbs = Array((block * 8 + 1)...(block * 8 + 8))
+                let usbs = usbChannels(ofBlock: block)
                 let from = span(usbs.compactMap { before[$0].map { RoutingCheck.describe($0.source, isXAir: false) } })
                 let to = span(usbs.compactMap { after[$0].map { RoutingCheck.describe($0.source, isXAir: false) } })
                 return "\(RoutingCheck.usbList(usbs)): \(from) → \(to)"
@@ -170,36 +243,25 @@ public final class RoutingFix {
         return "\(first) to \(last)"
     }
 
-    /// The USB Channels a routing's writes land on: the X Air's sends, the X32's blocks, and the user outs and ins those
-    /// blocks carry in `written`.
-    nonisolated static func usbChannels(of routing: USBSendRouting, written: USBSendRouting) -> [Int] {
-        switch (routing, written) {
-        case (.xAir(let left), _):
-            return left.sends.keys.sorted()
-        case (.x32(let left), .x32(let whole)):
-            var usbs = Set(left.cardBlocks.keys.flatMap { block in (1...8).map { block * 8 + $0 } })
-            for (block, bank) in whole.cardBlocks {
-                if let outs = X32CardRouting.userOuts(ofBank: bank) {
-                    for out in left.userOuts.keys where outs.contains(out) { usbs.insert(block * 8 + out - outs.lowerBound + 1) }
-                }
-                if let ins = X32CardRouting.userIns(ofBank: bank) {
-                    for input in left.userIns.keys where ins.contains(input) { usbs.insert(block * 8 + input - ins.lowerBound + 1) }
-                }
-            }
-            return usbs.sorted()
-        case (.x32(let left), _):
-            return left.cardBlocks.keys.sorted().flatMap { block in (1...8).map { block * 8 + $0 } }
+    /// The USB Channels a routing's writes land on: the X Air's sends, the X32's card blocks.
+    nonisolated static func usbChannels(of routing: USBSendRouting) -> [Int] {
+        switch routing {
+        case .xAir(let left): left.sends.keys.sorted()
+        case .x32(let left): left.cardBlocks.keys.sorted().flatMap(usbChannels(ofBlock:))
         }
     }
+
+    /// The eight USB Channels of an X32 card block: 25-32 for block 3.
+    nonisolated private static func usbChannels(ofBlock block: Int) -> [Int] { Array((block * 8 + 1)...(block * 8 + 8)) }
 
     nonisolated static func unconfirmedMessage(_ usbs: [Int]) -> String {
         "Couldn't confirm \(RoutingCheck.usbList(usbs)): the Mixer didn't read \(usbs.count == 1 ? "it" : "them") back as written. Check \(usbs.count == 1 ? "it" : "them") on the Mixer, or try again."
     }
 
-    /// Writes the changes the operator confirmed, after reading the routing again on the same Mixer: a Mixer Link that
-    /// moved, or a routing changed since the check, writes nothing (a changed one is offered again, as `reconfirm`). The
-    /// fresh read is kept for Undo, the first time on this Mixer (until an Undo succeeds), even when the write fails. Refused during a Take, and never reports
-    /// success when one started meanwhile.
+    /// Writes the changes the operator confirmed, after reading the routing again: a new Mixer connection, or a routing
+    /// changed since the check, writes nothing, and the changes are offered again, as `reconfirm`. The fresh read is kept
+    /// for Undo, the first time on this Mixer (until an Undo succeeds), even when the write fails. Refused during a Take, and
+    /// never reports success when one started meanwhile.
     public func setUp(_ confirmed: Confirmation, lastTwo: LastTwoUSBChannels) async {
         guard !isWriting else { return }
         guard !isRecording() else {
@@ -209,39 +271,34 @@ public final class RoutingFix {
         isWriting = true
         defer { isWriting = false }
         reconfirm = nil
-        let fresh: USBSendRouting, connection: MixerConnection
-        do {
-            (fresh, connection) = try await read()
-        } catch {
-            message = "Couldn't read the routing before writing: \(describe(error)) Nothing was written."
-            return
-        }
-        guard connection.identity.nameAndModel == confirmed.mixer else {
-            message = Self.linkMoved(from: confirmed.mixer)
-            return
-        }
-        guard !isRecording() else {
-            message = Self.takeRunning
-            return
-        }
+        guard let (fresh, connection) = await readAgain() else { return }
         guard let changes = Self.changes(to: fresh, lastTwo: lastTwo) else {
             message = "Already set up for recording."
             return
         }
-        guard fresh == confirmed.current, changes == confirmed.changes else {
+        guard connection == confirmed.connection, fresh == confirmed.current, changes == confirmed.changes else {
             reconfirm = Confirmation(current: fresh, changes: changes, connection: connection)
-            message = Self.changedSinceCheck
+            message = connection == confirmed.connection ? Self.changedSinceCheck : Self.reconnectedSinceCheck
             return
         }
         // The earliest snapshot on this Mixer stays: a retry after "Couldn't confirm", or a second set up after another
         // last-two choice, would otherwise keep a half-written or already set-up routing for Undo.
-        if undoRouting == nil || undoMixer != confirmed.mixer {
-            undoRouting = fresh
-            undoMixer = confirmed.mixer
+        let earlier = snapshot
+        let standard = Self.standard(for: fresh, lastTwo: lastTwo)
+        if keepsSnapshot(for: fresh, on: connection) {
+            snapshot?.standard = standard
+        } else {
+            snapshot = Snapshot(original: fresh, connection: connection, address: address(), standard: standard)
         }
         do {
-            let left = try await write(changes, connection) ?? changes
-            unconfirmed = Self.usbChannels(of: left, written: changes)
+            guard let left = try await write(changes, connection) else {
+                // Nothing was written, so Undo is as it was before this set up.
+                snapshot = earlier
+                unconfirmed = []
+                message = Self.reconnectedSinceCheck
+                return
+            }
+            unconfirmed = Self.usbChannels(of: left)
             if isRecording() {
                 message = Self.takeStartedDuringWrite(unconfirmed: unconfirmed)
             } else {
@@ -253,29 +310,72 @@ public final class RoutingFix {
         }
     }
 
-    /// Writes the routing from before the first set up on this Mixer back, whole. Refused during a Take, and on another Mixer; never
-    /// reports success when a Take started meanwhile.
+    /// Writes the routing from before the first set up back, on the connection it was read on. After a reconnect it writes
+    /// nothing: it reads the Mixer again, refuses one that doesn't match (`undoRefusal`), and otherwise offers the changes to
+    /// confirm, as `undoConfirmation`. Refused during a Take; never reports success when a Take started meanwhile.
     public func undo() async {
-        guard !isWriting, let previous = undoRouting else { return }
+        guard !isWriting, let snapshot else { return }
+        undoConfirmation = nil
         guard !isRecording() else {
             message = Self.takeRunning
             return
         }
         isWriting = true
         defer { isWriting = false }
+        if await putBack(snapshot.putBack, on: snapshot.connection) { return }
+        guard let (fresh, connection) = await readAgain() else { return }
+        if let refusal = Self.undoRefusal(of: snapshot, for: fresh, on: connection) {
+            message = refusal
+            return
+        }
+        guard let changes = snapshot.putBack.changes(from: fresh), !changes.isEmpty else {
+            self.snapshot = nil
+            message = Self.alreadyPutBack
+            return
+        }
+        let now = address()
+        undoConfirmation = UndoConfirmation(
+            confirmation: Confirmation(current: fresh, changes: changes, connection: connection),
+            address: now == snapshot.address ? now : "\(now) (\(snapshot.address) at set-up)")
+        message = nil
+    }
+
+    /// Writes the changes the operator confirmed for Undo, only on the connection they were read on.
+    public func undo(_ confirmed: UndoConfirmation) async {
+        guard !isWriting, canUndo else { return }
+        guard !isRecording() else {
+            message = Self.takeRunning
+            return
+        }
+        isWriting = true
+        defer { isWriting = false }
+        if await !putBack(confirmed.confirmation.changes, on: confirmed.confirmation.connection) {
+            message = Self.reconnectedDuringUndo
+        }
+    }
+
+    /// The routing and the connection as they are right before a write; nil, with the message, when the Mixer doesn't answer
+    /// or a Take started.
+    private func readAgain() async -> (routing: USBSendRouting, connection: MixerConnection)? {
         do {
-            let connection = try await read().connection
-            guard connection.identity.nameAndModel == undoMixer else {
-                message = "Undo puts back the routing of \(undoMixer ?? "the Mixer it was set up on"), and the Mixer Link is on another Mixer now."
-                return
-            }
-            let left = try await write(previous, connection) ?? previous
-            unconfirmed = Self.usbChannels(of: left, written: previous)
+            let fresh = try await read()
+            guard isRecording() else { return fresh }
+            message = Self.takeRunning
+        } catch {
+            message = "Couldn't read the routing before writing: \(describe(error)) Nothing was written."
+        }
+        return nil
+    }
+
+    /// Undo's write. False when `connection` is no longer the Mixer's: nothing was written.
+    private func putBack(_ routing: USBSendRouting, on connection: MixerConnection) async -> Bool {
+        do {
+            guard let left = try await write(routing, connection) else { return false }
+            unconfirmed = Self.usbChannels(of: left)
             if isRecording() {
                 message = Self.takeStartedDuringWrite(unconfirmed: unconfirmed)
             } else if unconfirmed.isEmpty {
-                undoRouting = nil
-                undoMixer = nil
+                snapshot = nil
                 message = "Put back as it was."
             } else {
                 message = Self.unconfirmedMessage(unconfirmed)
@@ -284,5 +384,6 @@ public final class RoutingFix {
             unconfirmed = []
             message = isRecording() ? Self.takeStartedDuringWrite : "Couldn't put it back: \(describe(error))"
         }
+        return true
     }
 }

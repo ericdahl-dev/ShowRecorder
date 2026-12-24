@@ -126,6 +126,8 @@ struct RoutingCheckView: View {
     @State var outcome: RoutingCheck.Outcome?
     /// The changes to confirm, while the confirm sheet is up.
     @State private var confirming: RoutingFix.Confirmation?
+    /// Undo's changes to confirm after a reconnect, while their sheet is up.
+    @State private var confirmingUndo: RoutingFix.UndoConfirmation?
 
     private var fix: RoutingFix { model.routingFix }
     private var recording: Bool {
@@ -175,13 +177,24 @@ struct RoutingCheckView: View {
         #endif
         .task { if outcome == nil { outcome = await model.routingCheckNow() } }
         .sheet(item: $confirming) { confirming in
-            RoutingFixConfirmSheet(lines: confirming.lines, mixer: confirming.mixer, undoNote: fix.undoNote(for: confirming)) {
+            RoutingFixConfirmSheet(title: "Set Up for Recording", action: "Set Up", confirmation: confirming, note: fix.undoNote(for: confirming)) {
                 self.confirming = nil
                 Task {
                     await fix.setUp(confirming, lastTwo: RoutingCheck.lastTwo(model.routingLastTwo, for: confirming.current))
                     outcome = await model.routingCheckNow(keepingSignalOf: outcome)
                     // The routing changed on the Mixer since the check: the changes as they are now, to confirm again.
                     if let again = fix.reconfirm { self.confirming = again }
+                }
+            }
+            .showRecorderAppearance(model.appearance)
+        }
+        .sheet(item: $confirmingUndo) { confirming in
+            RoutingFixConfirmSheet(title: confirming.title, action: "Undo", confirmation: confirming.confirmation,
+                                   intro: [RoutingFix.UndoConfirmation.explanation, "Address: \(confirming.address)"]) {
+                confirmingUndo = nil
+                Task {
+                    await fix.undo(confirming)
+                    outcome = await model.routingCheckNow(keepingSignalOf: outcome)
                 }
             }
             .showRecorderAppearance(model.appearance)
@@ -232,6 +245,8 @@ struct RoutingCheckView: View {
                         Task {
                             await fix.undo()
                             outcome = await model.routingCheckNow(keepingSignalOf: outcome)
+                            // The Mixer Link reconnected since the set up: the operator confirms the Mixer and the changes.
+                            confirmingUndo = fix.undoConfirmation
                         }
                     }
                     .disabled(fix.isWriting || recording)
@@ -300,33 +315,40 @@ private struct FindingLabelStyle: LabelStyle {
     }
 }
 
-/// Every change "Set it up for recording" will write, shown before anything is written (#1400).
+/// Every change "Set it up for recording" will write, or Undo after a reconnect, shown before anything is written (#1400).
 private struct RoutingFixConfirmSheet: View {
-    let lines: [String]
-    let mixer: String
-    /// What Undo will put back (`RoutingFix.undoNote`).
-    let undoNote: String
+    let title: String
+    /// The confirm button.
+    let action: String
+    let confirmation: RoutingFix.Confirmation
+    /// What to look at before the changes; none for a set up.
+    var intro: [String] = []
+    /// What Undo will put back (`RoutingFix.undoNote`); none for Undo itself.
+    var note: String?
     let confirm: () -> Void
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         NavigationStack {
             List {
+                if !intro.isEmpty {
+                    Section { ForEach(intro, id: \.self) { Text($0) } }
+                }
                 Section {
-                    ForEach(lines, id: \.self) { Text($0) }
+                    ForEach(confirmation.lines, id: \.self) { Text($0) }
                 } header: {
-                    Text("Changes on \(mixer)")
+                    Text("Changes on \(confirmation.mixer)")
                 } footer: {
-                    Text(undoNote)
+                    if let note { Text(note) }
                 }
             }
-            .navigationTitle("Set Up for Recording")
+            .navigationTitle(title)
             #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
             #endif
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) { Button("Set Up") { confirm() } }
+                ToolbarItem(placement: .confirmationAction) { Button(action) { confirm() } }
             }
         }
         #if os(macOS)
