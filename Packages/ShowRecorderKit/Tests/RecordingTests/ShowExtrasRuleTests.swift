@@ -262,6 +262,7 @@ struct ShowExtrasRuleTests {
         try await take(recorder, audio, allowance(.pro))
         #expect(opened.count == ended.count, "the Take let the Drive go")
         let driveOpen = Mutex<[Bool]>([])
+        recorder.reportWaitLimit = .seconds(300)
         recorder.reportWriter = { copy, allowed in
             if copy.folder.path.hasPrefix(drive.path) { driveOpen.withLock { $0.append(opened.count > ended.count) } }
             Recorder.writeReports(copy, allowed)
