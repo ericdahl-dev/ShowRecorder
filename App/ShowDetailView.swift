@@ -11,7 +11,7 @@ struct ShowDetailView: View {
     @State private var newName = ""
     @State private var message: String?
     @State private var deletingTake: Int?
-    @State private var deletingFile: (take: Int, channel: Int)?
+    @State private var deletingFile: (take: Int, channel: ChannelDetail)?
     @State private var savingTemplate = false
     @State private var templateName = ""
     @State private var playerInstalled = false
@@ -50,7 +50,7 @@ struct ShowDetailView: View {
                                             Text("\(channel.number)").monospacedDigit().secondaryText()
                                             Text(channel.name)
                                             Spacer()
-                                            Button("Delete…", role: .destructive) { deletingFile = (take.number, channel.number) }
+                                            Button("Delete…", role: .destructive) { deletingFile = (take.number, channel) }
                                                 .buttonStyle(.borderless)
                                                 .font(.caption)
                                         }
@@ -140,7 +140,7 @@ struct ShowDetailView: View {
             linkFailure = nil
         }
         .sheet(item: Binding(get: { deletingFile.map { FileID(take: $0.take, channel: $0.channel) } }, set: { deletingFile = $0.map { ($0.take, $0.channel) } })) { id in
-            DeleteShowSheet(model: model, show: show, take: id.take, channel: id.channel) { Task { await reload() } }
+            DeleteShowSheet(model: model, show: show, take: id.take, channel: id.channel.number, fileLabel: id.channel.deleteLabel) { Task { await reload() } }
                 .showRecorderAppearance(model.appearance)
         }
         .sheet(item: Binding(get: { deletingTake.map { TakeID(number: $0) } }, set: { deletingTake = $0?.number })) { id in
@@ -394,4 +394,4 @@ private struct PlayBar: View {
 }
 
 private struct TakeID: Identifiable { let number: Int; var id: Int { number } }
-private struct FileID: Identifiable { let take: Int; let channel: Int; var id: Int { take * 1000 + channel } }
+private struct FileID: Identifiable { let take: Int; let channel: ChannelDetail; var id: Int { take * 1000 + channel.number } }
