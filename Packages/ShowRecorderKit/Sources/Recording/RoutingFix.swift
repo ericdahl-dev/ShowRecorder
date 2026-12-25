@@ -53,8 +53,9 @@ public final class RoutingFix {
     public var canUndo: Bool { snapshot != nil }
     /// Whether the screen has an Undo or a message to show, also while the Mixer's routing can't be read.
     public var hasUndoOrMessage: Bool { canUndo || message != nil }
-    /// Whether the screen, opened again, reads the Mixer again.
-    public var readsAgainWhenOpened: Bool { false }
+    /// Whether the screen, opened again, reads the Mixer again: a set up or an Undo may have changed the routing since the
+    /// Soundcheck read it. Not during a Take or a write.
+    public var readsAgainWhenOpened: Bool { hasUndoOrMessage && !isWriting && !isRecording() }
 
     /// What Undo needs, saved as one: the routing before the first set up, the connection it was read on, never replaced on
     /// its own, and every whole standard routing written over it since: a write that landed only partly leaves some of each.
@@ -90,8 +91,8 @@ public final class RoutingFix {
 
         /// The Mixer, as it named itself on that connection: "FOH (XR18)".
         public var mixer: String { connection.identity.nameAndModel }
-        /// What a sheet that opens again asks first.
-        public var question: String? { nil }
+        /// What a sheet that opens again after a reconnect asks first: another Mixer can have the same name.
+        public var question: String? { reason == RoutingFix.reconnectedSinceCheck ? "Is \(mixer) the Mixer to set up?" : nil }
         /// The changes in plain words, as the confirm sheet shows them.
         public var lines: [String] { RoutingFix.changeLines(changes, from: current) }
         public var id: String { lines.joined(separator: "\n") }
@@ -138,11 +139,11 @@ public final class RoutingFix {
     nonisolated static func undoRefusal(of snapshot: Snapshot, for fresh: USBSendRouting, on connection: MixerConnection) -> String? {
         let now = connection.identity, setUp = snapshot.connection.identity
         guard now == setUp else {
-            return "The Mixer Link is on \(describe(now)). Undo is for \(describe(setUp)). Nothing was written. Connect to the Mixer you set up, then tap Undo again."
+            return "Nothing was written. The Mixer Link is on \(describe(now)). Undo is for \(describe(setUp)). Connect to the Mixer you set up, then tap Undo again."
         }
         let others = usbChannelsNotSetUp(in: fresh, since: snapshot)
         guard others.isEmpty else {
-            return "\(RoutingCheck.usbList(others)) \(others.count == 1 ? "was" : "were") changed since the set-up, or this is another Mixer. Nothing was written. Check the Mixer Link is on the right Mixer. If it is, change the routing on the Mixer itself."
+            return "Nothing was written. \(RoutingCheck.usbList(others)) \(others.count == 1 ? "was" : "were") changed since the set-up, or this is another Mixer. Check the Mixer Link is on the right Mixer. If it is, change the routing on the Mixer itself."
         }
         return nil
     }
@@ -406,8 +407,8 @@ public final class RoutingFix {
             }
         } catch {
             unconfirmed = []
-            let written = error is NotWritten ? "Nothing was written." : "Some of it may have been written. Tap Undo to try again."
-            message = isRecording() ? Self.takeStartedDuringWrite : "Couldn't put it back: \(reason(error)) \(written)"
+            let failed = error is NotWritten ? "Couldn't put it back. Nothing was written." : "Couldn't put it back, and some of it may have been written."
+            message = isRecording() ? Self.takeStartedDuringWrite : "\(failed) \(reason(error)) Tap Undo to try again."
         }
         return true
     }

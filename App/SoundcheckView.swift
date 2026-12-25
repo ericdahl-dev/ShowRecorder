@@ -128,8 +128,8 @@ struct RoutingCheckView: View {
     @State private var confirming: RoutingFix.Confirmation?
     /// Undo's changes to confirm after a reconnect, while their sheet is up.
     @State private var confirmingUndo: RoutingFix.UndoConfirmation?
-    /// From the tap on Undo until its sheet or message shows, the Mixer read again included.
-    @State private var undoing = false
+    /// From the tap on Set Up, Undo or Put Back until the Mixer was read again, and while the screen opened again reads it.
+    @State private var busy = false
 
     private var fix: RoutingFix { model.routingFix }
     private var recording: Bool {
@@ -179,15 +179,23 @@ struct RoutingCheckView: View {
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
         #endif
-        .task { if outcome == nil { outcome = await model.routingCheckNow() } }
+        .task {
+            guard outcome == nil || fix.readsAgainWhenOpened else { return }
+            busy = true
+            outcome = await model.routingCheckNow(keepingSignalOf: outcome)
+            busy = false
+        }
         .sheet(item: $confirming) { confirming in
-            RoutingFixConfirmSheet(title: "Set Up for Recording", action: "Set Up",
-                                   placement: confirming.reason == nil ? .confirmationAction : Self.noReturnPlacement, confirmation: confirming,
+            RoutingFixConfirmSheet(title: "Set Up Mixer", action: "Set Up",
+                                   placement: confirming.reason == nil ? .confirmationAction : Self.noReturnPlacement,
+                                   confirmation: confirming, question: confirming.question,
                                    intro: confirming.reason.map { [$0] } ?? [], note: fix.undoNote(for: confirming)) {
                 self.confirming = nil
+                busy = true
                 Task {
                     await fix.setUp(confirming, lastTwo: RoutingCheck.lastTwo(model.routingLastTwo, for: confirming.current))
                     outcome = await model.routingCheckNow(keepingSignalOf: outcome)
+                    busy = false
                     // The routing changed on the Mixer since the check: the changes as they are now, to confirm again.
                     if let again = fix.reconfirm { self.confirming = again }
                 }
@@ -199,9 +207,11 @@ struct RoutingCheckView: View {
                                    confirmation: confirming.confirmation, question: confirming.question,
                                    intro: [RoutingFix.UndoConfirmation.explanation]) {
                 confirmingUndo = nil
+                busy = true
                 Task {
                     await fix.undo(confirming)
                     outcome = await model.routingCheckNow(keepingSignalOf: outcome)
+                    busy = false
                 }
             }
             .showRecorderAppearance(model.appearance)
@@ -255,7 +265,7 @@ struct RoutingCheckView: View {
             Section {
                 if offered, let confirmation {
                     Button("Set It Up for Recording…") { confirming = confirmation }
-                        .disabled(fix.isWriting || undoing)
+                        .disabled(fix.isWriting || busy)
                 }
                 undoRows
             } footer: {
@@ -273,19 +283,22 @@ struct RoutingCheckView: View {
     private var undoRows: some View {
         if fix.canUndo {
             Button("Undo") {
-                undoing = true
+                busy = true
                 Task {
                     await fix.undo()
                     outcome = await model.routingCheckNow(keepingSignalOf: outcome)
+                    busy = false
                     // The Mixer Link reconnected since the set up: the operator confirms the Mixer and the changes.
                     confirmingUndo = fix.undoConfirmation
-                    undoing = false
                 }
             }
-            .disabled(fix.isWriting || undoing || recording)
+            .disabled(fix.isWriting || busy || recording)
         }
-        if fix.isWriting { ProgressView("Writing to the Mixer…") }
-        if let message = fix.message { Text(message) }
+        if fix.isWriting || busy {
+            ProgressView("Talking to the Mixer…")
+        } else if let message = fix.message {
+            Text(message)
+        }
     }
 
     @ViewBuilder
@@ -347,7 +360,7 @@ private struct RoutingFixConfirmSheet: View {
     let action: String
     var placement = ToolbarItemPlacement.confirmationAction
     let confirmation: RoutingFix.Confirmation
-    /// What to answer before confirming; none for a set up.
+    /// What to answer before confirming; for a set up, only after a reconnect.
     var question: String?
     /// What to know before the changes; for a set up, only why the sheet opened again.
     var intro: [String] = []
