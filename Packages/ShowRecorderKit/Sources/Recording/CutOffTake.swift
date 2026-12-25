@@ -21,7 +21,8 @@ enum CutOffTake {
         var endedAt: Date
     }
 
-    /// The most the writer gives one Stem before the next: how far apart a kill between two writes leaves a Copy's Stems.
+    /// The most the writer gives one Stem before the next while it records: how far apart a kill between two writes leaves a
+    /// Copy's Stems. (The Pre-roll goes to each Stem in one piece, so a kill during it leaves more, which is a true Gap.)
     private static let writeFrames = 4096
 
     /// The last Take of the Show at `deviceShow` (and its Drive Copy at `driveShow`, when reachable), finished if it
