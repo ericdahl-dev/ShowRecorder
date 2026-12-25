@@ -11,6 +11,8 @@ import TakeFile
 ///   added. A Stem whose header isn't the size this writer makes is left alone rather than risk its audio.
 /// - A Copy is as long as its shortest Stem (0 for one that can't be read). What it lacks up to the Take's end is a Gap in
 ///   `Take.json`, which Repair then fills from the other Copy (#1495).
+/// - A Take whose Drive wasn't there stays marked (`abandonedCopies` names both Copies), and so does one whose Gaps Repair
+///   has still to fill: `finishMarked` looks at both Copies again once the Drive is back (#1503).
 /// - Levels aren't worked out (that would read every sample at launch); Markers are already in the Stems up to the
 ///   last header commit.
 enum CutOffTake {
@@ -25,6 +27,10 @@ enum CutOffTake {
     /// Copy's Stems. (The Pre-roll goes to each Stem in one piece, so a kill during it leaves more, which is a true Gap.)
     private static let writeFrames = 4096
 
+    /// What `abandonedCopies` says of a cut-off Take that isn't finished in both Copies yet. Stop's own marker names only the
+    /// Copy it gave up on; one that names both is taken up here too, since neither Copy was finished then either.
+    private static let mark = DestinationKind.allCases
+
     /// The last Take of the Show at `deviceShow` (and its Drive Copy at `driveShow`, when reachable), finished if it
     /// was cut off; nil when the Show's last Take finished normally or there is none.
     static func finish(deviceShow: URL, driveShow: URL?, lastTakeEndedAt: Date?) -> Found? {
@@ -34,13 +40,52 @@ enum CutOffTake {
         guard let last = numbers.max() else { return nil }
         let name = TakeMetadata.name(take: last)
         let deviceTake = deviceShow.appending(path: name, directoryHint: .isDirectory)
-        let driveTake = driveShow.map { $0.appending(path: name, directoryHint: .isDirectory) }
+        var driveTake = driveShow.map { $0.appending(path: name, directoryHint: .isDirectory) }
             .flatMap { fm.fileExists(atPath: $0.path) ? $0 : nil }
         // Drive only (ADR 0006): a Take that never lost its Drive has no Take.json on the Device, only its standby's
         // empty folder; the Drive's Take.json says what the Take is.
         let deviceMetadata = try? TakeMetadata.read(fromTakeFolder: deviceTake)
-        guard var metadata = deviceMetadata ?? driveTake.flatMap({ try? TakeMetadata.read(fromTakeFolder: $0) }) else { return nil }
+        let driveMetadata = driveTake.flatMap { try? TakeMetadata.read(fromTakeFolder: $0) }
+        guard let metadata = deviceMetadata ?? driveMetadata else { return nil }
         if let lastTakeEndedAt, metadata.startedAt <= lastTakeEndedAt { return nil }
+        // Another Drive with a Show of this name: not this Take's Drive.
+        if let driveMetadata, !isSameTake(metadata, driveMetadata) { driveTake = nil }
+        return look(at: metadata, deviceTake: deviceTake, driveTake: driveTake, deviceHasTakeJson: deviceMetadata != nil)
+    }
+
+    /// The Shows in `deviceFolder` with a marked Take, by name. Reads only the Device.
+    static func markedShows(in deviceFolder: URL) -> [String] {
+        ((try? FileManager.default.contentsOfDirectory(at: deviceFolder, includingPropertiesForKeys: nil)) ?? [])
+            .filter { !$0.lastPathComponent.hasPrefix(".") && ShowDeleter.isRealFolder($0) }
+            .filter { ShowList.takeMetadata(in: $0).contains { isMarked($0.take) } }
+            .map(\.lastPathComponent).sorted()
+    }
+
+    /// Looks at the marked Takes of the Show at `deviceShow` again, now that `driveShow` may hold their Drive Copies, in Take
+    /// order. A Take not on this Drive stays marked, and so does one with Gaps, until Repair has written its result to the Drive.
+    static func finishMarked(deviceShow: URL, driveShow: URL, skipping: Set<Int> = []) -> [Found] {
+        ShowList.takeMetadata(in: deviceShow).filter { isMarked($0.take) && !skipping.contains($0.take.take) }
+            .sorted { $0.take.take < $1.take.take }
+            .compactMap { deviceTake, metadata in
+                let driveTake = driveShow.appending(path: deviceTake.lastPathComponent, directoryHint: .isDirectory)
+                guard let onDrive = try? TakeMetadata.read(fromTakeFolder: driveTake), isSameTake(metadata, onDrive) else { return nil }
+                return look(at: metadata, deviceTake: deviceTake, driveTake: driveTake, deviceHasTakeJson: true, again: true)
+            }
+    }
+
+    static func isMarked(_ metadata: TakeMetadata) -> Bool { metadata.abandonedCopies.map(Set.init) == Set(mark) }
+
+    /// Whether two Copies' `Take.json` are of one Take: begun at the same time, with the same Stems.
+    private static func isSameTake(_ a: TakeMetadata, _ b: TakeMetadata) -> Bool {
+        a.startedAt == b.startedAt && a.timeReference == b.timeReference && a.usbChannels.map(\.stemFile) == b.usbChannels.map(\.stemFile)
+    }
+
+    /// Finishes the Stems of both Copies, records what each lacks and writes their `Take.json`.
+    /// - Parameter again: a marked Take's later look: nil, with the Device's `Take.json` as it was, when the Drive's can't be
+    ///   written (the Drive went away meanwhile, so what was read of it can't be trusted).
+    private static func look(at metadata: TakeMetadata, deviceTake: URL, driveTake: URL?, deviceHasTakeJson: Bool, again: Bool = false) -> Found? {
+        let fm = FileManager.default
+        var metadata = metadata
 
         // Drive only: a Take.json that doesn't list the stand-ins (the Drive failed before taking that write, and the
         // Device's own was never written) leaves only the `Stand-in <start>` folders to say there were any (#632).
@@ -58,7 +103,7 @@ enum CutOffTake {
         var copies: [(kind: DestinationKind, folder: URL)] = []
         // The Device is a Copy when it has the Take's Take.json or Stems (its Take.json may have failed to write), or
         // holds stand-ins.
-        if deviceMetadata != nil || !standInStarts.isEmpty
+        if deviceHasTakeJson || !standInStarts.isEmpty
             || metadata.usbChannels.contains(where: { fm.fileExists(atPath: deviceTake.appending(path: $0.stemFile).path) }) {
             copies.append((.device, deviceTake))
         } else if (try? fm.contentsOfDirectory(atPath: deviceTake.path).isEmpty) == true {
@@ -90,18 +135,30 @@ enum CutOffTake {
             let stems = metadata.usbChannels.map { Int(finishStem(at: copy.folder.appending(path: $0.stemFile), info: info) ?? 0) }
             lengths[copy.kind] = stems.min() ?? 0
             longest = max(longest, stems.max() ?? 0)
+            // The end the Device lacked when it was looked at alone gives way to the one worked out below from both Copies.
+            if again, copy.kind == .device { metadata.gaps.removeAll { missingEnds(lengths, longest: longest).contains($0) } }
         }
+        // A Drive only Take has no Device Copy to have Gaps in.
+        for gap in missingEnds(lengths, longest: longest) where !metadata.gaps.contains(gap) && (metadata.standIns == nil || gap.copy != .device) {
+            metadata.gaps.append(gap)
+        }
+        // Looked at again when the Drive is back (one the Show was never written to has nothing to look at), and until Repair is done.
+        let waitsForDrive = driveTake == nil && ShowFile.read(from: deviceTake.deletingLastPathComponent())?.driveCopyWritten == true
+        metadata.abandonedCopies = waitsForDrive || (driveTake != nil && !metadata.gaps.isEmpty) ? mark : nil
+        for copy in copies.reversed() {
+            guard (try? metadata.write(to: copy.folder)) == nil, copy.kind == .drive, again else { continue }
+            return nil
+        }
+        let seconds = metadata.sampleRate > 0 ? Double(longest) / Double(metadata.sampleRate) : 0
+        return Found(metadata: metadata, folders: Dictionary(uniqueKeysWithValues: copies.map { ($0.kind, $0.folder) }), endedAt: metadata.startedAt.addingTimeInterval(seconds))
+    }
+
+    /// What each Copy lacks at its end, from its shortest Stem's length and the longest Stem of all.
+    private static func missingEnds(_ lengths: [DestinationKind: Int], longest: Int) -> [TakeMetadata.Gap] {
         let coverage = CopyCoverage(stemLengths: lengths)
         // Where no Copy has every Stem to the longest one's end: within a write of it, that is where the app died, the Take's
         // end and not a loss. Further apart, audio is gone, and every Copy has a Gap up to there.
-        let takeEnd = longest - coverage.end <= writeFrames ? coverage.end : longest
-        // A Drive only Take has no Device Copy to have Gaps in.
-        for gap in coverage.gaps(takeEnd: takeEnd) where !metadata.gaps.contains(gap) && (metadata.standIns == nil || gap.copy != .device) {
-            metadata.gaps.append(gap)
-        }
-        for copy in copies { try? metadata.write(to: copy.folder) }
-        let seconds = metadata.sampleRate > 0 ? Double(longest) / Double(metadata.sampleRate) : 0
-        return Found(metadata: metadata, folders: Dictionary(uniqueKeysWithValues: copies.map { ($0.kind, $0.folder) }), endedAt: metadata.startedAt.addingTimeInterval(seconds))
+        return coverage.gaps(takeEnd: longest - coverage.end <= writeFrames ? coverage.end : longest)
     }
 
     /// Rewrites the Stem's header to cover its whole samples on disk, unless it already does. Returns its frames,

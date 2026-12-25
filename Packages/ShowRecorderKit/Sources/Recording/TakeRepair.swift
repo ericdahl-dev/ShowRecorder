@@ -159,6 +159,10 @@ final class TakeRepair {
             let repairs = await runOffPool { run(copies, metadata, skip) }
             var done = metadata
             done.repairs = repairs
+            // A cut-off Take is marked until this is written to the Drive: one pulled before that leaves the Device's Take.json
+            // as it was, and the Drive's next connection does it again (#1503).
+            let isCutOff = abandoned.isEmpty && CutOffTake.isMarked(metadata)
+            if isCutOff { done.abandonedCopies = nil }
             // Drive only: once the Drive Copy has everything, nothing of the Take stays on the Device.
             // Not off a Device Stop gave up on: its folder isn't removed, so the stand-ins stay named (#664).
             let moved = !keepsStandIns && metadata.standIns != nil && done.outcome(ofCopy: .drive) == .repaired
@@ -170,6 +174,7 @@ final class TakeRepair {
                 // The Device's folder goes only when the Drive has the moved audio; a lone Copy is never removed.
                 let removesDevice = moved && copies.contains { $0.kind == .drive }
                 var driveWritten = false
+                if isCutOff, let drive = copies.first(where: { $0.kind == .drive }), (try? done.write(to: drive.folder)) == nil { return false }
                 for copy in copies where !(removesDevice && copy.kind == .device) {
                     if abandoned.contains(copy.kind) {
                         write(done, copy.folder)
@@ -342,7 +347,9 @@ final class TakeRepair {
             var cutOff: [TakeMetadata.Gap] = []
             if let source, target.kind == .device {
                 let ended = framesHeld(in: target.folder, stems: stems), sourceEnded = framesHeld(in: source.folder, stems: stems)
-                cutOff = gaps.filter { $0.start == ended && $0.end >= sourceEnded }
+                // Filled again after a Drive was pulled partway, the shortest Stem may reach past where the Gap starts (#1503).
+                let again = CutOffTake.isMarked(metadata)
+                cutOff = gaps.filter { ($0.start == ended || again && $0.start < ended) && $0.end >= sourceEnded }
             }
 
             var copied = source != nil

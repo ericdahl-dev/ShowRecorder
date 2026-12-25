@@ -359,6 +359,7 @@ public final class Recorder {
     /// slow enough to be abandoned may be slow now. Every recovered Take with both Copies is queued for Repair, the earlier ones
     /// first; only the Show's latest Take publishes its Copies to the screen.
     public func recoverAbandonedCopies() async {
+        await finishMarkedTakes()
         guard !isRecording, !isStarting, !isFinishing, !isRecoveringAbandoned, !repair.isRunning, let show = currentShow,
               let access = driveFolder() else { return }
         let driveShow = access.folder.appending(path: show.name, directoryHint: .isDirectory)
@@ -367,6 +368,9 @@ public final class Recorder {
             return
         }
         isRecoveringAbandoned = true
+        // Counted like a Show detail edit, so `finishMarkedTakes` waits for it.
+        editsInProgress += 1
+        defer { endEdit() }
         let deviceShow = show.folder, skipping = abandonedThisLaunch[show.name] ?? [], takeCount = show.takeCount
         let found = await runOffPool {
             let found = AbandonedCopyRecovery.finish(deviceShow: deviceShow, driveShow: driveShow, skipping: skipping, upTo: takeCount)
@@ -395,14 +399,68 @@ public final class Recorder {
             access.end()
             return
         }
-        for (index, take) in repairable.enumerated() {
-            let latest = take.metadata.take == currentShow?.takeCount
+        queueRepairs(repairable, holding: access)
+    }
+
+    /// Queues Repair of `takes`, the earlier ones first; only the open Show's latest Take publishes its Copies to the screen.
+    private func queueRepairs(_ takes: [CutOffTake.Found], holding access: DriveAccess) {
+        for (index, take) in takes.enumerated() {
+            let latest = take.metadata.show == currentShow?.name && take.metadata.take == currentShow?.takeCount
             if latest {
                 lastTakeWasDriveOnly = take.metadata.standIns != nil || take.metadata.driveOnly == true
                 lastTakeGeneration += 1
             }
             // Each job holds its own access to the Drive until it is done; the first holds the one taken above.
             repair.enqueue(take.metadata, folders: take.folders, holding: index == 0 ? access : driveFolder(), keepsStandIns: true, publishing: latest)
+        }
+    }
+
+    /// Looks again at the Takes, in any Show, that were cut off and then finished without their Drive, or whose Repair the Drive
+    /// was pulled from, once it is back (#1503): `CutOffTake.finishMarked`, then Repair. The Drive isn't asked for unless a Take
+    /// is marked. Waits for a move, an edit, a check or a Repair under way; does nothing during a Take or a save (the next
+    /// trigger, after it, does). Returns once the Repairs are done.
+    private func finishMarkedTakes() async {
+        guard !isRecording, !isStarting, !isFinishing else { return }
+        let device = deviceFolder, resolve = driveFolder
+        let shows = await runOffPool { CutOffTake.markedShows(in: device) }
+        guard !shows.isEmpty else { return }
+        while isMoving || editsInProgress > 0 || repair.isRunning {
+            if isMoving {
+                await waitWhileMoving()
+            } else if editsInProgress > 0 {
+                await withCheckedContinuation { editWaiters.append($0) }
+            } else {
+                await repair.wait()
+            }
+        }
+        guard !isRecording, !isStarting, !isFinishing else { return }
+        // A move, a delete or another look waits until the Repairs are queued.
+        editsInProgress += 1
+        let skipping = abandonedThisLaunch
+        let (access, found) = await runOffPool { () -> (DriveAccess?, [CutOffTake.Found]) in
+            guard let access = resolve() else { return (nil, []) }
+            return (access, shows.flatMap { show in
+                CutOffTake.finishMarked(
+                    deviceShow: device.appending(path: show, directoryHint: .isDirectory),
+                    driveShow: access.folder.appending(path: show, directoryHint: .isDirectory), skipping: skipping[show] ?? [])
+            })
+        }
+        let repairable = found.filter { !$0.metadata.gaps.isEmpty }
+        // With a Take begun meanwhile the marks stay, for the trigger after it.
+        if let access, !repairable.isEmpty, !isRecording, !isStarting, !isFinishing {
+            queueRepairs(repairable, holding: access)
+        } else {
+            access?.end()
+        }
+        endEdit()
+        guard !found.isEmpty else { return }
+        await repair.wait()
+        // Both Copies' reports say what came of it. `regenerateReports` knows only the open Show, and no Drive before its next Take.
+        guard let allowed = reportJob(skipping: [], whileFinishing: true)?.allowed else { return }
+        for take in found {
+            writeReportsOffMain((take.folders.mapValues {
+                Show(name: take.metadata.show, folder: $0.deletingLastPathComponent(), takeCount: 0)
+            }, allowed))
         }
     }
 
@@ -1972,14 +2030,15 @@ public final class Recorder {
         return nil
     }
 
-    /// Drive only (#630): moves the Drive only Takes of every Show to the Drive, when it is there, outside a Take and once
+    /// Finishes the cut-off Takes that waited for their Drive (`finishMarkedTakes`, #1503), then, with Drive only (#630), moves
+    /// the Drive only Takes of every Show to the Drive, when it is there, outside a Take and once
     /// Repair and the naming of the last Take are done. The App calls it when the Drive folder becomes available; the
     /// Recorder after each Take and when moving is turned on. Calls while one runs wait for it, then find nothing left
     /// to do or what has changed. What came of each Take is in `driveOnlyMoves`.
     public func driveMayHaveConnected() {
         // One waiting trigger takes in any more asked for before it starts.
         // Not while a Device Copy Stop gave up on may still have its writer alive: the mover could move and remove it (#838).
-        guard movesDriveOnlyTakes, !isRecording, !triggerWaiting, !suspectCopies.contains(.device) else { return }
+        guard !isRecording, !triggerWaiting, !suspectCopies.contains(.device) else { return }
         triggerWaiting = true
         let previous = moveTrigger
         moveTrigger = Task { [weak self] in
@@ -1988,6 +2047,8 @@ public final class Recorder {
             guard let self else { return }
             triggerWaiting = false
             guard !isRecording else { return }
+            await finishMarkedTakes()
+            guard movesDriveOnlyTakes else { return }
             await moveDriveOnlyTakes()
         }
     }

@@ -36,6 +36,8 @@ enum AbandonedCopyRecovery {
             guard var metadata = hasDevice ? (try? TakeMetadata.read(fromTakeFolder: deviceTake))
                     : (number <= takeCount ? (try? TakeMetadata.read(fromTakeFolder: driveTake)) : nil),
                   let marked = metadata.abandonedCopies, marked.contains(.drive),
+                  // One that names both Copies is `CutOffTake.finishMarked`'s (#1503).
+                  !(hasDevice && CutOffTake.isMarked(metadata)),
                   fm.fileExists(atPath: driveTake.path) else { continue }
             // The same Take: a Drive that has its own Take.json for this Take number must agree on when it began.
             if let onDrive = try? TakeMetadata.read(fromTakeFolder: driveTake),
