@@ -11,6 +11,8 @@ struct DeleteShowSheet: View {
     var take: Int?
     /// Set with `take` to delete just this channel's file from the Take.
     var channel: Int?
+    /// Set with `channel`: what the file is called in the button and the confirmation (`ChannelDetail.deleteLabel`).
+    var fileLabel = ""
     var deleted: () -> Void = {}
     @Environment(\.dismiss) private var dismiss
     @State private var fromDevice = true
@@ -83,7 +85,7 @@ struct DeleteShowSheet: View {
                     }
                 }
                 Section {
-                    Button(deleting ? "Deleting…" : endsShowFirst ? "End and Delete \(show.name)" : channel != nil ? "Delete channel \(channel ?? 0)'s file" : take.map { "Delete Take \(String(format: "%02d", $0))" } ?? "Delete \(show.name)", role: .destructive) {
+                    Button(deleting ? "Deleting…" : endsShowFirst ? "End and Delete \(show.name)" : channel != nil ? "Delete \(fileLabel)" : take.map { "Delete Take \(String(format: "%02d", $0))" } ?? "Delete \(show.name)", role: .destructive) {
                         confirming = true
                     }
                         .buttonStyle(.borderedProminent)
@@ -111,7 +113,7 @@ struct DeleteShowSheet: View {
     private var footer: String {
         let takes = show.takeCount == 1 ? "1 Take" : "\(show.takeCount) Takes"
         let what: String
-        if let take, let channel { what = "channel \(channel)'s file in Take \(String(format: "%02d", take)) of \(show.name)" }
+        if let take, let channel { what = "\(fileLabel) in Take \(String(format: "%02d", take)) of \(show.name)" }
         else if let take { what = "Take \(String(format: "%02d", take)) of \(show.name)" }
         else { what = "\(show.name) (\(takes))" }
         let names = chosen.sorted { $0.index < $1.index }.map { $0 == .device ? "the Device copy" : "the Drive copy" }
