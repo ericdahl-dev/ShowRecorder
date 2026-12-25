@@ -180,7 +180,7 @@ public enum Soundcheck {
         sequencer: TakeSequencer, mixer: MixerLinkState?, sources: [Source], expectedUSBChannels: Int?, driveChosen: Bool,
         allowance: TakeAllowance? = nil, takeLength: Duration = Soundcheck.takeLength, lastTwo: LastTwoUSBChannels = .inputs,
         progress: (Step.Kind) -> Void = { _ in }, result: (Step) -> Void = { _ in }, mixerName: () -> String? = { nil },
-        readRouting: (() async -> RoutingCheck.Reading)? = nil, routing: (RoutingCheck.Outcome) -> Void = { _ in }
+        readRouting: (() async -> (reading: RoutingCheck.Reading, connection: MixerConnection?))? = nil, routing: (RoutingCheck.Outcome) -> Void = { _ in }
     ) async -> [Step] {
         let recorder = sequencer.recorder
         guard !recorder.isRecording else {
@@ -225,14 +225,14 @@ public enum Soundcheck {
         var report: RoutingCheck.Report?
         var routingNotChecked: String?
         if let readRouting, !recorder.isRecording {
-            let (reading, readOn) = await RoutingCheck.read(readRouting, mixerName: mixerName)
+            let (reading, connection) = await RoutingCheck.read(readRouting, mixerName: mixerName)
             let names = RoutingCheck.names(from: sources)
             let withSignal = signal?.usbChannelsWithSignal
             routingNotChecked = RoutingCheck.notCheckedMessage(reading)
             report = RoutingCheck.check(reading, lastTwo: lastTwo, names: names, localInputs: RoutingCheck.localInputs(of: mixer), withSignal: withSignal)
             routing(RoutingCheck.Outcome(reading: reading, report: report,
                                          signalRows: RoutingCheck.signalRows(usbChannelCount: recorder.usbChannelCount, names: names, withSignal: withSignal),
-                                         mixer: readOn))
+                                         connection: connection))
         }
         let channelsStep = judgeChannels(usbChannelCount: recorder.usbChannelCount, expected: expectedUSBChannels, signal: signal, routing: report,
                                          routingNotChecked: routingNotChecked)

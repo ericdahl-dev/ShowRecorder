@@ -1181,7 +1181,7 @@ final class RecordScreenModel {
             expectedUSBChannels: mixer.capabilities?.usbChannelCount, driveChosen: drive.status != .notChosen,
             allowance: currentAllowance(), lastTwo: routingLastTwo, progress: progress, result: result,
             mixerName: { [weak self] in self?.linkedMixer },
-            readRouting: offersRoutingCheck ? { [weak self] in await self?.readUSBRouting() ?? .notOffered } : nil, routing: routing)
+            readRouting: offersRoutingCheck ? { [weak self] in await self?.readUSBRouting() ?? (.notOffered, nil) } : nil, routing: routing)
     }
 
     // MARK: Routing check (#1400)
@@ -1196,23 +1196,24 @@ final class RecordScreenModel {
     /// for the WING and every other Mixer. A named ShowKit accessor would say this outright (a follow-up).
     var usbRoutingControl: (any USBRoutingControl)? { mixer.gainControl as? any USBRoutingControl }
 
-    /// The linked Mixer's USB routing as the routing check reads it. Never during a Take.
-    func readUSBRouting() async -> RoutingCheck.Reading {
-        guard !recorder.isRecording else { return .unreadable("A Take is running. Stop it first.") }
+    /// The linked Mixer's USB routing as the routing check reads it, with the connection it was read on. Never during a Take.
+    func readUSBRouting() async -> (reading: RoutingCheck.Reading, connection: MixerConnection?) {
+        guard !recorder.isRecording else { return (.unreadable("A Take is running. Stop it first."), nil) }
         // No control: still deciding, or several Mixers of this kind and none picked as the USB one (#1018), is its own
         // reading, never "can't read this Mixer".
-        guard let control = usbRoutingControl else { return RoutingCheck.readingWithoutControl(usbMixerUnsure: mixer.usbMixerUnsure) }
+        guard let control = usbRoutingControl else { return (RoutingCheck.readingWithoutControl(usbMixerUnsure: mixer.usbMixerUnsure, state: mixer.state), nil) }
         do throws(MixerLinkProblem) {
-            return .routing(try await control.usbRouting())
+            let (routing, connection) = try await control.readUSBRouting()
+            return (.routing(routing), connection)
         } catch {
-            return .unreadable(MixerLinkWording.text(for: error))
+            return (.unreadable(MixerLinkWording.text(for: error)), nil)
         }
     }
 
     /// The routing check read again: opened on its own (from auto-gain's "Check the Mixer's USB routing"), with no test
     /// Take and so no signal; or after "Set it up for recording" or Undo, keeping the signal the Soundcheck's Take had.
     func routingCheckNow(keepingSignalOf earlier: RoutingCheck.Outcome? = nil) async -> RoutingCheck.Outcome {
-        let (reading, readOn) = await RoutingCheck.read({ await readUSBRouting() }, mixerName: { linkedMixer })
+        let (reading, connection) = await RoutingCheck.read({ await readUSBRouting() }, mixerName: { linkedMixer })
         let names = RoutingCheck.names(from: linkedSources)
         let rows = earlier?.signalRows ?? []
         let withSignal = rows.contains { $0.hadSignal != nil } ? Set(rows.filter { $0.hadSignal == true }.map(\.usbChannel)) : nil
@@ -1221,7 +1222,7 @@ final class RecordScreenModel {
             report: RoutingCheck.check(reading, lastTwo: routingLastTwo, names: names, localInputs: RoutingCheck.localInputs(of: mixer.state),
                                        withSignal: withSignal),
             signalRows: RoutingCheck.signalRows(usbChannelCount: recorder.usbChannelCount, names: names, withSignal: withSignal),
-            mixer: readOn)
+            connection: connection)
     }
 
     /// "Set it up for recording" and its Undo (#1400), kept here so closing the routing check loses nothing.
@@ -1356,16 +1357,26 @@ final class RecordScreenModel {
             guard let self else { return false }
             return RoutingFix.takeUnderWay(isRecording: recorder.isRecording, isStarting: recorder.isStarting, startRequested: startRequested)
         }
-        routingFix.mixerName = { [weak self] in self?.linkedMixer }
         routingFix.read = { [weak self] in
-            guard let control = self?.usbRoutingControl else { throw MixerLinkProblem.other("The Mixer Link is down.") }
-            return try await control.usbRouting()
+            guard let control = self?.usbRoutingControl else { throw MixerLinkProblem.other(RoutingCheck.cantBeReached) }
+            return try await control.readUSBRouting()
         }
-        routingFix.write = { [weak self] routing in
-            guard let control = self?.usbRoutingControl else { throw MixerLinkProblem.other("The Mixer Link is down.") }
-            return try await control.setUSBRouting(routing)
+        routingFix.write = { [weak self] routing, connection in
+            guard let self, let control = usbRoutingControl else {
+                throw RoutingFix.NotWritten(reason: MixerLinkProblem.other(RoutingCheck.cantBeReached))
+            }
+            // ShowKit refuses another family's routing too, but its error doesn't say that nothing was written.
+            switch (routing, mixer.family) {
+            case (.xAir, .xAir), (.x32, .x32): break
+            case (.xAir, _): throw RoutingFix.NotWritten(reason: MixerLinkProblem.other("An X Air routing can't be written to an X32."))
+            case (.x32, _): throw RoutingFix.NotWritten(reason: MixerLinkProblem.other("An X32 routing can't be written to an X Air."))
+            }
+            return try await control.setUSBRouting(routing, on: connection)
         }
-        routingFix.describe = { error in (error as? MixerLinkProblem).map { MixerLinkWording.text(for: $0) } ?? error.localizedDescription }
+        routingFix.describe = { error in
+            if case .other(let text)? = error as? MixerLinkProblem { return text }
+            return (error as? MixerLinkProblem).map { MixerLinkWording.text(for: $0) } ?? error.localizedDescription
+        }
         pro.readyFamily = { [weak self] in self?.licenseFamily }
         followTakes()
         sequencer.didGetReady = { [unowned self] device in
