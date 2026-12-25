@@ -1,7 +1,7 @@
 import MixerLink
 
 /// The routing check's ties to the Mixer Link (#1400): names, the model, and the recording guide. Apart from
-/// RoutingCheck.swift, whose judges need only ShowKit's `USBSendRouting` and so also build on Linux.
+/// RoutingCheck.swift, whose judges need only ShowKit's `USBSendRouting`.
 extension RoutingCheck {
     /// USB Channel to the name the Mixer gives what it carries (as shown, `displayName`, #1386), only where the Mixer named it: a channel with no name
     /// would read "Ch 1 USB 01".
@@ -16,14 +16,22 @@ extension RoutingCheck {
 
     /// The reading when there is no routing control (`usbRoutingControl` nil): the Mixer Link's USB check still
     /// deciding, or several Mixers of the linked one's kind and none picked (#1018), are their own cases, because the
-    /// routing can be read once the Mixer is picked. Anything else is a Mixer ShowRecorder can't read.
-    public static func readingWithoutControl(usbMixerUnsure: USBMixerCheck?) -> Reading {
+    /// routing can be read once the Mixer is picked. With the Link down or connecting, the Mixer can't be reached. Anything
+    /// else is a Mixer ShowRecorder can't read.
+    public static func readingWithoutControl(usbMixerUnsure: USBMixerCheck?, state: MixerLinkState?) -> Reading {
         switch usbMixerUnsure {
         case .checking: .checkingOtherMixers
         case .several(let found): .mixerUnsure(count: found.count)
-        case .onlyOne, nil: .notOffered
+        case .onlyOne, nil:
+            switch state {
+            case .down, .connecting: .unreadable(cantBeReached)
+            case .linked, .otherMixer, .notLinked, nil: .notOffered
+            }
         }
     }
+
+    /// Said wherever the Mixer Link is down: here, and by a set up or an Undo.
+    public static let cantBeReached = "The Mixer can't be reached right now."
 
     /// The model the linked Mixer names itself ("XR18", "M32R"); nil unless linked.
     public static func model(of state: MixerLinkState?) -> String? {

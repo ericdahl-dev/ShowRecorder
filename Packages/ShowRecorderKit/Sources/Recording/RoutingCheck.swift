@@ -286,33 +286,34 @@ public enum RoutingCheck {
     }
 
     /// What the Soundcheck hands the screen: the routing as read, its report when there is one, each USB Channel's
-    /// signal for when there isn't, and the Mixer the routing was read on, so nothing is written to another one.
+    /// signal for when there isn't, and the connection the routing was read on, so nothing is written on another one.
     public struct Outcome: Equatable, Sendable {
         public var reading: Reading
         public var report: Report?
         public var signalRows: [SignalRow]
-        /// The linked Mixer when the routing was read ("FOH · XR18"); nil when none was.
-        public var mixer: String?
+        /// The Mixer connection the routing was read on; nil when no routing was read.
+        public var connection: MixerConnection?
 
-        public init(reading: Reading, report: Report?, signalRows: [SignalRow], mixer: String? = nil) {
+        public init(reading: Reading, report: Report?, signalRows: [SignalRow], connection: MixerConnection? = nil) {
             self.reading = reading
             self.report = report
             self.signalRows = signalRows
-            self.mixer = mixer
+            self.connection = connection
         }
     }
 
     static let linkMovedDuringRead = "The Mixer Link moved to another Mixer while the routing was being read. Run the check again."
 
-    /// Reads the routing and names the Mixer it came from. A Mixer Link that moves to another Mixer during the read
+    /// Reads the routing, with the connection it was read on. A Mixer Link that moves to another Mixer during the read
     /// gives no routing: it can't be told which Mixer answered.
     @MainActor
-    public static func read(_ read: () async -> Reading, mixerName: () -> String?) async -> (reading: Reading, mixer: String?) {
+    public static func read(
+        _ read: () async -> (reading: Reading, connection: MixerConnection?), mixerName: () -> String?
+    ) async -> (reading: Reading, connection: MixerConnection?) {
         let before = mixerName()
-        let reading = await read()
-        let after = mixerName()
-        guard before == after else { return (.unreadable(linkMovedDuringRead), after) }
-        return (reading, after)
+        let result = await read()
+        guard before == mixerName() else { return (.unreadable(linkMovedDuringRead), nil) }
+        return result
     }
 
     /// The all-clear, only for a fine routing with no notes: with notes it would say more than the check found.
