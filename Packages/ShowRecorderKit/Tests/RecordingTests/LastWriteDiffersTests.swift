@@ -154,6 +154,41 @@ struct LastWriteDiffersTests {
         #expect(base.check(show) != .passed)
     }
 
+    /// Whether the `Take.json` in `folder` can be replaced; its Stems can be written either way.
+    nonisolated func allowTakeJson(_ allowed: Bool, in folder: URL) throws {
+        let json = folder.appending(path: TakeMetadata.fileName).path
+        try FileManager.default.setAttributes([.posixPermissions: allowed ? 0o644 : 0o444], ofItemAtPath: json)
+        try FileManager.default.setAttributes([.posixPermissions: allowed ? 0o755 : 0o555], ofItemAtPath: folder.path)
+    }
+
+    @Test("While the Device's Take.json still says the Take is to be looked at again, the last write is left as it was")
+    func deviceResultNotWritten() async throws {
+        let end = 12_000
+        let (show, folders) = try cut.cutOffTake(rate: 48_000, device: [end + block, end / 2], drive: [end, end])
+        let device = try #require(folders[.device]), drive = try #require(folders[.drive])
+        let found = try #require(CutOffTake.finish(deviceShow: show.folder, driveShow: show.driveFolder, lastTakeEndedAt: nil))
+        let repair = TakeRepair(freeSpace: { _ in .max }, run: { copies, metadata, skip in
+            let repairs = TakeRepair.fill(copies: copies, metadata: metadata, skip: skip)
+            try? self.allowTakeJson(false, in: device)
+            return repairs
+        })
+        repair.enqueue(found.metadata, folders: found.folders, holding: nil, keepsStandIns: true)
+        await repair.wait()
+        try allowTakeJson(true, in: device)
+        #expect(try CutOffTake.isMarked(base.late.take(device)))
+        #expect(try cut.isWhole(drive, frames: end, channels: [1, 1]))
+    }
+
+    @Test("Only a write is evened out: Stems further apart are left as they are")
+    func moreThanAWrite() throws {
+        let end = 12_000
+        let (_, folders) = try cut.cutOffTake(rate: 48_000, device: [end + block + 1, end], drive: [end, end + block])
+        let device = try #require(folders[.device]), drive = try #require(folders[.drive])
+        CutOffTake.evenLastWrite(of: try base.late.take(device), in: [device, drive])
+        #expect(try [frames(device, 0), frames(drive, 0)] == [end + block + 1, end])
+        #expect(try [frames(device, 1), frames(drive, 1)] == [end + block, end + block])
+    }
+
     @Test("A Repair whose result the Drive didn't take is done again, and still never writes over the Device's audio")
     func resultNotWritten() async throws {
         let end = 24_000
@@ -161,17 +196,12 @@ struct LastWriteDiffersTests {
         let device = try #require(folders[.device]), drive = try #require(folders[.drive])
         // A Drive that lost power: the end of its first Stem was never written.
         try base.write(base.silence(end / 4), at: end * 3 / 4, of: drive, stem: 0)
-        let json = drive.appending(path: TakeMetadata.fileName).path
-        func allowWriting(_ allowed: Bool) throws {
-            try FileManager.default.setAttributes([.posixPermissions: allowed ? 0o644 : 0o444], ofItemAtPath: json)
-            try FileManager.default.setAttributes([.posixPermissions: allowed ? 0o755 : 0o555], ofItemAtPath: drive.path)
-        }
-        try allowWriting(false)
+        try allowTakeJson(false, in: drive)
         let plug = LateDriveTests.Plug(folder: cut.drive)
         plug.connect()
         let recorder = await base.late.launch(plug)
         #expect(try CutOffTake.isMarked(base.late.take(device)), "it waits to be done again")
-        try allowWriting(true)
+        try allowTakeJson(true, in: drive)
         await base.late.connect(plug, recorder)
 
         #expect(try outcome(folders, .device) == .repaired)
