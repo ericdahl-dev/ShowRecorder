@@ -1201,7 +1201,7 @@ final class RecordScreenModel {
         guard !recorder.isRecording else { return (.unreadable("A Take is running. Stop it first."), nil) }
         // No control: still deciding, or several Mixers of this kind and none picked as the USB one (#1018), is its own
         // reading, never "can't read this Mixer".
-        guard let control = usbRoutingControl else { return (RoutingCheck.readingWithoutControl(usbMixerUnsure: mixer.usbMixerUnsure), nil) }
+        guard let control = usbRoutingControl else { return (RoutingCheck.readingWithoutControl(usbMixerUnsure: mixer.usbMixerUnsure, state: mixer.state), nil) }
         do throws(MixerLinkProblem) {
             let (routing, connection) = try await control.readUSBRouting()
             return (.routing(routing), connection)

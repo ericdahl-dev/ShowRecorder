@@ -53,6 +53,8 @@ public final class RoutingFix {
     public var canUndo: Bool { snapshot != nil }
     /// Whether the screen has an Undo or a message to show, also while the Mixer's routing can't be read.
     public var hasUndoOrMessage: Bool { canUndo || message != nil }
+    /// Whether the screen, opened again, reads the Mixer again.
+    public var readsAgainWhenOpened: Bool { false }
 
     /// What Undo needs, saved as one: the routing before the first set up, the connection it was read on, never replaced on
     /// its own, and every whole standard routing written over it since: a write that landed only partly leaves some of each.
@@ -88,6 +90,8 @@ public final class RoutingFix {
 
         /// The Mixer, as it named itself on that connection: "FOH (XR18)".
         public var mixer: String { connection.identity.nameAndModel }
+        /// What a sheet that opens again asks first.
+        public var question: String? { nil }
         /// The changes in plain words, as the confirm sheet shows them.
         public var lines: [String] { RoutingFix.changeLines(changes, from: current) }
         public var id: String { lines.joined(separator: "\n") }

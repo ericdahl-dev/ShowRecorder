@@ -77,10 +77,23 @@ struct RoutingSoundcheckTests {
 
     @Test("Without the routing control, the reading says why: still looking for other Mixers, several of them, or a Mixer it can't read")
     func readingWithoutControl() {
-        #expect(RoutingCheck.readingWithoutControl(usbMixerUnsure: .checking) == .checkingOtherMixers)
-        #expect(RoutingCheck.readingWithoutControl(usbMixerUnsure: .several(Self.twoXR18s)) == .mixerUnsure(count: 2))
-        #expect(RoutingCheck.readingWithoutControl(usbMixerUnsure: nil) == .notOffered)
-        #expect(RoutingCheck.readingWithoutControl(usbMixerUnsure: .onlyOne) == .notOffered)
+        let linked = MixerLinkState.linked(Self.twoXR18s[0].identity, path: .unbound)
+        #expect(RoutingCheck.readingWithoutControl(usbMixerUnsure: .checking, state: linked) == .checkingOtherMixers)
+        #expect(RoutingCheck.readingWithoutControl(usbMixerUnsure: .several(Self.twoXR18s), state: linked) == .mixerUnsure(count: 2))
+        #expect(RoutingCheck.readingWithoutControl(usbMixerUnsure: nil, state: linked) == .notOffered)
+        #expect(RoutingCheck.readingWithoutControl(usbMixerUnsure: .onlyOne, state: linked) == .notOffered)
+        #expect(RoutingCheck.readingWithoutControl(usbMixerUnsure: nil, state: .otherMixer(Self.twoXR18s[0].identity)) == .notOffered)
+        #expect(RoutingCheck.readingWithoutControl(usbMixerUnsure: nil, state: nil) == .notOffered)
+    }
+
+    @Test("With the Mixer Link down or connecting, the reading says the Mixer can't be reached, not that ShowRecorder can't read it", arguments: [
+        MixerLinkState.down(.noReply(host: "10.0.0.20")), .connecting(host: "10.0.0.20"),
+    ])
+    func readingWhileTheLinkIsDown(state: MixerLinkState) {
+        #expect(RoutingCheck.readingWithoutControl(usbMixerUnsure: nil, state: state) == .unreadable("The Mixer can't be reached right now."))
+        // Several Mixers, or still looking, come first.
+        #expect(RoutingCheck.readingWithoutControl(usbMixerUnsure: .checking, state: state) == .checkingOtherMixers)
+        #expect(RoutingCheck.readingWithoutControl(usbMixerUnsure: .several(Self.twoXR18s), state: state) == .mixerUnsure(count: 2))
     }
 
     @Test("The screen says why the routing wasn't read, in auto-gain's words where the Mixer could be picked")

@@ -234,6 +234,9 @@ struct RoutingFixTests {
         // The sheet opens again over the message, so it says why itself; one opened from the button doesn't.
         #expect(again.reason == Self.reconnected)
         #expect(mixer.confirmed().reason == nil)
+        // Another Mixer can have the same name, so it asks; one opened from the button doesn't.
+        #expect(again.question == "Is FOH (XR18) the Mixer to set up?")
+        #expect(mixer.confirmed().question == nil)
         await fix.setUp(again, lastTwo: .inputs)
         #expect(mixer.written.count == 1)
     }
@@ -304,6 +307,7 @@ struct RoutingFixTests {
         #expect(fix.message == "The routing on the Mixer changed since the check. Nothing was written: confirm the changes as they are now.")
         let again = try #require(fix.reconfirm)
         #expect(again.reason == fix.message)
+        #expect(again.question == nil, "the same connection: nothing to ask about the Mixer")
         #expect(again.lines == ["USB 3: Bus 1 → Ch 3"])
         #expect(again.connection == mixer.connection)
         await fix.setUp(again, lastTwo: .inputs)
@@ -491,7 +495,7 @@ struct RoutingFixTests {
         #expect(mixer.written.isEmpty)
         #expect(fix.undoConfirmation == nil)
         #expect(fix.canUndo)
-        #expect(fix.message == "The Mixer Link is on \(named). Undo is for FOH (XR18), firmware 1.22. Nothing was written. Connect to the Mixer you set up, then tap Undo again.")
+        #expect(fix.message == "Nothing was written. The Mixer Link is on \(named). Undo is for FOH (XR18), firmware 1.22. Connect to the Mixer you set up, then tap Undo again.")
     }
 
     @Test("A partial set up, then a reconnect: every USB Channel is as it was or as written, so Undo works")
@@ -532,7 +536,7 @@ struct RoutingFixTests {
         #expect(!fix.canUndo)
     }
 
-    static let changed = "changed since the set-up, or this is another Mixer. Nothing was written. Check the Mixer Link is on the right Mixer. If it is, change the routing on the Mixer itself."
+    static let changed = "changed since the set-up, or this is another Mixer. Check the Mixer Link is on the right Mixer. If it is, change the routing on the Mixer itself."
 
     @Test("A route changed by hand to something else, then a reconnect: Undo refuses, writes nothing and stays")
     func changedByHandThenReconnect() async {
@@ -544,12 +548,12 @@ struct RoutingFixTests {
         edited.sends[5] = .init(source: 26, tap: 0)
         mixer.routing = .xAir(edited)
         await fix.undo()
-        #expect(fix.message == "USB 5 was \(Self.changed)")
+        #expect(fix.message == "Nothing was written. USB 5 was \(Self.changed)")
         // The tap alone counts too.
         edited.sends[6]?.tap = 2
         mixer.routing = .xAir(edited)
         await fix.undo()
-        #expect(fix.message == "USB 5-6 were \(Self.changed)")
+        #expect(fix.message == "Nothing was written. USB 5-6 were \(Self.changed)")
         #expect(mixer.written.isEmpty)
         #expect(fix.undoConfirmation == nil)
         #expect(fix.canUndo)
@@ -714,7 +718,7 @@ struct RoutingFixTests {
         #expect(mixer.reads == reads)
         #expect(fix.canUndo)
         #expect(fix.undoConfirmation == nil)
-        #expect(fix.message == "Couldn't put it back: No reply from 10.0.0.9. Some of it may have been written. Tap Undo to try again.")
+        #expect(fix.message == "Couldn't put it back, and some of it may have been written. No reply from 10.0.0.9. Tap Undo to try again.")
         // Nor does a read that fails after the reconnect change anything.
         mixer.fails = false
         mixer.readFails = true
@@ -733,9 +737,28 @@ struct RoutingFixTests {
         fix.write = { _, _ in throw RoutingFix.NotWritten(reason: NoReply()) }
         fix.describe = { $0 is NoReply ? "The Mixer Link is down" : "Another error" }
         await fix.undo()
-        #expect(fix.message == "Couldn't put it back: The Mixer Link is down. Nothing was written.")
+        #expect(fix.message == "Couldn't put it back. Nothing was written. The Mixer Link is down. Tap Undo to try again.")
         #expect(fix.canUndo)
         #expect(fix.hasUndoOrMessage)
+    }
+
+    @Test("Opened again, the routing check reads the Mixer again when there is an Undo or a message, but not during a Take or a write")
+    func readsAgainWhenOpened() async {
+        let mixer = FakeMixer(Self.mainMix)
+        let fix = mixer.fix()
+        #expect(!fix.readsAgainWhenOpened)
+        var whileWriting: Bool?
+        mixer.duringWrite = { whileWriting = $0.readsAgainWhenOpened }
+        await fix.setUp(mixer.confirmed(), lastTwo: .inputs)
+        #expect(whileWriting == false)
+        #expect(fix.readsAgainWhenOpened)
+        mixer.recording = true
+        #expect(!fix.readsAgainWhenOpened)
+        mixer.recording = false
+        // The Undo is done, its message is still there.
+        await fix.undo()
+        #expect(!fix.canUndo)
+        #expect(fix.readsAgainWhenOpened)
     }
 
     // MARK: The X32's user outs and ins
@@ -784,6 +807,6 @@ struct RoutingFixTests {
         await fix.undo()
         #expect(mixer.written.isEmpty)
         #expect(fix.canUndo)
-        #expect(fix.message == "USB 25-32 were \(Self.changed)")
+        #expect(fix.message == "Nothing was written. USB 25-32 were \(Self.changed)")
     }
 }
