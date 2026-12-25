@@ -182,11 +182,22 @@ enum CutOffTake {
                 return stems.contains { TakeRepair.holdsAudio(folder.appending(path: $0), in: part) }
             }
         }
+        // A Stem that ends in silence may be one whose end was never saved, so nothing here can be trusted to be whole. 64
+        // frames: live audio has noise in them, and an unsaved end can be short.
+        lazy var endsInSilence = copies.contains { copy in
+            zip(stems, copy.frames).contains { stem, end in
+                end > 0 && !TakeRepair.holdsAudio(copy.folder.appending(path: stem), in: max(0, end - 64)..<end)
+            }
+        }
         var lost: [Range<Int>] = []
         for gap in metadata.gaps where gap.copy == .device {
             for other in metadata.gaps where other.copy == .drive {
                 let range = (gap.start..<gap.end).clamped(to: other.start..<other.end)
                 guard !range.isEmpty else { continue }
+                if endsInSilence {
+                    lost.append(range)
+                    continue
+                }
                 let holding = copies.filter { copy in copy.frames.contains { $0 >= range.upperBound } && holdsAudio(copy.folder, range) }
                 if stems.indices.contains(where: { stem in !holding.contains { $0.frames[stem] >= range.upperBound } }) { lost.append(range) }
             }
