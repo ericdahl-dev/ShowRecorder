@@ -115,6 +115,7 @@ enum CutOffTake {
             sampleRate: metadata.sampleRate, description: "", originator: "ShowRecorder",
             timeReference: metadata.timeReference, originationDate: metadata.startedAt)
         var lengths: [DestinationKind: Int] = [:]
+        var stemFrames: [DestinationKind: [Int]] = [:]
         var longest = 0
         for copy in copies {
             // Drive only: the Device holds stand-ins, each in its own folder from its own Take frame, not a Copy.
@@ -133,6 +134,7 @@ enum CutOffTake {
                 continue
             }
             let stems = metadata.usbChannels.map { Int(finishStem(at: copy.folder.appending(path: $0.stemFile), info: info) ?? 0) }
+            stemFrames[copy.kind] = stems
             lengths[copy.kind] = stems.min() ?? 0
             longest = max(longest, stems.max() ?? 0)
             // The end the Device lacked when it was looked at alone gives way to the one worked out below from both Copies.
@@ -141,6 +143,13 @@ enum CutOffTake {
         // A Drive only Take has no Device Copy to have Gaps in.
         for gap in missingEnds(lengths, longest: longest) where !metadata.gaps.contains(gap) && (metadata.standIns == nil || gap.copy != .device) {
             metadata.gaps.append(gap)
+        }
+        if let driveTake, let onDevice = stemFrames[.device], let onDrive = stemFrames[.drive] {
+            // Said before Repair starts: one cut short may leave silence in a Stem, which then looks as if it had the audio.
+            let lost = lostGaps(metadata, in: [(.device, deviceTake, onDevice), (.drive, driveTake, onDrive)])
+            for gap in lost where !metadata.repairs.contains(where: { $0.copy == gap.copy && $0.start == gap.start && $0.end == gap.end }) {
+                metadata.repairs.append(.init(copy: gap.copy, start: gap.start, end: gap.end, outcome: .failed))
+            }
         }
         // Looked at again when the Drive is back (one the Show was never written to has nothing to look at), and until Repair is done.
         let waitsForDrive = driveTake == nil && ShowFile.read(from: deviceTake.deletingLastPathComponent())?.driveCopyWritten == true
@@ -159,6 +168,41 @@ enum CutOffTake {
         // Where no Copy has every Stem to the longest one's end: within a write of it, that is where the app died, the Take's
         // end and not a loss. Further apart, audio is gone, and every Copy has a Gap up to there.
         return coverage.gaps(takeEnd: longest - coverage.end <= writeFrames ? coverage.end : longest)
+    }
+
+    /// The Gaps with audio neither Copy has: where both have one, and some Stem has the audio in neither (#1504). Each Copy may
+    /// still have the Stems the other lacks, which is no loss. A Copy silent in every Stem there has none of them: a Gap
+    /// is held as silence. `frames` are its Stems' lengths.
+    private static func lostGaps(_ metadata: TakeMetadata, in copies: [(kind: DestinationKind, folder: URL, frames: [Int])]) -> [TakeMetadata.Gap] {
+        let stems = metadata.usbChannels.map(\.stemFile)
+        func holdsAudio(_ folder: URL, _ range: Range<Int>) -> Bool {
+            // A second or so of every Stem at a time, so a silent channel isn't read to its end while another has audio.
+            stride(from: range.lowerBound, to: range.upperBound, by: 48_000).contains { start in
+                let part = start..<min(start + 48_000, range.upperBound)
+                return stems.contains { TakeRepair.holdsAudio(folder.appending(path: $0), in: part) }
+            }
+        }
+        // A Stem that ends in silence may be one whose end was never saved, so nothing here can be trusted to be whole. 64
+        // frames: live audio has noise in them, and an unsaved end can be short.
+        lazy var endsInSilence = copies.contains { copy in
+            zip(stems, copy.frames).contains { stem, end in
+                end > 0 && !TakeRepair.holdsAudio(copy.folder.appending(path: stem), in: max(0, end - 64)..<end)
+            }
+        }
+        var lost: [Range<Int>] = []
+        for gap in metadata.gaps where gap.copy == .device {
+            for other in metadata.gaps where other.copy == .drive {
+                let range = (gap.start..<gap.end).clamped(to: other.start..<other.end)
+                guard !range.isEmpty else { continue }
+                if endsInSilence {
+                    lost.append(range)
+                    continue
+                }
+                let holding = copies.filter { copy in copy.frames.contains { $0 >= range.upperBound } && holdsAudio(copy.folder, range) }
+                if stems.indices.contains(where: { stem in !holding.contains { $0.frames[stem] >= range.upperBound } }) { lost.append(range) }
+            }
+        }
+        return metadata.gaps.filter { gap in lost.contains { $0.overlaps(gap.start..<gap.end) } }
     }
 
     /// Rewrites the Stem's header to cover its whole samples on disk, unless it already does. Returns its frames,
