@@ -277,6 +277,29 @@ struct LateDriveTests {
         #expect(try cut.isWhole(device, frames: rate, channels: [1, 1]))
     }
 
+    @Test("Silence inside a longer Stem's audio on the Device is never filled: the Drive may hold stale data there", arguments: [false, true])
+    func gatedSilenceIsKept(late: Bool) async throws {
+        let rate = 48_000, end = rate * 10, gated = rate * 4..<rate * 8
+        // Channel 2 stopped at 2 s. Channel 1 was silent from 4 to 8 s, where the Drive holds something else.
+        let (show, folders) = try cut.cutOffTake(rate: rate, device: [end, rate * 2], drive: [end, end])
+        let device = try #require(folders[.device]), stem = device.appending(path: cut.stemFile(0))
+        let writer = try StemWriter.reopen(url: stem)
+        try [Float](repeating: 0, count: gated.count).withUnsafeBufferPointer { try writer.overwrite($0, atFrame: UInt64(gated.lowerBound)) }
+        try writer.finalize()
+        let before = try StemWriter.readSamples(url: stem, frames: 0..<end)
+        let plug = Plug(folder: cut.drive)
+        if !late { plug.connect() }
+        let recorder = await launch(plug)
+        if late { await connect(plug, recorder) }
+
+        #expect(try take(device).gaps == [.init(copy: .device, start: rate * 2, end: end)])
+        let after = try StemWriter.readSamples(url: stem, frames: 0..<end)
+        #expect(after[gated].allSatisfy { $0 == 0 }, "the Drive's data was written over the silence")
+        let isUnchanged = after == before
+        #expect(isUnchanged)
+        #expect(CopyCheck.verify(show: show.name, device: cut.device, drive: cut.drive) != .passed)
+    }
+
     @Test("Silence the Device had a Gap for, filled only in part before the Drive was pulled, is filled to its end")
     func pulledPartwayThroughSilence() async throws {
         let end = 144_000, silent = 48_000..<144_000
