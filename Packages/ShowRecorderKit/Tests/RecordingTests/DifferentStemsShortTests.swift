@@ -74,18 +74,6 @@ struct DifferentStemsShortTests {
         }
     }
 
-    @Test("A channel that was silent isn't taken for lost audio")
-    func silentChannel() async throws {
-        let rate = 48_000
-        let (show, folders) = try cut.cutOffTake(rate: rate, device: [rate, rate, rate / 2], drive: [rate / 2, rate / 2, rate])
-        try write(silence(rate), at: 0, of: try #require(folders[.device]), stem: 0)
-        try write(silence(rate / 2), at: 0, of: try #require(folders[.drive]), stem: 0)
-        let recorder = await repair(late: false)
-        #expect(recorder.copies[.device] == .repaired)
-        #expect(recorder.copies[.drive] == .repaired)
-        #expect(check(show) == .passed)
-    }
-
     /// How far a Repair had got when the Drive was pulled.
     enum Progress: CaseIterable, Sendable { case nothing, partOfTheDevice, theDevice, both }
 
@@ -119,6 +107,30 @@ struct DifferentStemsShortTests {
             #expect(recorder.copies[.drive] == .repairFailed)
             for folder in folders.values { #expect(try test.cut.isWhole(folder, frames: end, channels: [1, 1])) }
         }
+    }
+
+    @Test("A Stem that ends in zeros may be one whose end was never saved: both say Repair failed, however few the zeros",
+          arguments: [DestinationKind.device, .drive], [12_000, 500])
+    func endNeverSaved(torn: DestinationKind, zeros: Int) async throws {
+        let rate = 48_000
+        let (show, folders) = try cut.cutOffTake(rate: rate, device: [rate, rate / 2], drive: [rate / 2, rate])
+        try write(silence(zeros), at: rate - zeros, of: try #require(folders[torn]), stem: torn == .device ? 0 : 1)
+        let recorder = await repair(late: false)
+        #expect(recorder.copies[.device] == .repairFailed)
+        #expect(recorder.copies[.drive] == .repairFailed)
+        #expect(check(show) != .passed)
+    }
+
+    @Test("A silent channel looks the same as an end that was never saved, so both still say Repair failed")
+    func silentChannel() async throws {
+        let rate = 48_000
+        let (show, folders) = try cut.cutOffTake(rate: rate, device: [rate, rate, rate / 2], drive: [rate / 2, rate / 2, rate])
+        try write(silence(rate), at: 0, of: try #require(folders[.device]), stem: 0)
+        try write(silence(rate / 2), at: 0, of: try #require(folders[.drive]), stem: 0)
+        let recorder = await repair(late: false)
+        #expect(recorder.copies[.device] == .repairFailed)
+        #expect(recorder.copies[.drive] == .repairFailed)
+        #expect(check(show) != .passed)
     }
 
     @Test("Silence a Repair cut short had written for lost audio is never taken for the audio", arguments: [false, true])
