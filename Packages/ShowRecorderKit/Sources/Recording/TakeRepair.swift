@@ -279,10 +279,10 @@ final class TakeRepair {
         }
     }
 
-    /// Whether the Stem holds anything but silence in `gap`, read a second or so at a time.
-    nonisolated private static func holdsAudio(_ url: URL, in gap: TakeMetadata.Gap) -> Bool {
-        let end = min(gap.end, framesOnDisk(url))
-        return stride(from: gap.start, to: end, by: 48_000).contains { start in
+    /// Whether the Stem holds anything but silence in `range`, read a second or so at a time.
+    nonisolated static func holdsAudio(_ url: URL, in range: Range<Int>) -> Bool {
+        let end = min(range.upperBound, framesOnDisk(url))
+        return stride(from: range.lowerBound, to: end, by: 48_000).contains { start in
             ((try? StemWriter.readSamples(url: url, frames: start..<min(start + 48_000, end))) ?? []).contains { $0 != 0 }
         }
     }
@@ -334,6 +334,7 @@ final class TakeRepair {
         let length = length(copies: copies, metadata: metadata)
 
         var repairs: [TakeMetadata.Repair] = []
+        var allCopied = true
         for target in copies where !skip.contains(target.kind) {
             let gaps = metadata.gaps.filter { $0.copy == target.kind }
             guard !gaps.isEmpty else { continue }
@@ -369,7 +370,7 @@ final class TakeRepair {
                             }
                         } else {
                             // Only frames the source holds: inside its own Gaps the target may hold frames it lacks (#630).
-                            let filled = gaps.filter { !cutOff.contains($0) || !holdsAudio(target.folder.appending(path: stem), in: $0) }
+                            let filled = gaps.filter { !cutOff.contains($0) || !holdsAudio(target.folder.appending(path: stem), in: $0.start..<$0.end) }
                             let ranges = filled.flatMap { CopyCoverage.subtracting(sourceGaps, from: $0.start..<$0.end) }
                             try StemRepair.fill(
                                 target: target.folder.appending(path: stem), from: source.folder.appending(path: stem),
@@ -385,6 +386,7 @@ final class TakeRepair {
                     }
                 }
             }
+            if !copied { allCopied = false }
             // What the source's files really hold, not only what its metadata says (#602): a Copy that stopped early, or a
             // stand-in cut short, has less than its Gaps and Stand-ins list.
             let sourceExtents: [Range<Int>]? = source.map { source in
@@ -403,6 +405,19 @@ final class TakeRepair {
                 repairs.append(.init(copy: gap.copy, start: gap.start, end: gap.end, outcome: copied && sourceHasIt ? .repaired : .failed))
             }
         }
-        return repairs
+        // Above, a Gap is repaired only from a Copy with every Stem there. In a cut-off Take each Copy may have had the Stems the
+        // other lacked, and both are whole now (#1504): no Gap was lost to both (`CutOffTake` said so before anything was
+        // written), every Stem was filled, and the two Copies are the same in every Gap.
+        guard repairs.contains(where: { $0.outcome == .failed }), allCopied, skip.isEmpty, copies.count == 2, metadata.standIns == nil,
+              CutOffTake.isMarked(metadata), !metadata.repairs.contains(where: { $0.outcome == .failed }),
+              metadata.gaps.allSatisfy({ gap in
+                  stems.allSatisfy { stem in
+                      CopyCheck.sameSamples(
+                          copies[0].folder.appending(path: stem), deviceFrame: gap.start, copies[1].folder.appending(path: stem), driveFrame: gap.start,
+                          frames: gap.end - gap.start, allowsSilence: false, shouldStop: shouldStop) == true
+                  }
+              })
+        else { return repairs }
+        return repairs.map { .init(copy: $0.copy, start: $0.start, end: $0.end, outcome: .repaired) }
     }
 }
