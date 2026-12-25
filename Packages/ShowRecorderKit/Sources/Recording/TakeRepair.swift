@@ -159,6 +159,10 @@ final class TakeRepair {
             let repairs = await runOffPool { run(copies, metadata, skip) }
             var done = metadata
             done.repairs = repairs
+            // A cut-off Take is marked until this is written to the Drive: one pulled before that leaves the Device's Take.json
+            // as it was, and the Drive's next connection does it again (#1503).
+            let isCutOff = abandoned.isEmpty && CutOffTake.isMarked(metadata)
+            if isCutOff { done.abandonedCopies = nil }
             // Drive only: once the Drive Copy has everything, nothing of the Take stays on the Device.
             // Not off a Device Stop gave up on: its folder isn't removed, so the stand-ins stay named (#664).
             let moved = !keepsStandIns && metadata.standIns != nil && done.outcome(ofCopy: .drive) == .repaired
@@ -170,6 +174,7 @@ final class TakeRepair {
                 // The Device's folder goes only when the Drive has the moved audio; a lone Copy is never removed.
                 let removesDevice = moved && copies.contains { $0.kind == .drive }
                 var driveWritten = false
+                if isCutOff, let drive = copies.first(where: { $0.kind == .drive }), (try? done.write(to: drive.folder)) == nil { return false }
                 for copy in copies where !(removesDevice && copy.kind == .device) {
                     if abandoned.contains(copy.kind) {
                         write(done, copy.folder)
@@ -274,12 +279,10 @@ final class TakeRepair {
         }
     }
 
-    /// Whether the Stem holds anything but silence in `gap`, read a second or so at a time.
-    nonisolated private static func holdsAudio(_ url: URL, in gap: TakeMetadata.Gap) -> Bool {
-        let end = min(gap.end, framesOnDisk(url))
-        return stride(from: gap.start, to: end, by: 48_000).contains { start in
-            ((try? StemWriter.readSamples(url: url, frames: start..<min(start + 48_000, end))) ?? []).contains { $0 != 0 }
-        }
+    /// Whether the Stem holds anything but silence in `range`, which is read in one piece.
+    nonisolated private static func holdsAudio(_ url: URL, in range: Range<Int>) -> Bool {
+        let held = range.clamped(to: 0..<framesOnDisk(url))
+        return ((try? StemWriter.readSamples(url: url, frames: held)) ?? []).contains { $0 != 0 }
     }
 
     /// The frames every Stem in `folder` holds (a Copy is as long as its shortest Stem); 0 when one can't be read.
@@ -342,7 +345,9 @@ final class TakeRepair {
             var cutOff: [TakeMetadata.Gap] = []
             if let source, target.kind == .device {
                 let ended = framesHeld(in: target.folder, stems: stems), sourceEnded = framesHeld(in: source.folder, stems: stems)
-                cutOff = gaps.filter { $0.start == ended && $0.end >= sourceEnded }
+                // Filled again after a Drive was pulled partway, the shortest Stem may reach past where the Gap starts (#1503).
+                let again = CutOffTake.isMarked(metadata)
+                cutOff = gaps.filter { ($0.start == ended || again && $0.start < ended) && $0.end >= sourceEnded }
             }
 
             var copied = source != nil
@@ -362,8 +367,13 @@ final class TakeRepair {
                             }
                         } else {
                             // Only frames the source holds: inside its own Gaps the target may hold frames it lacks (#630).
-                            let filled = gaps.filter { !cutOff.contains($0) || !holdsAudio(target.folder.appending(path: stem), in: $0) }
-                            let ranges = filled.flatMap { CopyCoverage.subtracting(sourceGaps, from: $0.start..<$0.end) }
+                            // Silence is looked for a second or so at a time, since a Repair cut short may have filled its start (#1503).
+                            let filled = gaps.flatMap { gap -> [Range<Int>] in
+                                guard cutOff.contains(gap) else { return [gap.start..<gap.end] }
+                                return stride(from: gap.start, to: gap.end, by: 48_000).map { $0..<min($0 + 48_000, gap.end) }
+                                    .filter { !holdsAudio(target.folder.appending(path: stem), in: $0) }
+                            }
+                            let ranges = filled.flatMap { CopyCoverage.subtracting(sourceGaps, from: $0) }
                             try StemRepair.fill(
                                 target: target.folder.appending(path: stem), from: source.folder.appending(path: stem),
                                 ranges: ranges, length: length, markers: markers, shouldStop: shouldStop)
