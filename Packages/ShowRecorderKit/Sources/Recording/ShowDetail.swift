@@ -15,6 +15,14 @@ public struct TakeDetail: Equatable, Sendable, Identifiable {
 public struct ChannelDetail: Equatable, Sendable {
     public var number: Int
     public var name: String
+    /// 2 for a stereo pair's one file, 1 for a mono Stem.
+    public var channels: Int
+
+    /// What a delete calls this file: a mono Stem by its channel, a pair by the name its row shows, with both channels, since
+    /// the one file holds both and both are deleted (#1499).
+    public var deleteLabel: String {
+        channels == 2 ? "\(name) (channels \(number) and \(number + 1))" : "channel \(number)'s file"
+    }
 }
 
 /// One Marker in a Take, in the order of `Take.json`.
@@ -40,7 +48,7 @@ public enum ShowDetail {
                 }
                 return TakeDetail(
                     number: take.take, folderName: folder.lastPathComponent, markers: markers,
-                    channels: take.usbChannels.map { ChannelDetail(number: $0.usbChannel, name: $0.name) })
+                    channels: take.usbChannels.map { ChannelDetail(number: $0.usbChannel, name: $0.name, channels: $0.channels ?? 1) })
             }
     }
 

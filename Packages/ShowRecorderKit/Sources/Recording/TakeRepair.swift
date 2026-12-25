@@ -274,6 +274,14 @@ final class TakeRepair {
         }
     }
 
+    /// Whether the Stem holds anything but silence in `gap`, read a second or so at a time.
+    nonisolated private static func holdsAudio(_ url: URL, in gap: TakeMetadata.Gap) -> Bool {
+        let end = min(gap.end, framesOnDisk(url))
+        return stride(from: gap.start, to: end, by: 48_000).contains { start in
+            ((try? StemWriter.readSamples(url: url, frames: start..<min(start + 48_000, end))) ?? []).contains { $0 != 0 }
+        }
+    }
+
     /// The frames every Stem in `folder` holds (a Copy is as long as its shortest Stem); 0 when one can't be read.
     nonisolated static func framesHeld(in folder: URL, stems: [String]) -> Int {
         var shortest = Int.max
@@ -328,6 +336,15 @@ final class TakeRepair {
             let source = copies.first { $0.kind != target.kind }
             let sourceGaps = metadata.gaps.filter { $0.copy != target.kind }.map { $0.start..<$0.end }
 
+            // A Device Copy that ended early keeps what its longer Stems hold past its shortest: it is audio, and a Drive that
+            // lost power may hold zeros there. Each Stem only gets the end it lacks (#1495). Silence there is filled: Take.json may
+            // have had a Gap over that very stretch already.
+            var cutOff: [TakeMetadata.Gap] = []
+            if let source, target.kind == .device {
+                let ended = framesHeld(in: target.folder, stems: stems), sourceEnded = framesHeld(in: source.folder, stems: stems)
+                cutOff = gaps.filter { $0.start == ended && $0.end >= sourceEnded }
+            }
+
             var copied = source != nil
             // Drive only: the Device holds stand-ins, each starting at its own Take frame, instead of a Copy.
             let standIns = target.kind == .drive ? metadata.standIns : nil
@@ -345,7 +362,8 @@ final class TakeRepair {
                             }
                         } else {
                             // Only frames the source holds: inside its own Gaps the target may hold frames it lacks (#630).
-                            let ranges = gaps.flatMap { CopyCoverage.subtracting(sourceGaps, from: $0.start..<$0.end) }
+                            let filled = gaps.filter { !cutOff.contains($0) || !holdsAudio(target.folder.appending(path: stem), in: $0) }
+                            let ranges = filled.flatMap { CopyCoverage.subtracting(sourceGaps, from: $0.start..<$0.end) }
                             try StemRepair.fill(
                                 target: target.folder.appending(path: stem), from: source.folder.appending(path: stem),
                                 ranges: ranges, length: length, markers: markers, shouldStop: shouldStop)
