@@ -158,6 +158,8 @@ enum CutOffTake {
             guard (try? metadata.write(to: copy.folder)) == nil, copy.kind == .drive, again else { continue }
             return nil
         }
+        // With Gaps, once Repair has filled them.
+        if metadata.gaps.isEmpty { evenLastWrite(of: metadata, in: copies.map(\.folder)) }
         let seconds = metadata.sampleRate > 0 ? Double(longest) / Double(metadata.sampleRate) : 0
         return Found(metadata: metadata, folders: Dictionary(uniqueKeysWithValues: copies.map { ($0.kind, $0.folder) }), endedAt: metadata.startedAt.addingTimeInterval(seconds))
     }
@@ -168,6 +170,24 @@ enum CutOffTake {
         // Where no Copy has every Stem to the longest one's end: within a write of it, that is where the app died, the Take's
         // end and not a loss. Further apart, audio is gone, and every Copy has a Gap up to there.
         return coverage.gaps(takeEnd: longest - coverage.end <= writeFrames ? coverage.end : longest)
+    }
+
+    /// Makes both Copies end the same where a kill between two writes left a Stem up to a write longer in one: the shorter one
+    /// gets the end it lacks from the other, and nothing already there is written over (#1505). Only for a Take that isn't
+    /// looked at again: the look and Repair's guard for the Device's audio go by the lengths the Take was cut off at.
+    /// - Parameter folders: the Device's Copy, then the Drive's; with only one there is nothing to do.
+    static func evenLastWrite(of metadata: TakeMetadata, in folders: [URL]) {
+        guard folders.count == 2, metadata.standIns == nil else { return }
+        for stem in metadata.usbChannels.map(\.stemFile) {
+            let files = folders.map { $0.appending(path: stem) }
+            let frames = files.compactMap { try? Int(StemFile.inspect($0).framesOnDisk) }
+            guard frames.count == 2, frames[0] != frames[1], abs(frames[0] - frames[1]) <= writeFrames else { continue }
+            let short = frames[0] < frames[1] ? 0 : 1
+            // One that can't be written stays short, and the check before deleting the Device's Copy refuses, as it should.
+            try? StemRepair.fill(
+                target: files[short], from: files[1 - short], ranges: [], length: frames[1 - short],
+                markers: metadata.stemCues(for: DestinationKind.allCases[short]))
+        }
     }
 
     /// The Gaps with audio neither Copy has: where both have one, and some Stem has the audio in neither (#1504). Each Copy may
