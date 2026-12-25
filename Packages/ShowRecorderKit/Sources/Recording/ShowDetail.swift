@@ -48,7 +48,7 @@ public enum ShowDetail {
                 }
                 return TakeDetail(
                     number: take.take, folderName: folder.lastPathComponent, markers: markers,
-                    channels: take.usbChannels.map { ChannelDetail(number: $0.usbChannel, name: $0.name, channels: $0.channels) })
+                    channels: take.usbChannels.map { ChannelDetail(number: $0.usbChannel, name: $0.name, channels: $0.channels ?? 1) })
             }
     }
 
