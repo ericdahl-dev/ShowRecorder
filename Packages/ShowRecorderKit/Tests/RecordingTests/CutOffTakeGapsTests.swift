@@ -28,7 +28,7 @@ struct CutOffTakeGapsTests {
     func stemFile(_ stem: Int) -> String { "0\(stem + 1) USB 0\(stem + 1).wav" }
 
     /// A Take the app died in: each Copy's Stems hold the frames given (nil: a file that can't be read),
-    /// closed at a header commit and never finalized. A Copy given as nil isn't there.
+    /// closed at a header commit and never finalized. A Copy given as nil isn't there. A Copy's own `gaps` are silence in its Stems.
     func cutOffTake(
         rate: Int, device deviceStems: [Int?], drive driveStems: [Int?]?, channels: [Int]? = nil, gaps: [TakeMetadata.Gap] = []
     ) throws -> (show: Show, folders: [DestinationKind: URL]) {
@@ -56,7 +56,11 @@ struct CutOffTakeGapsTests {
                     sampleRate: rate, description: "", originator: "ShowRecorder", timeReference: 0,
                     originationDate: RecordingTakeTests.showDay, channels: channels[stem])
                 let writer = try StemWriter.open(url: url, info: info, resumingAt: nil)
-                try samples(0..<frames, stem: stem, channels: channels[stem]).withUnsafeBufferPointer { try writer.append($0) }
+                var audio = samples(0..<frames, stem: stem, channels: channels[stem])
+                for gap in gaps where gap.copy == kind {
+                    for index in (gap.start * channels[stem]..<gap.end * channels[stem]).clamped(to: audio.indices) { audio[index] = 0 }
+                }
+                try audio.withUnsafeBufferPointer { try writer.append($0) }
                 try writer.commitHeader()
             }
         }
@@ -100,8 +104,9 @@ struct CutOffTakeGapsTests {
 
     @Test("Stems of equal length in both Copies are whole: no Gap", arguments: rates)
     func equalLengthsAreWhole(rate: Int) async throws {
-        let (_, folders) = try cutOffTake(rate: rate, device: [rate / 2, rate / 2], drive: [rate / 2, rate / 2])
+        let (show, folders) = try cutOffTake(rate: rate, device: [rate, rate], drive: [rate, rate])
         _ = await relaunch()
+        #expect(ShowFile.read(from: show.folder)?.lastTakeEndedAt == RecordingTakeTests.showDay.addingTimeInterval(1))
         for (kind, folder) in folders {
             let take = try TakeMetadata.read(fromTakeFolder: folder)
             #expect(take.gaps.isEmpty)
@@ -191,6 +196,29 @@ struct CutOffTakeGapsTests {
         try torn.finalize()
         _ = await relaunch()
         #expect(try isWhole(try #require(folders[.device]), frames: rate, channels: [1, 1]))
+    }
+
+    @Test("Silence the Device already had a Gap for is filled in its longer Stems too, wherever it lies past or across the short Stem's end",
+          arguments: [36_000..<48_000, 24_000..<48_000, 24_000..<36_000, 20_000..<30_000, 20_000..<48_000])
+    func knownSilenceIsFilled(silent: Range<Int>) async throws {
+        let rate = 48_000
+        let (_, folders) = try cutOffTake(
+            rate: rate, device: [rate, rate / 2], drive: [rate, rate], gaps: [.init(copy: .device, start: silent.lowerBound, end: silent.upperBound)])
+        let recorder = await relaunch()
+        #expect(recorder.copies[.device] == .repaired)
+        #expect(try isWhole(try #require(folders[.device]), frames: rate, channels: [1, 1]))
+    }
+
+    @Test("A silent end is still filled in the Device's other Stems when one can't be read (#880)")
+    func silentEndNextToAnUnreadableStem() throws {
+        let rate = 48_000
+        let (_, folders) = try cutOffTake(
+            rate: rate, device: [rate, nil], drive: [rate, rate], gaps: [.init(copy: .device, start: 36_000, end: rate)])
+        let device = try #require(folders[.device]), drive = try #require(folders[.drive])
+        let repairs = TakeRepair.fill(
+            copies: [.init(kind: .device, folder: device), .init(kind: .drive, folder: drive)], metadata: try TakeMetadata.read(fromTakeFolder: device))
+        #expect(try isWhole(device, frames: rate, channels: [1]))
+        #expect(repairs == [.init(copy: .device, start: 36_000, end: rate, outcome: .failed)])
     }
 
     @Test("A Stem that can't be read leaves its Copy with a Gap Repair can't fill, and nothing of either Copy is removed", arguments: [DestinationKind.device, .drive])
