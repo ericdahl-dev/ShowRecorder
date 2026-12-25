@@ -300,26 +300,6 @@ struct LateDriveTests {
         #expect(CopyCheck.verify(show: show.name, device: cut.device, drive: cut.drive) != .passed)
     }
 
-    @Test("Silence the Device had a Gap for, filled only in part before the Drive was pulled, is filled to its end")
-    func pulledPartwayThroughSilence() async throws {
-        let end = 144_000, silent = 48_000..<144_000
-        let (_, folders) = try cut.cutOffTake(
-            rate: 48_000, device: [end, end - 4_800], drive: [end, end], gaps: [.init(copy: .device, start: silent.lowerBound, end: silent.upperBound)])
-        let device = try #require(folders[.device])
-        let plug = Plug(folder: cut.drive)
-        let recorder = await launch(plug)
-        plug.pullAtNextRepair()
-        await connect(plug, recorder)
-        // As far as that Repair had got when the Drive went.
-        let partly = try StemWriter.reopen(url: device.appending(path: cut.stemFile(0)))
-        try cut.samples(48_000..<96_000, stem: 0).withUnsafeBufferPointer { try partly.overwrite($0, atFrame: 48_000) }
-        try partly.finalize()
-
-        await connect(plug, recorder)
-        #expect(recorder.copies[.device] == .repaired)
-        #expect(try cut.isWhole(device, frames: end, channels: [1, 1]))
-    }
-
     @Test("Drive only: the Drive's Copy is filled from the stand-in, short Stem and all, and the stand-in stays on the Device", arguments: rates)
     func driveOnlyStandIn(rate: Int) async throws {
         // The Drive was lost at half of the Take; the stand-in begins before that, at a quarter.

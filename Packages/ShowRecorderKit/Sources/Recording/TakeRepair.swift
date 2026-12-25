@@ -279,10 +279,12 @@ final class TakeRepair {
         }
     }
 
-    /// Whether the Stem holds anything but silence in `range`, which is read in one piece.
-    nonisolated private static func holdsAudio(_ url: URL, in range: Range<Int>) -> Bool {
-        let held = range.clamped(to: 0..<framesOnDisk(url))
-        return ((try? StemWriter.readSamples(url: url, frames: held)) ?? []).contains { $0 != 0 }
+    /// Whether the Stem holds anything but silence in `gap`, read a second or so at a time.
+    nonisolated private static func holdsAudio(_ url: URL, in gap: TakeMetadata.Gap) -> Bool {
+        let end = min(gap.end, framesOnDisk(url))
+        return stride(from: gap.start, to: end, by: 48_000).contains { start in
+            ((try? StemWriter.readSamples(url: url, frames: start..<min(start + 48_000, end))) ?? []).contains { $0 != 0 }
+        }
     }
 
     /// The frames every Stem in `folder` holds (a Copy is as long as its shortest Stem); 0 when one can't be read.
@@ -367,13 +369,8 @@ final class TakeRepair {
                             }
                         } else {
                             // Only frames the source holds: inside its own Gaps the target may hold frames it lacks (#630).
-                            // Silence is looked for a second or so at a time, since a Repair cut short may have filled its start (#1503).
-                            let filled = gaps.flatMap { gap -> [Range<Int>] in
-                                guard cutOff.contains(gap) else { return [gap.start..<gap.end] }
-                                return stride(from: gap.start, to: gap.end, by: 48_000).map { $0..<min($0 + 48_000, gap.end) }
-                                    .filter { !holdsAudio(target.folder.appending(path: stem), in: $0) }
-                            }
-                            let ranges = filled.flatMap { CopyCoverage.subtracting(sourceGaps, from: $0) }
+                            let filled = gaps.filter { !cutOff.contains($0) || !holdsAudio(target.folder.appending(path: stem), in: $0) }
+                            let ranges = filled.flatMap { CopyCoverage.subtracting(sourceGaps, from: $0.start..<$0.end) }
                             try StemRepair.fill(
                                 target: target.folder.appending(path: stem), from: source.folder.appending(path: stem),
                                 ranges: ranges, length: length, markers: markers, shouldStop: shouldStop)
