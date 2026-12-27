@@ -138,7 +138,7 @@ struct FindMixersRow: View {
         let outcome = await FindMixersRetry.search(
             store: .standard, front: front,
             pause: { try? await Task.sleep(for: FindMixersRetry.pause) },
-            scan: { forceEmpty ? [] : await scan() })
+            scan: { (forceEmpty ? [] : await scan(), nil) })
         return outcome.found
     }
 

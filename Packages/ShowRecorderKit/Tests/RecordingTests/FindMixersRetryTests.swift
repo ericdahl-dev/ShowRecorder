@@ -26,17 +26,22 @@ struct FindMixersRetryTests {
     @MainActor
     final class Script {
         var results: [[String]]
+        /// The blocked-replies note each scan gives with its result; none past the end.
+        var blockedNotes: [String?]
         var scans = 0
         var pauses = 0
         /// Runs during each scan, before it answers: the test's way to move the app away from the front and back.
         var duringScan: @MainActor (Int) -> Void = { _ in }
 
-        init(_ results: [[String]]) { self.results = results }
+        init(_ results: [[String]], blockedNotes: [String?] = []) {
+            self.results = results
+            self.blockedNotes = blockedNotes
+        }
 
-        func scan() -> [String] {
+        func scan() -> (found: [String], repliesBlockedNote: String?) {
             scans += 1
             duringScan(scans)
-            return results.isEmpty ? [] : results.removeFirst()
+            return (results.isEmpty ? [] : results.removeFirst(), blockedNotes.isEmpty ? nil : blockedNotes.removeFirst())
         }
     }
 
@@ -212,6 +217,57 @@ struct FindMixersRetryTests {
         let second = Script([[], ["XR18"]])
         _ = await search(second, store: store, front: front)
         #expect(second.scans == 1)
+    }
+
+    // MARK: Blocked replies (ShowKit #119)
+
+    @Test("One scan, its replies blocked: the search carries the note")
+    func blockedWithoutRetry() async {
+        let outcome = await search(Script([[]], blockedNotes: ["blocked"]), store: Self.usedStore())
+        #expect(outcome.scans == 1)
+        #expect(outcome.repliesBlockedNote == "blocked")
+    }
+
+    @Test("The retry's replies were blocked, the first scan's not: the search carries the retry's note")
+    func blockedOnRetry() async {
+        let outcome = await search(Script([[], []], blockedNotes: [nil, "blocked"]), store: Self.freshStore())
+        #expect(outcome.scans == 2)
+        #expect(outcome.repliesBlockedNote == "blocked")
+    }
+
+    @Test("The first scan was blocked, then the retry finds a Mixer: no note")
+    func blockedThenFound() async {
+        let outcome = await search(Script([[], ["XR18"]], blockedNotes: ["blocked", nil]), store: Self.freshStore())
+        #expect(outcome.found == ["XR18"])
+        #expect(outcome.repliesBlockedNote == nil)
+    }
+
+    @Test("The first scan was blocked, then the retry reads normally and finds nothing: no note")
+    func blockedThenEmpty() async {
+        let outcome = await search(Script([[], []], blockedNotes: ["blocked", nil]), store: Self.freshStore())
+        #expect(outcome.scans == 2)
+        #expect(outcome.repliesBlockedNote == nil)
+    }
+
+    @Test("Blocked, and Find Mixers left the screen before the retry: the first scan's note stands with its result")
+    func blockedThenReleased() async {
+        let front = FindMixersFront()
+        let script = Script([[], ["XR18"]], blockedNotes: ["blocked", nil])
+        script.duringScan = { _ in front.update(isFront: false) }
+        let running = Task { await search(script, store: Self.usedStore(), front: front) }
+        #expect(await untilWaiting(front))
+        front.cancelWaiting()
+        let outcome = await running.value
+        #expect(outcome.scans == 1)
+        #expect(outcome.repliesBlockedNote == "blocked")
+    }
+
+    @Test("The force-blocked flag, for the blocked-note screenshot, works in a Debug build only, never in Release")
+    func forceBlockedDebugOnly() {
+        let flag = FindMixersRetry.forceBlockedFlag
+        #expect(flag == "-findMixersForceBlocked")
+        #expect(LaunchFlags.isSet(flag, in: ["ShowRecorder", flag], isDebugBuild: true))
+        #expect(!LaunchFlags.isSet(flag, in: ["ShowRecorder", flag], isDebugBuild: false))
     }
 
     @Test("The force-empty flag, for the empty-state screenshot, works in a Debug build only, never in Release")
