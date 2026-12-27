@@ -93,7 +93,8 @@ public enum MixerSearch {
     public static func emptyNote(
         repliesBlockedNote: String?, deviceWord: String, platform: FindMixersPlatform = .current
     ) -> (status: String?, footnote: String) {
-        (emptyStatus, emptyFootnote(deviceWord: deviceWord, platform: platform))
+        if let repliesBlockedNote { return (nil, repliesBlockedNote) }
+        return (emptyStatus, emptyFootnote(deviceWord: deviceWord, platform: platform))
     }
 
     /// The note when this iPhone, iPad or Mac is on no network at all.
@@ -113,7 +114,7 @@ public enum MixerSearch {
     ) -> String {
         if noNetwork { return notes.isEmpty ? noNetworkNote : notes.joined(separator: " ") }
         return switch foundCount {
-        case 0: "No Mixer answered"
+        case 0: repliesBlockedNote ?? "No Mixer answered"
         case 1: "1 Mixer found"
         default: "\(foundCount) Mixers found"
         }

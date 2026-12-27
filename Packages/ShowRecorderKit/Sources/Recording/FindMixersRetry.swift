@@ -59,7 +59,8 @@ public final class FindMixersFront {
 /// The retry waits until the app is at the front again, so it never runs while the prompt is still up; if Find Mixers
 /// leaves the screen meanwhile, `FindMixersFront.cancelWaiting()` ends the search without it. A retry never
 /// retries, so each search scans at most twice, and the first-search trigger fires once per install. When the retry
-/// also finds nothing, Find Mixers shows its usual note (Local Network on for ShowRecorder in Settings).
+/// also finds nothing, Find Mixers shows its usual note (Local Network on for ShowRecorder in Settings), or ShowKit's
+/// when the retry's own replies were blocked.
 public enum FindMixersRetry {
     /// Set once the first search of this install has run.
     public static let firstSearchDoneKey = "findMixersFirstSearchDone"
@@ -93,16 +94,16 @@ public enum FindMixersRetry {
     ) async -> Outcome<Element> {
         let isFirstSearch = !store.bool(forKey: firstSearchDoneKey)
         front.beginSearch()
-        let (found, _) = await scan()
+        let (found, blockedNote) = await scan()
         store.set(true, forKey: firstSearchDoneKey)
         guard found.isEmpty, isFirstSearch || front.wasAwaySinceSearchBegan else {
-            return Outcome(found: found, repliesBlockedNote: nil, scans: 1)
+            return Outcome(found: found, repliesBlockedNote: blockedNote, scans: 1)
         }
         // Released while waiting (Find Mixers left the screen): no retry, the empty result stands.
-        guard await front.untilFront() else { return Outcome(found: found, repliesBlockedNote: nil, scans: 1) }
+        guard await front.untilFront() else { return Outcome(found: found, repliesBlockedNote: blockedNote, scans: 1) }
         await pause()
-        let (retryFound, _) = await scan()
-        return Outcome(found: retryFound, repliesBlockedNote: nil, scans: 2)
+        let (retryFound, retryBlockedNote) = await scan()
+        return Outcome(found: retryFound, repliesBlockedNote: retryBlockedNote, scans: 2)
     }
 }
 
