@@ -14,6 +14,15 @@ export type Release = {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "1.3.10",
+    date: "2026-12-26",
+    channel: "TestFlight beta",
+    summary: "Deleting a stereo recording says that both channels go.",
+    changes: [
+      "Deleting one file of a stereo Take used to name only channel 1, though the file holds both channels. The button and the question now name both. What gets deleted hasn't changed.",
+    ],
+  },
+  {
     version: "1.3.6",
     date: "2026-12-20",
     channel: "TestFlight beta",
