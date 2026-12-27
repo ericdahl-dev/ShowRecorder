@@ -173,7 +173,7 @@ final class TakeRepair {
             let removed = await runOffPool { [done] in
                 // The Device's folder goes only when the Drive has the moved audio; a lone Copy is never removed.
                 let removesDevice = moved && copies.contains { $0.kind == .drive }
-                var driveWritten = false
+                var driveWritten = false, allWritten = true
                 if isCutOff, let drive = copies.first(where: { $0.kind == .drive }), (try? done.write(to: drive.folder)) == nil { return false }
                 for copy in copies where !(removesDevice && copy.kind == .device) {
                     if abandoned.contains(copy.kind) {
@@ -181,8 +181,11 @@ final class TakeRepair {
                     } else {
                         let written = (try? done.write(to: copy.folder)) != nil
                         if copy.kind == .drive { driveWritten = written }
+                        if !written { allWritten = false }
                     }
                 }
+                // Not while either Take.json still has the mark: the Take is looked at again then (#1505).
+                if isCutOff, allWritten, skip.isEmpty { CutOffTake.evenLastWrite(of: done, in: copies.map(\.folder)) }
                 // Only once the Drive's Take.json no longer names the stand-ins, so a failed write never strands it (#879).
                 guard removesDevice, driveWritten, let device = copies.first(where: { $0.kind == .device }) else { return false }
                 try? FileManager.default.removeItem(at: device.folder)
