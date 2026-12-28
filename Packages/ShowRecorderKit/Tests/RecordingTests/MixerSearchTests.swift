@@ -1,9 +1,10 @@
+import Darwin
 import MixerLink
 @testable import Recording
 import Testing
 
 /// How Find Mixers and the Mixer session search (ShowKit 0.8.0, #92): every network when `MultiNetworkScanAvailability`
-/// is on, one network, unbound, as before when it's off. Pure, so it runs on Linux too.
+/// is on, one network, unbound, as before when it's off.
 @Suite("Mixer search: every network or one")
 struct MixerSearchTests {
     static let wifi = NetworkInterface(name: "en0", kind: .wifi, address: "192.168.1.23", netmask: "255.255.255.0", label: "Wi-Fi")
@@ -237,6 +238,35 @@ struct MixerSearchTests {
     func announcementNetworkWithNotes() {
         #expect(MixerSearch.announcement(foundCount: 0, noNetwork: false, notes: ["x"]) == "No Mixer answered")
         #expect(MixerSearch.announcement(foundCount: 1, noNetwork: false, notes: ["x"]) == "1 Mixer found")
+    }
+
+    // MARK: Blocked replies (ShowKit #119)
+
+    /// ShowKit's own note, from a search that found nothing because the system refused its reads.
+    static let blockedNote = ScanReport(
+        found: [], networks: [NetworkScanOutcome(interfaceName: "en0", end: .listened, readFailures: [EPERM: 3])]
+    ).repliesBlockedNote
+
+    @Test("Replies blocked: ShowKit's note replaces \"No Mixer answered.\" and its footnote")
+    func emptyNoteBlocked() throws {
+        let blocked = try #require(Self.blockedNote)
+        let note = MixerSearch.emptyNote(repliesBlockedNote: blocked, deviceWord: "iPhone", platform: .iOS)
+        #expect(note.status == nil)
+        #expect(note.footnote == blocked)
+    }
+
+    @Test("Replies not blocked: \"No Mixer answered.\" and its footnote, as before")
+    func emptyNoteNotBlocked() {
+        let note = MixerSearch.emptyNote(repliesBlockedNote: nil, deviceWord: "Mac", platform: .macOS)
+        #expect(note.status == MixerSearch.emptyStatus)
+        #expect(note.footnote == MixerSearch.emptyFootnote(deviceWord: "Mac", platform: .macOS))
+    }
+
+    @Test("Replies blocked: VoiceOver hears ShowKit's note, never \"No Mixer answered\"")
+    func announcementBlocked() throws {
+        let blocked = try #require(Self.blockedNote)
+        #expect(MixerSearch.announcement(foundCount: 0, repliesBlockedNote: blocked) == blocked)
+        #expect(MixerSearch.announcement(foundCount: 0, notes: ["x"], repliesBlockedNote: blocked) == blocked)
     }
 
     @Test("A desk name that holds a different model keeps the model: MR18 Studio is an XR18 here")

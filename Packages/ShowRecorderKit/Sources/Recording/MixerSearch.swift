@@ -88,6 +88,15 @@ public enum MixerSearch {
         return "Check this \(deviceWord) is on the Mixer's network and Local Network is on for ShowRecorder in \(settings)."
     }
 
+    /// The row when a search ends with nothing found: `emptyStatus` with its footnote, or, when the system blocked the
+    /// replies, ShowKit's `ScanReport.repliesBlockedNote` alone, since then nobody knows whether a Mixer answered.
+    public static func emptyNote(
+        repliesBlockedNote: String?, deviceWord: String, platform: FindMixersPlatform = .current
+    ) -> (status: String?, footnote: String) {
+        if let repliesBlockedNote { return (nil, repliesBlockedNote) }
+        return (emptyStatus, emptyFootnote(deviceWord: deviceWord, platform: platform))
+    }
+
     /// The note when this iPhone, iPad or Mac is on no network at all.
     public static let noNetworkNote = "Not on a Wi-Fi or Ethernet network."
 
@@ -99,10 +108,13 @@ public enum MixerSearch {
 
     /// What VoiceOver hears when a search ends: what the screen shows. With no network that's its note (ShowKit's, for a
     /// network with only a self-assigned address, or `noNetworkNote`), never "No Mixer answered", since none was asked.
-    public static func announcement(foundCount: Int, noNetwork: Bool = false, notes: [String] = []) -> String {
+    /// When the system blocked the replies it's ShowKit's `repliesBlockedNote`, in place of "No Mixer answered".
+    public static func announcement(
+        foundCount: Int, noNetwork: Bool = false, notes: [String] = [], repliesBlockedNote: String? = nil
+    ) -> String {
         if noNetwork { return notes.isEmpty ? noNetworkNote : notes.joined(separator: " ") }
         return switch foundCount {
-        case 0: "No Mixer answered"
+        case 0: repliesBlockedNote ?? "No Mixer answered"
         case 1: "1 Mixer found"
         default: "\(foundCount) Mixers found"
         }

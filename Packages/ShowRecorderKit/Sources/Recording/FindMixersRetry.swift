@@ -59,7 +59,8 @@ public final class FindMixersFront {
 /// The retry waits until the app is at the front again, so it never runs while the prompt is still up; if Find Mixers
 /// leaves the screen meanwhile, `FindMixersFront.cancelWaiting()` ends the search without it. A retry never
 /// retries, so each search scans at most twice, and the first-search trigger fires once per install. When the retry
-/// also finds nothing, Find Mixers shows its usual note (Local Network on for ShowRecorder in Settings).
+/// also finds nothing, Find Mixers shows its usual note (Local Network on for ShowRecorder in Settings), or ShowKit's
+/// when the retry's own replies were blocked.
 public enum FindMixersRetry {
     /// Set once the first search of this install has run.
     public static let firstSearchDoneKey = "findMixersFirstSearchDone"
@@ -67,12 +68,18 @@ public enum FindMixersRetry {
     /// Debug only (`LaunchFlags`): every Find Mixers scan answers nothing, so the empty state can be screenshot.
     public static let forceEmptyFlag = "-findMixersForceEmpty"
 
+    /// Debug only (`LaunchFlags`): every Find Mixers scan answers nothing with its reads refused, so ShowKit's note about
+    /// blocked replies can be screenshot.
+    public static let forceBlockedFlag = "-findMixersForceBlocked"
+
     /// The pause before the retry, once the app is at the front: time for iOS to apply a just-granted access.
     public static let pause: Duration = .seconds(1)
 
     /// What a search found, and how many scans it took: 1, or 2 when it retried.
     public struct Outcome<Element> {
         public let found: [Element]
+        /// ShowKit's note (`ScanReport.repliesBlockedNote`) from the scan that gave `found`; nil when that scan wasn't blocked.
+        public let repliesBlockedNote: String?
         public let scans: Int
         public var retried: Bool { scans > 1 }
     }
@@ -83,19 +90,20 @@ public enum FindMixersRetry {
     @MainActor
     public static func search<Element>(
         store: UserDefaults, front: FindMixersFront, pause: @MainActor () async -> Void,
-        scan: @MainActor () async -> [Element]
+        scan: @MainActor () async -> (found: [Element], repliesBlockedNote: String?)
     ) async -> Outcome<Element> {
         let isFirstSearch = !store.bool(forKey: firstSearchDoneKey)
         front.beginSearch()
-        let found = await scan()
+        let (found, blockedNote) = await scan()
         store.set(true, forKey: firstSearchDoneKey)
         guard found.isEmpty, isFirstSearch || front.wasAwaySinceSearchBegan else {
-            return Outcome(found: found, scans: 1)
+            return Outcome(found: found, repliesBlockedNote: blockedNote, scans: 1)
         }
         // Released while waiting (Find Mixers left the screen): no retry, the empty result stands.
-        guard await front.untilFront() else { return Outcome(found: found, scans: 1) }
+        guard await front.untilFront() else { return Outcome(found: found, repliesBlockedNote: blockedNote, scans: 1) }
         await pause()
-        return Outcome(found: await scan(), scans: 2)
+        let (retryFound, retryBlockedNote) = await scan()
+        return Outcome(found: retryFound, repliesBlockedNote: retryBlockedNote, scans: 2)
     }
 }
 

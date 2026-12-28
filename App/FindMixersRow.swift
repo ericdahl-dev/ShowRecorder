@@ -16,6 +16,8 @@ struct FindMixersRow: View {
     @State private var searching = false
     /// Nil before the first search.
     @State private var found: [FoundMixer]?
+    /// ShowKit's note when the system blocked the replies to the search that gave `found`; shown in place of "No Mixer answered."
+    @State private var repliesBlockedNote: String?
     @State private var noNetwork = false
     /// Notes for networks that weren't searched (only a self-assigned address); every network only.
     @State private var notes: [String] = []
@@ -55,11 +57,14 @@ struct FindMixersRow: View {
         } else if let found, found.isEmpty, !searching {
             // On iOS the first search is also the first local-network send, so it asks for Local Network access and
             // the replies are lost while it asks. The search has already retried once then; this is for when that
-            // also found nothing. One row: the status with its footnote under it.
+            // also found nothing. One row: the status with its footnote under it, or the blocked-replies note alone.
+            let note = MixerSearch.emptyNote(repliesBlockedNote: repliesBlockedNote, deviceWord: ThisHardware.word)
             VStack(alignment: .leading, spacing: 4) {
-                Text(MixerSearch.emptyStatus)
-                    .secondaryText()
-                Text(MixerSearch.emptyFootnote(deviceWord: ThisHardware.word, platform: .current))
+                if let status = note.status {
+                    Text(status)
+                        .secondaryText()
+                }
+                Text(note.footnote)
                     .font(.footnote).secondaryText()
             }
             .accessibilityElement(children: .combine)
@@ -90,6 +95,7 @@ struct FindMixersRow: View {
     }
 
     private func find() {
+        repliesBlockedNote = nil
         guard MultiNetworkScanAvailability.isAvailableInThisBuild else {
             findOnOneNetwork()
             return
@@ -103,7 +109,7 @@ struct FindMixersRow: View {
             if noNetwork {
                 found = nil
             } else {
-                found = await searchRetryingOnce { await MixerScanner.scan(plan) }
+                found = await searchRetryingOnce { await MixerScanner.report(plan) }
             }
             searching = false
             announceResult()
@@ -124,21 +130,31 @@ struct FindMixersRow: View {
         noNetwork = false
         searching = true
         Task {
-            found = await searchRetryingOnce { await MixerScanner.scan(hosts: range.hosts) }
+            found = await searchRetryingOnce { await MixerScanner.report(hosts: range.hosts) }
             searching = false
             announceResult()
         }
     }
 
     /// Runs `scan`, and once more when it finds nothing and the Local Network prompt was likely just shown (#1470).
-    /// `searching` stays on across both, so the empty note never flashes between them. In a Debug build,
-    /// `-findMixersForceEmpty` makes every scan find nothing, for the empty-state screenshot.
-    private func searchRetryingOnce(_ scan: @escaping () async -> [FoundMixer]) async -> [FoundMixer] {
-        let forceEmpty = launchFlag(FindMixersRetry.forceEmptyFlag)
+    /// `searching` stays on across both, so the empty note never flashes between them. Sets `repliesBlockedNote` for the
+    /// result it returns. In a Debug build, `-findMixersForceEmpty` makes every scan find nothing, and
+    /// `-findMixersForceBlocked` makes it find nothing with its reads refused, for the screenshots.
+    private func searchRetryingOnce(_ scan: @escaping () async -> ScanReport) async -> [FoundMixer] {
+        // Nil unless a screenshot flag is set (Debug only).
+        var forced: ScanReport?
+        if launchFlag(FindMixersRetry.forceEmptyFlag) { forced = ScanReport(found: [], networks: []) }
+        if launchFlag(FindMixersRetry.forceBlockedFlag) {
+            forced = ScanReport(found: [], networks: [NetworkScanOutcome(interfaceName: nil, end: .listened, readFailures: [EPERM: 1])])
+        }
         let outcome = await FindMixersRetry.search(
             store: .standard, front: front,
             pause: { try? await Task.sleep(for: FindMixersRetry.pause) },
-            scan: { forceEmpty ? [] : await scan() })
+            scan: {
+                let report = if let forced { forced } else { await scan() }
+                return (report.found, report.repliesBlockedNote)
+            })
+        repliesBlockedNote = outcome.repliesBlockedNote
         return outcome.found
     }
 
@@ -146,6 +162,7 @@ struct FindMixersRow: View {
     /// network it reads the note on screen.
     private func announceResult() {
         AccessibilityNotification.Announcement(
-            MixerSearch.announcement(foundCount: found?.count ?? 0, noNetwork: noNetwork, notes: notes)).post()
+            MixerSearch.announcement(foundCount: found?.count ?? 0, noNetwork: noNetwork, notes: notes,
+                                     repliesBlockedNote: repliesBlockedNote)).post()
     }
 }
