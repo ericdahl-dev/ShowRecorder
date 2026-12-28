@@ -1189,6 +1189,7 @@ export const MIXER_GUIDES: readonly MixerGuide[] = [
     path: "/guides/record/wing",
     pageKey: "guideWing",
     short: "WING",
+    searchTitle: "Behringer WING multitrack recording: USB settings, routing",
     mixer: "Behringer WING, WING Compact or WING Rack",
     pick: "Up to 48 channels over USB to a computer. With a WING-LIVE card, 64 channels to SD cards, no computer needed. iPhone and iPad: not tested yet.",
     description:
@@ -1262,6 +1263,7 @@ export const MIXER_GUIDES: readonly MixerGuide[] = [
     path: "/guides/record/ui24r",
     pageKey: "guideUi24r",
     short: "Ui24R",
+    searchTitle: "Soundcraft Ui24R multitrack recording: USB and settings",
     mixer: "Soundcraft Ui24R",
     pick: "32 channels over USB to a computer. Records 22 channels by itself to a USB stick. iPhone and iPad: not stated by Soundcraft, not tested yet.",
     description:
@@ -1457,6 +1459,7 @@ export const MIXER_GUIDES: readonly MixerGuide[] = [
     path: "/guides/record/yamaha-dm3",
     pageKey: "guideYamahaDm3",
     short: "DM3",
+    searchTitle: "Yamaha DM3 multitrack recording: USB driver and settings",
     mixer: "Yamaha DM3",
     description:
       "Record 18 tracks from a Yamaha DM3 or DM3 Standard over USB, 48 or 96 kHz: install Yamaha's driver (Mac, Windows), set Driver Mode to Mode1. USB stick too.",

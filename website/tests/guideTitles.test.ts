@@ -5,20 +5,20 @@ import { MIXER_GUIDES, makerOf, titleOf } from "@/lib/mixerGuides";
 // recording" and the guide's key topic, in 60 characters or fewer so a result doesn't cut it off, with no
 // " - ShowRecorder" ending (Google shows the site name on its own line).
 //
-// The six guides changed on 2026-12-12 (#1364-#1366) keep their titles until their new descriptions and FAQs have
-// been read in Search Console (about 2026-12-26): their titles are pinned here as they are, so they can't change by
-// accident, and they are the only ones allowed past 60 characters or without the maker.
+// Three of the six guides changed on 2026-12-12 (#1364-#1366) got a search title on 2026-12-28 (WING, DM3, Ui24R: about
+// 1.7% clicks at position 6 on 5,600 impressions). The other three keep their titles until they have been read (M32 changed
+// 2026-12-20): they are pinned here as they are, and are the only ones allowed past 60 characters or without the maker.
 const DEC_12_TITLES: Record<string, string> = {
-  wing: "WING USB multitrack recording: settings and routing - ShowRecorder",
   m32: "M32 USB multitrack recording: settings and routing - ShowRecorder",
-  "yamaha-dm3": "DM3 USB multitrack recording: settings and routing - ShowRecorder",
-  ui24r: "Ui24R USB multitrack recording: settings and routing - ShowRecorder",
   "zoom-l12": "Zoom L-12 and L-20 multitrack recording - ShowRecorder",
   "signature-mtk": "Signature MTK USB multitrack recording: settings and routing - ShowRecorder",
 };
 
 // Each title checked against the guide's own facts (its MIXER_ROWS rows and docs/research/mixer-recording/).
 const SEARCH_TITLES: Record<string, string> = {
+  "yamaha-dm3": "Yamaha DM3 multitrack recording: USB driver and settings",
+  ui24r: "Soundcraft Ui24R multitrack recording: USB and settings",
+  wing: "Behringer WING multitrack recording: USB settings, routing",
   "ah-sq": "Allen & Heath SQ multitrack recording: USB and SQ-Drive",
   x32: "Behringer X32 multitrack recording: X-USB, X-LIVE settings",
   xr18: "Behringer XR18 multitrack recording: USB settings, routing",
