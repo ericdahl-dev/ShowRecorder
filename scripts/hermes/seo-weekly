@@ -114,7 +114,7 @@ step="fetching each site's repo from GitHub"
 # hermes's own mirror of each repo's default branch, from GitHub. The VM gets a bundle of it (it has no GitHub login,
 # and three repos are private), and the publisher checks the agent's branches against it. A repo that can't be fetched
 # is left out this week and named in the summary. The mirror always calls that branch main, also for a repo whose
-# GitHub default is master (skeyelab.com_static): the VM's clones, its bundles and the publisher's checks all read
+# GitHub default is master (skeyelab.com_static, DeluQ): the VM's clones, its bundles and the publisher's checks all read
 # origin/main, and only the publisher's PRs use the real name.
 : > "$SEO_RUN/skipped.txt"
 mkdir -p "$SEO_HOME/mirrors" "$SEO_VM_HOME/in/repos"

@@ -1,6 +1,6 @@
 """The sites the weekly search job works on (scripts/hermes/README.md, "Weekly search job"), one per repo: its GitHub
 owner, its domain (its host in analytics, and a Search Console domain property unless `search_console` names another
-property), the PostHog project it reports to (all but southbend.tech report to Owned Sites), its default branch
+property), the PostHog project it reports to (southbend.tech has its own, DeluQ none, the rest Owned Sites), its default branch
 (`branch`, when it isn't main) and the page sources the publisher lets a branch change. Everything else in a repo (dependencies, build and server settings, API and route handlers, forms,
 scripts, assets) is refused, as are dotfiles, *.config.* files and nested package.json / tsconfig*.json anywhere. The
 sites with forms, back-office code or a client's content list their pages one by one, so a new route or a form edit
@@ -51,6 +51,12 @@ SITES = {
                             "pages": r"((archive|chicago-dj-equipment-rental|chicago-mastering|chicago-mobile-recording"
                                      r"|chicago-studio-recording|contact-us|format-conversion|rental-services"
                                      r"|who-is-skeyelab-music)/)?index\.html|llms\.txt|robots\.txt|sitemap\.xml"},
+    # DeluQ's GitHub Pages site: its home page only. The manual and developer pages, llms.txt and the sitemap come
+    # from site/build.py, docs/manual.md (Eric's manual) and the README, which this job leaves alone. No analytics.
+    # Its default branch is master, and its Search Console property is a URL prefix.
+    "DeluQ": {"owner": "ericdahl-dev", "domain": "ericdahl-dev.github.io", "private": False, "posthog": None,
+              "branch": "master", "search_console": "https://ericdahl-dev.github.io/DeluQ/",
+              "pages": r"site/index\.html"},
 }
 
 def base_branch(repo):
