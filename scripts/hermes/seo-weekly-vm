@@ -16,7 +16,7 @@ export GIT_COMMITTER_NAME="$GIT_AUTHOR_NAME" GIT_COMMITTER_EMAIL="$GIT_AUTHOR_EM
 
 # Fresh clones every week, from the bundles of each repo's default branch that hermes fetched this run (in/repos.txt
 # lists them; three repos are private, and the VM has no GitHub login). hermes's mirror names that branch main even
-# where GitHub calls it master (skeyelab.com_static), so origin/main is always it.
+# where GitHub calls it master (skeyelab.com_static, DeluQ), so origin/main is always it.
 rm -rf "$SEO_WORK"
 mkdir -p "$SEO_WORK/.claude/agents" "$SEO_OUT"
 mapfile -t repos < <(cut -d' ' -f2 "$SEO_IN/repos.txt")

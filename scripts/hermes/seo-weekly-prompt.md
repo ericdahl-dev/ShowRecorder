@@ -20,7 +20,7 @@ requests for Eric to review:
 | southbend.tech | `southbend_tech` | Eric's automation and AI services business | the root (Next.js) | `yarn test`, `yarn lint`, `yarn build` |
 | ericdahl.dev | `ericdahl-dev-next` | Eric's own site: who he is, his projects and his notes | the root (Next.js) | `yarn test:run`, `yarn lint`, `yarn build` |
 | skeyelab.com | `skeyelab.com_static` | Skeyelab Music, Eric Dahl and Daniel Champion's recording, mixing and mastering business in Chicago | the root (static HTML, no build) | none to run: check that every changed page's JSON-LD parses, its internal links resolve to files, and `sitemap.xml` lists only indexable pages |
-| ericdahl-dev.github.io/DeluQ | `DeluQ` | Eric's unofficial, open-source port of the Synthstrom Deluge firmware to an Arduino UNO Q, played from an Ableton Push 2 | `site/index.html` (static HTML) | in a Python venv outside the repo with `site/requirements.txt` installed: `python site/build_test.py`, then `python site/build.py <a folder outside the repo>` |
+| ericdahl-dev.github.io/DeluQ | `DeluQ` | Eric's unofficial, open-source port of the Synthstrom Deluge firmware to an Arduino UNO Q, played from an Ableton Push 2 | `site/index.html` (static HTML) | in a Python venv outside the repo with `site/requirements.txt` installed: `python site/build_test.py`, then `python site/build.py "$SEO_WORK/deluq-build"` (it deletes whatever is in the folder it builds to, so never give it another one) |
 
 A repo hermes couldn't fetch this week is missing from `$SEO_WORK`; `$SEO_IN/repos.txt` lists the ones you have.
 
@@ -83,8 +83,8 @@ A repo hermes couldn't fetch this week is missing from `$SEO_WORK`; `$SEO_IN/rep
    other file, including new pages, `assets/`, the 404 page and Google's verification file). Pages marked `noindex`
    (the archive posts, the categories, `/links/`, `/pa-rental/`, `/podcast/`) stay `noindex` and out of the sitemap. On DeluQ, change only
    `site/index.html`, leave its `<!-- -->` build markers as they are, and keep "Unofficial" in its description (hermes
-   refuses every other file; its manual, developer page, `llms.txt` and sitemap are built from Eric's manual and the
-   README, so an idea for those goes in the summary).
+   refuses every other file, tests too, so run `site/build_test.py` as it is; its manual, developer page, `llms.txt` and
+   sitemap come from `site/build.py`, Eric's manual and the README, so an idea for those goes in the summary).
 6. **Don't undo earlier decisions.** If an earlier `seo-weekly` PR was closed without merging, don't propose the same
    change again; its comments in `$SEO_HISTORY` say why. Don't redo a change that is still open, either.
 7. Don't add links between the eight sites that aren't there already. Links to showrecorder.app from
