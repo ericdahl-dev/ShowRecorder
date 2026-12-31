@@ -107,7 +107,7 @@ struct StopFileWorkOffMainTests {
         #expect(String(decoding: file, as: UTF8.self).contains("Kick"), "Show.json has the name")
     }
 
-    @Test("A name typed during a Take reaches no Copy's Show.json until Stop writes it, the last name winning (#1484)")
+    @Test("A name typed during a Take reaches the Device's Show.json at once and the Drive's only when Stop writes it (#1484)")
     func nameTypedDuringTakeWritesNothing() async throws {
         let (recorder, _) = try recorder()
         let copies = [device, drive].map { $0.appending(path: "2026-10-06 Show/Show.json") }
@@ -125,10 +125,11 @@ struct StopFileWorkOffMainTests {
         recorder.clearChannelName(forChannel: 2)
 
         #expect(recorder.channelNames == [1: "Snare"], "the screen has the names at once")
-        for file in copies {
-            #expect(!text(file).contains("Kick") && !text(file).contains("Snare") && !text(file).contains("Bass"),
-                    "nothing is written on the main thread during the Take")
-        }
+        #expect(text(copies[0]).contains("Snare") && !text(copies[0]).contains("Kick") && !text(copies[0]).contains("Bass"),
+                "the Device's Show.json has the last names, so a crash doesn't lose them")
+        #expect(text(copies[1]).contains("startedAt"), "the Drive has its Show.json")
+        #expect(!text(copies[1]).contains("Kick") && !text(copies[1]).contains("Snare") && !text(copies[1]).contains("Bass"),
+                "the Drive isn't written on the main thread during the Take")
 
         try await recorder.stopTake()
 

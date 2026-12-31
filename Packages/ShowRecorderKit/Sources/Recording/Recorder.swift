@@ -637,8 +637,8 @@ public final class Recorder {
         naming.replace(with: [:])
     }
 
-    /// Names USB Channel `usbChannel` (from 1). Works Ready or during a Take; during a Take nothing on disk changes
-    /// until it ends (ADR 0002, #1484), and a name that is empty or only whitespace is refused (returns false).
+    /// Names USB Channel `usbChannel` (from 1). Works Ready or during a Take; during a Take the Take's files and the
+    /// Drive don't change until it ends (ADR 0002, #1484), and a name that is empty or only whitespace is refused (returns false).
     @discardableResult
     public func setChannelName(_ name: String, forChannel usbChannel: Int) -> Bool {
         let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -679,16 +679,12 @@ public final class Recorder {
         saveChannelNames()
     }
 
-    /// Puts the typed names in the open Show. Between Takes that writes `Show.json` in every Copy. During a Take it writes
-    /// nothing (#1484): the Drive may be slow and this is the main thread, and Stop's finish writes the names off it
-    /// (`writeShowEnd`). While a Take is starting the Show isn't touched at all, so a press that fails leaves it differing
-    /// from the typed names and the next press writes them.
+    /// Puts the typed names in the open Show's `Show.json`: in every Copy between Takes, only the Device's while a Take is
+    /// starting or running (#1484). The Drive may be slow and this is the main thread; Stop's finish writes the names to
+    /// it off the main thread (`writeShowEnd`). The Device's file is the one a relaunch reads, so a name typed during a
+    /// Take survives a crash.
     private func saveChannelNames() {
-        if isRecording {
-            currentShow?.keepChannelNames(channelNames)
-        } else if !isStarting {
-            currentShow?.setChannelNames(channelNames)
-        }
+        currentShow?.setChannelNames(channelNames, skipping: isRecording || isStarting ? [.drive] : [])
     }
 
     /// Deletes the Show folder `name` from the chosen Copies, for good. Refused during a Take and for the open
