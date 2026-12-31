@@ -108,7 +108,7 @@ struct StopFileWorkOffMainTests {
     }
 
     @Test("A name typed during a Take reaches the Device's Show.json at once and the Drive's only when Stop writes it (#1484)")
-    func nameTypedDuringTakeWritesNothing() async throws {
+    func nameTypedDuringTakeSkipsDriveUntilStop() async throws {
         let (recorder, _) = try recorder()
         let copies = [device, drive].map { $0.appending(path: "2026-10-06 Show/Show.json") }
         func text(_ file: URL) -> String { (try? Data(contentsOf: file)).map { String(decoding: $0, as: UTF8.self) } ?? "" }

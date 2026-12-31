@@ -637,8 +637,8 @@ public final class Recorder {
         naming.replace(with: [:])
     }
 
-    /// Names USB Channel `usbChannel` (from 1). Works Ready or during a Take; during a Take the Take's files and the
-    /// Drive don't change until it ends (ADR 0002, #1484), and a name that is empty or only whitespace is refused (returns false).
+    /// Names USB Channel `usbChannel` (from 1). Works Ready or during a Take; a name typed during a Take
+    /// goes on the Take's files and to the Drive's `Show.json` after it ends (ADR 0002, #1484), and a name that is empty or only whitespace is refused (returns false).
     @discardableResult
     public func setChannelName(_ name: String, forChannel usbChannel: Int) -> Bool {
         let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -681,8 +681,8 @@ public final class Recorder {
 
     /// Puts the typed names in the open Show's `Show.json`: in every Copy between Takes, only the Device's while a Take is
     /// starting or running (#1484). The Drive may be slow and this is the main thread; Stop's finish writes the names to
-    /// it off the main thread (`writeShowEnd`). The Device's file is the one a relaunch reads, so a name typed during a
-    /// Take survives a crash.
+    /// it off the main thread (`writeShowEnd`). The Device's file is the one a relaunch reads, so the
+    /// name is there after a crash, unless a Drive joined after it was typed: the join writes the names the Take started with.
     private func saveChannelNames() {
         currentShow?.setChannelNames(channelNames, skipping: isRecording || isStarting ? [.drive] : [])
     }
