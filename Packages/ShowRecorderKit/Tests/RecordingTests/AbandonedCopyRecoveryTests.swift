@@ -311,12 +311,13 @@ struct AbandonedCopyRecoveryTests {
     }
 
     // #1512. Both writers fail in one Take: the Drive's first, then the Device's between two Stems of one write, so the
-    // Device's first Stem is one write longer than its second. Reached through the Recorder, not built by hand.
-    @Test("A Device write that failed between two Stems, after the Drive's failed: both Copies end the same", arguments: [44_100, 48_000, 88_200, 96_000])
+    // Device's first Stem is one write longer than its second. The Drive is pulled before Stop: with it there, Repair at Stop
+    // evens the Device's Stems. Reached through the Recorder, not built by hand.
+    @Test("A Device write that failed between two Stems, after the Drive was pulled: both Copies end the same and pass the check", arguments: [44_100, 48_000, 88_200, 96_000])
     func deviceFailedBetweenStems(rate: Int) async throws {
         defer { try? FileManager.default.removeItem(at: root) }
         try FileManager.default.createDirectory(at: drive, withIntermediateDirectories: true)
-        let drive = drive, block = 4_096, opened = Opened()
+        let drive = drive, block = 4_096, opened = Opened(), away = root.appending(path: "Drive away")
         let first = Recorder(
             deviceFolder: device, driveFolder: { DriveAccess(folder: drive) }, now: { RecordingTakeTests.showDay },
             makeStem: { url, info, resume in
@@ -333,6 +334,10 @@ struct AbandonedCopyRecoveryTests {
         for index in 0..<8 {
             deliver(block, from: index * block, to: audio, sample: counting())
             try await Task.sleep(for: .milliseconds(50))
+            if index == 3 {
+                try await waitUntil { first.copies[.drive] == .interrupted }
+                try FileManager.default.moveItem(at: drive, to: away)
+            }
         }
         try? await first.stopTake()
         await first.waitForRepair()
@@ -342,7 +347,8 @@ struct AbandonedCopyRecoveryTests {
         func frames(_ folder: URL) throws -> [Int] { try stems.map { Int(try StemFile.inspect(folder.appending(path: $0)).framesOnDisk) } }
         let held = try frames(deviceTake)
         // The state the issue describes: the Device's Stems end at different lengths.
-        try #require(Set(held).count == 2, "the Device's Stems are even: \(held)")
+        try #require(held == [block * 6, block * 5], "the Device's Stems: \(held)")
+        try FileManager.default.moveItem(at: away, to: drive)
 
         let recorder = Recorder(deviceFolder: device, driveFolder: { DriveAccess(folder: drive) }, now: { RecordingTakeTests.showDay })
         await recorder.recoverAbandonedCopies()
@@ -350,7 +356,14 @@ struct AbandonedCopyRecoveryTests {
 
         let onDevice = try frames(deviceTake), onDrive = try frames(driveTake)
         #expect(onDevice == onDrive, "Device \(onDevice), Drive \(onDrive)")
-        // Nothing the Device held is gone.
-        #expect(zip(onDevice, held).allSatisfy { $0 >= $1 })
+        // Nothing the Device held is gone, and the Drive has it too.
+        for (index, stem) in stems.enumerated() {
+            let expected = (0..<held[index]).map { counting()($0, index) }
+            for folder in [deviceTake, driveTake] {
+                let kept = try StemWriter.readSamples(url: folder.appending(path: stem), frames: 0..<held[index]) == expected
+                #expect(kept, "Stem \(index + 1) in \(folder.path) lacks audio the Device held")
+            }
+        }
+        #expect(CopyCheck.verify(show: show, device: device, drive: drive) == .passed)
     }
 }
