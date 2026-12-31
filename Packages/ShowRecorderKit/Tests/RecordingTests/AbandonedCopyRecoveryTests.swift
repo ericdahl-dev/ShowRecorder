@@ -302,4 +302,55 @@ struct AbandonedCopyRecoveryTests {
         try metadata.write(to: deviceTake)
         #expect(finishNow().isEmpty)
     }
+
+    /// Counts the Device's Stems as they are opened, so only the second one fails.
+    private final class Opened: @unchecked Sendable {
+        private let lock = NSLock()
+        private var count = 0
+        func next() -> Int { lock.withLock { count += 1; return count } }
+    }
+
+    // #1512. Both writers fail in one Take: the Drive's first, then the Device's between two Stems of one write, so the
+    // Device's first Stem is one write longer than its second. Reached through the Recorder, not built by hand.
+    @Test("A Device write that failed between two Stems, after the Drive's failed: both Copies end the same", arguments: [44_100, 48_000, 88_200, 96_000])
+    func deviceFailedBetweenStems(rate: Int) async throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        try FileManager.default.createDirectory(at: drive, withIntermediateDirectories: true)
+        let drive = drive, block = 4_096, opened = Opened()
+        let first = Recorder(
+            deviceFolder: device, driveFolder: { DriveAccess(folder: drive) }, now: { RecordingTakeTests.showDay },
+            makeStem: { url, info, resume in
+                let writer = try StemWriter.open(url: url, info: info, resumingAt: resume)
+                if url.path.hasPrefix(drive.path) || url.path.hasPrefix(drive.resolvingSymlinksInPath().path) {
+                    return FailingStem(writer, healthyFrames: block * 2)
+                }
+                return opened.next() == 2 ? FailingStem(writer, healthyFrames: block * 5) : writer
+            },
+            destinationCheckInterval: nil)
+        let audio = FakeAudioDevice(inputChannelCount: 2, sampleRate: Double(rate))
+        try first.getReady(audio)
+        try first.startTake()
+        for index in 0..<8 {
+            deliver(block, from: index * block, to: audio, sample: counting())
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        try? await first.stopTake()
+        await first.waitForRepair()
+        first.standDown()
+
+        let stems = try TakeMetadata.read(fromTakeFolder: deviceTake).usbChannels.map(\.stemFile)
+        func frames(_ folder: URL) throws -> [Int] { try stems.map { Int(try StemFile.inspect(folder.appending(path: $0)).framesOnDisk) } }
+        let held = try frames(deviceTake)
+        // The state the issue describes: the Device's Stems end at different lengths.
+        try #require(Set(held).count == 2, "the Device's Stems are even: \(held)")
+
+        let recorder = Recorder(deviceFolder: device, driveFolder: { DriveAccess(folder: drive) }, now: { RecordingTakeTests.showDay })
+        await recorder.recoverAbandonedCopies()
+        await recorder.waitForRepair()
+
+        let onDevice = try frames(deviceTake), onDrive = try frames(driveTake)
+        #expect(onDevice == onDrive, "Device \(onDevice), Drive \(onDrive)")
+        // Nothing the Device held is gone.
+        #expect(zip(onDevice, held).allSatisfy { $0 >= $1 })
+    }
 }
