@@ -2,6 +2,7 @@ import Foundation
 import MixerLink
 import Observation
 import TakeFile
+import Telemetry
 
 /// Gain on the linked Mixer (#554): auto-gain between Takes and clip protection during them, through one `MixerQueue`,
 /// so their moves and Undo on one Mixer never overlap.
@@ -143,8 +144,12 @@ public final class MixerGain {
             // Each result shows as soon as its channel is done, not when the whole run is.
             if case .done(let result) = phase { self?.results[usb] = result }
         }
+        let stepsBefore = stepCount(usbChannels)
         for result in await session.run(usbChannels: usbChannels) { results[result.usbChannel] = result }
         session.onPhase = nil
+        // mixer_feature_used (ShowKit#97): only when the run left a preamp moved, so a run that found every channel on
+        // target, or stopped and put its gain back, sends nothing. Each step is a gain change held for Undo.
+        if stepCount(usbChannels) > stepsBefore { mixer?.featureUsed(.autoGain) }
         lastRunTotal = phases.count
         finishedRuns += 1
         phases = [:]
@@ -159,13 +164,22 @@ public final class MixerGain {
         let channel = session.steps[usbChannel]?.first?.channel ?? usbChannel
         running.insert(usbChannel)
         defer { running.remove(usbChannel) }
+        let stepsBefore = stepCount([usbChannel])
         do throws(MixerLinkProblem) {
             try await session.undo(usbChannel: usbChannel)
+            // mixer_feature_used (ShowKit#97): only when the Mixer took a step back, not for an Undo with nothing to undo.
+            if stepCount([usbChannel]) < stepsBefore { mixer?.featureUsed(.autoGainUndo) }
             // A Take that started partway stopped it: what's left stays for Undo after the Take.
             results[usbChannel] = canUndo(usbChannel) ? .haltedForTake(usbChannel: usbChannel, channel: channel) : nil
         } catch {
             results[usbChannel] = .error(usbChannel: usbChannel, channel: channel, problem: error)
         }
+    }
+
+    /// How many gain steps the session holds for Undo on `usbChannels`: a run that moved a preamp and kept it adds some, an
+    /// Undo that put one back takes some away.
+    private func stepCount(_ usbChannels: [Int]) -> Int {
+        usbChannels.reduce(0) { $0 + (session?.steps[$1]?.count ?? 0) }
     }
 
     /// Puts every USB Channel's gain back, newest first.

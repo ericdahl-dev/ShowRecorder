@@ -66,9 +66,7 @@ struct RecordScreen: View {
             shownPaywall = request
             return
         }
-        guard model.pro.license().offersTrial(
-            alreadyOffered: trialOffered, recording: model.recorder.isRecording,
-            proPrice: model.pro.proProduct?.displayPrice, anotherSheetOpen: anotherSheetOpen) else { return }
+        guard model.trialOfferDue(alreadyOffered: trialOffered, anotherSheetOpen: anotherSheetOpen) else { return }
         trialOffered = true
         showingTrialOffer = true
     }
@@ -167,7 +165,7 @@ struct RecordScreen: View {
                 model.screenBecameActive()
                 Task {
                     await model.handle(.becameActive)
-                    model.drive.refresh()
+                    await model.refreshDriveOnBecomingActive()
                     // A Drive that was abandoned at Stop may be back (#817).
                     await model.recorder.recoverAbandonedCopies()
                 }
@@ -342,7 +340,7 @@ struct RecordScreen: View {
                 RecordButtonLabel(isRecording: model.recorder.isRecording, size: size)
             }
             .buttonStyle(.plain)
-            .disabled(!model.recorder.isReady || model.speedTest.isRunning || model.noChannelArmed)
+            .disabled(!model.recorder.isReady || model.speedTest.isRunning || model.routingFix.isWriting || model.noChannelArmed)
             .accessibilityLabel(model.recorder.isRecording ? "Stop \(model.takeTitle)" : "Record")
         }
     }
@@ -733,11 +731,74 @@ struct AppInputDevices: InputDeviceSource {
         // The monitor experiment (#233) opens it with the plan chosen at get-ready, so no category change mid-Take.
         try MonitorExperiment.shared.openForRouteMove(sampleRate: sampleRate)
         #else
-        try SessionAudioDevice.current(sampleRate: sampleRate)
+        // The plan chosen at get-ready (#1486), so no category change mid-Take.
+        try SessionAudioDevice.current(sampleRate: sampleRate, plan: RecordingSessionChoice.shared.readyPlan)
         #endif
     }
     #endif
 }
+
+#if os(iOS)
+/// "Let other apps play while recording" (#1486): which audio session a get-ready opens. Off, not Pro, or not offered in
+/// this build, it is the record-only session of before #1486; with the Debug monitor experiment (#233) on, that wins.
+@MainActor
+@Observable
+final class RecordingSessionChoice {
+    static let shared = RecordingSessionChoice()
+    private static let settingKey = "letOtherAppsPlay1486"
+
+    /// The setting, off by default. Changed only between Takes (Settings locks it during one); the next get-ready uses it.
+    var letOthersPlay: Bool = UserDefaults.standard.bool(forKey: RecordingSessionChoice.settingKey) {
+        didSet { UserDefaults.standard.set(letOthersPlay, forKey: Self.settingKey) }
+    }
+
+    /// Whether the plan allows it now (`Licensing.Feature.otherAppsPlay`); set by `RecordScreenModel`.
+    @ObservationIgnored var isPro: () -> Bool = { false }
+    /// Whether a Take is recording; set by `RecordScreenModel`.
+    @ObservationIgnored var isRecording: () -> Bool = { false }
+
+    /// The session the last get-ready between Takes chose. A mid-Take route move or media-services reset opens its input
+    /// with the same one, so the session's category never changes during a Take, even if the plan changes (a Trial ending).
+    @ObservationIgnored private var readyKind: RecordingSessionKind = .standard
+    var readyPlan: AudioSessionPlan { Self.plan(readyKind) }
+
+    private init() {}
+
+    /// The Debug headphone monitor experiment (#233); never on in Release.
+    private var monitorExperiment: Bool {
+        #if DEBUG
+        MonitorExperiment.shared.isEnabled
+        #else
+        false
+        #endif
+    }
+
+    /// The session the next get-ready between Takes opens.
+    var kind: RecordingSessionKind {
+        RecordingSessionKind.choose(
+            isPro: isPro(), isAvailable: SharedRecordingAvailability.isAvailableInThisBuild,
+            letOthersPlay: letOthersPlay, monitorExperiment: monitorExperiment)
+    }
+
+    /// The plan for a get-ready, kept for the Take that follows; during a Take, the Take's own.
+    func planForGetReady() -> AudioSessionPlan {
+        readyKind = RecordingSessionKind.forGetReady(
+            isRecording: isRecording(), kept: readyKind, isPro: isPro(),
+            isAvailable: SharedRecordingAvailability.isAvailableInThisBuild, letOthersPlay: letOthersPlay,
+            monitorExperiment: monitorExperiment)
+        return readyPlan
+    }
+
+    static func plan(_ kind: RecordingSessionKind) -> AudioSessionPlan {
+        switch kind {
+        case .standard: .recording
+        // Play and record with mixWithOthers, no output of our own, no Bluetooth input, the chosen input asked for (ShowKit 0.9.6).
+        case .shared: .sharedRecording
+        case .monitor: .monitorExperiment
+        }
+    }
+}
+#endif
 
 @MainActor
 @Observable
@@ -767,8 +828,11 @@ final class RecordScreenModel {
     private(set) var micDenied = false
     /// When the running Take started, for the elapsed time.
     var takeStartedAt: Date? { sequencer.takeStartedAt }
-    /// A Take is running, or its Stems are still being written (#652): the Show can't change and no Take can start.
-    var takeBusy: Bool { recorder.isRecording || recorder.isStarting || startRequested || recorder.isFinishing || speedTest.isRunning }
+    /// A Take is running, or its Stems are still being written (#652): the Show can't change and no Take can start. So
+    /// too while the Mixer's USB routing is being set up (#1400).
+    var takeBusy: Bool {
+        recorder.isRecording || recorder.isStarting || startRequested || recorder.isFinishing || speedTest.isRunning || routingFix.isWriting
+    }
     /// The speed test starts only when nothing else is using the Drive: no Take, no Repair.
     var speedTestMayStart: Bool { !takeBusy && !recorder.isRepairing }
     #if os(iOS)
@@ -792,6 +856,8 @@ final class RecordScreenModel {
     let pro: ProStore
     /// When the app offers Pro (#62); what was offered is kept on the device.
     @ObservationIgnored private var proOffers = ProOffers()
+    /// The plan on usage events and crash tags (ADR 0007), sent again when the Trial's end passes on the clock (#1413).
+    @ObservationIgnored private let tierTelemetry: TierTelemetry
     /// When to ask for an App Store rating (after clean Takes, never during one), kept on the device.
     @ObservationIgnored private var ratingPrompt = RatingPromptPolicy.load()
     /// The paywall to show, when one is due. Never during a Take.
@@ -824,6 +890,12 @@ final class RecordScreenModel {
     private var readyDevice: InputDeviceInfo? {
         get { sequencer.readyDevice }
         set { sequencer.readyDevice = newValue }
+    }
+    /// The Ready USB audio device as the fixed token take_started sends (ShowKit#97), nil when nothing is Ready. The name
+    /// goes through ShowKit's allowlist here and is never kept or sent: a renamed device is `.other`.
+    var readyAudioDevice: TelemetryAudioDevice? {
+        guard recorder.isReady else { return nil }
+        return readyDevice.map { TelemetryAudioDevice(audioInterfaceName: $0.name) }
     }
     /// The Ready interface's mixer family: X Air or X32, or nil for anything else (#365).
     var readyFamily: MixerFamily? { readyDevice.flatMap { MixerFamily(audioInterfaceName: $0.name) } }
@@ -904,7 +976,8 @@ final class RecordScreenModel {
                 }
                 // Crash reports and usage (ADR 0007): take_started and take_stopped, off the audio path.
                 self.takeTelemetry.handle(event, context: TakeContext(
-                    recorder: self.recorder, mixerFamily: self.mixer.family.map { String(describing: $0) }))
+                    recorder: self.recorder, mixerFamily: self.mixer.family.map { String(describing: $0) },
+                    audioDevice: self.readyAudioDevice))
                 // The App Store rating prompt counts clean Takes here; it asks later, when the screen is idle.
                 if case .takeEnded(let end) = event { self.countForRating(end) }
                 let followUp = TakeFollowUp(event)
@@ -1080,7 +1153,7 @@ final class RecordScreenModel {
         s.mixerDown = if case .down = mixer.status { true } else { false }
         s.sampleRate = recorder.sampleRate ?? 48_000
         s.recordTo = recorder.recordTo
-        s.driveAllowed = pro.license().allowsDrive
+        s.driveAllowed = pro.licensing().canUse(.drive)
         s.readyDeviceName = readyDevice?.name
         s.showName = recorder.currentShow?.name
         s.takeStartedAt = takeStartedAt
@@ -1099,13 +1172,70 @@ final class RecordScreenModel {
     /// What the latest move to the Drive did, Take by Take (#630).
     var showingMoves = false
 
-    /// Runs the Soundcheck with what the Mixer Link and the Drive know right now.
-    func runSoundcheck(progress: (Soundcheck.Step.Kind) -> Void, result: (Soundcheck.Step) -> Void) async -> [Soundcheck.Step] {
+    /// Runs the Soundcheck with what the Mixer Link and the Drive know right now. Where the routing check is on (#1400),
+    /// it reads the Mixer's USB routing after the test Take and hands the check to `routing`.
+    func runSoundcheck(progress: (Soundcheck.Step.Kind) -> Void, result: (Soundcheck.Step) -> Void,
+                       routing: (RoutingCheck.Outcome) -> Void = { _ in }) async -> [Soundcheck.Step] {
         await Soundcheck.run(
             sequencer: sequencer, mixer: mixer.state, sources: linkedSources,
             expectedUSBChannels: mixer.capabilities?.usbChannelCount, driveChosen: drive.status != .notChosen,
-            allowance: currentAllowance(), progress: progress, result: result)
+            allowance: currentAllowance(), lastTwo: routingLastTwo, progress: progress, result: result,
+            mixerName: { [weak self] in self?.linkedMixer },
+            readRouting: offersRoutingCheck ? { [weak self] in await self?.readUSBRouting() ?? (.notOffered, nil) } : nil, routing: routing)
     }
+
+    // MARK: Routing check (#1400)
+
+    /// The routing check replaces the Soundcheck's USB Channels step, only where `RoutingCheckAvailability` is on.
+    var offersRoutingCheck: Bool { RoutingCheckAvailability.isAvailableInThisBuild }
+
+    /// What reads and writes the linked Mixer's USB routing: the Mixer Link's gain control, which for an X Air or X32 is
+    /// the connected driver itself (ShowKit's `MixerDriver where Self: GainControl` returns `self`, and
+    /// `DetectingMixerDriver` hands over the driver it chose). So it is offered exactly when gain is: the linked Mixer
+    /// is the Ready family and taken as the one plugged in by USB (#1018), never a stale Link's or another desk's. Nil
+    /// for the WING and every other Mixer. A named ShowKit accessor would say this outright (a follow-up).
+    var usbRoutingControl: (any USBRoutingControl)? { mixer.gainControl as? any USBRoutingControl }
+
+    /// The linked Mixer's USB routing as the routing check reads it, with the connection it was read on. Never during a Take.
+    func readUSBRouting() async -> (reading: RoutingCheck.Reading, connection: MixerConnection?) {
+        guard !recorder.isRecording else { return (.unreadable("A Take is running. Stop it first."), nil) }
+        // No control: still deciding, or several Mixers of this kind and none picked as the USB one (#1018), is its own
+        // reading, never "can't read this Mixer".
+        guard let control = usbRoutingControl else { return (RoutingCheck.readingWithoutControl(usbMixerUnsure: mixer.usbMixerUnsure, state: mixer.state), nil) }
+        do throws(MixerLinkProblem) {
+            let (routing, connection) = try await control.readUSBRouting()
+            return (.routing(routing), connection)
+        } catch {
+            return (.unreadable(MixerLinkWording.text(for: error)), nil)
+        }
+    }
+
+    /// The routing check read again: opened on its own (from auto-gain's "Check the Mixer's USB routing"), with no test
+    /// Take and so no signal; or after "Set it up for recording" or Undo, keeping the signal the Soundcheck's Take had.
+    func routingCheckNow(keepingSignalOf earlier: RoutingCheck.Outcome? = nil) async -> RoutingCheck.Outcome {
+        let (reading, connection) = await RoutingCheck.read({ await readUSBRouting() }, mixerName: { linkedMixer })
+        let names = RoutingCheck.names(from: linkedSources)
+        let rows = earlier?.signalRows ?? []
+        let withSignal = rows.contains { $0.hadSignal != nil } ? Set(rows.filter { $0.hadSignal == true }.map(\.usbChannel)) : nil
+        return RoutingCheck.Outcome(
+            reading: reading,
+            report: RoutingCheck.check(reading, lastTwo: routingLastTwo, names: names, localInputs: RoutingCheck.localInputs(of: mixer.state),
+                                       withSignal: withSignal),
+            signalRows: RoutingCheck.signalRows(usbChannelCount: recorder.usbChannelCount, names: names, withSignal: withSignal),
+            connection: connection)
+    }
+
+    /// "Set it up for recording" and its Undo (#1400), kept here so closing the routing check loses nothing.
+    let routingFix = RoutingFix()
+
+    /// What the standard routing puts on the X Air's USB 17-18 (#1400): the inputs (aux in L/R, the default) or the main
+    /// mix, kept between launches. The X32 offers only the inputs on 31-32 for now (#1406).
+    var routingLastTwo: LastTwoUSBChannels = LastTwoUSBChannelsSetting.load() {
+        didSet { LastTwoUSBChannelsSetting.save(routingLastTwo) }
+    }
+
+    /// The Ready Mixer's recording guide on showrecorder.app, or the guides page.
+    var routingGuideURL: URL { RoutingCheck.guideURL(slug: RoutingCheck.guideSlug(for: mixerLinkFamily, model: RoutingCheck.model(of: mixer.state))) }
 
     func perform(_ action: ScreenAlert.Action) {
         switch action {
@@ -1168,9 +1298,10 @@ final class RecordScreenModel {
     /// What to do about audio interruptions, and the banner they leave. The `TakeSequencer` keeps it.
     var interruptions: InterruptionPolicy { sequencer.interruptions }
 
-    /// - Parameter pro: what is owned; a test passes a store that knows its purchases and never asks the App Store.
-    init(pro: ProStore = ProStore()) {
-        let drive = DriveFolderModel()
+    /// - Parameters:
+    ///   - pro: what is owned; a test passes a store that knows its purchases and never asks the App Store.
+    ///   - drive: the Drive folder; a test passes one whose reads it can count.
+    init(pro: ProStore = ProStore(), drive: DriveFolderModel = DriveFolderModel()) {
         let store = drive.store
         self.drive = drive
         let recorder = Recorder(driveFolder: {
@@ -1180,14 +1311,22 @@ final class RecordScreenModel {
         }, preRollSeconds: PreRollSetting.load(), stereoPairAvailable: { StereoPairAvailability.isAvailableInThisBuild },
         // A Drive folder on the Device's own volume counts both Copies against its free space (#992), where the rule offers it.
         // Only local-only storage ("On My iPad"): an iCloud Drive or File Provider folder counts alone, as before.
-        volume: { SharedVolumeAvailability.isAvailableInThisBuild ? VolumeID.ofLocalOnly($0) : nil })
+        volume: { SharedVolumeAvailability.isAvailableInThisBuild ? VolumeID.ofLocalOnly($0) : nil },
+        // Before the first Take of a launch (the cut-off Take's recovery runs inside init), a Free Show gets no extras it
+        // didn't have (#1414): the same question Delete asks. Pro not offered, or not known yet, allows them.
+        extrasAllowed: { pro.licensing().canUse(.showExtras) })
         self.recorder = recorder
         self.pro = pro
         // The screenshot build Gets ready only demo inputs, never a microphone or USB interface (#374).
         let inputs: any InputDeviceSource = DemoOnlyInputSource.isScreenshotBuild() ? DemoOnlyInputSource(AppInputDevices()) : AppInputDevices()
-        sequencer = TakeSequencer(recorder: recorder, devices: inputs, capsAt48k: { pro.license().capsAt48k })
+        sequencer = TakeSequencer(recorder: recorder, devices: inputs, capsAt48k: { !pro.licensing().canUse(.rateAbove48k) })
+        tierTelemetry = TierTelemetry(licensing: { pro.licensing(now: $0) }, send: { AppTelemetry.setTier($0) })
         // Checking the linked Mixer is the USB one (#1018): Debug and TestFlight only.
-        mixer = MixerSession(checksUSBMixer: { USBMixerCheckAvailability.isAvailableInThisBuild })
+        // Every network (ShowKit 0.8.0, #92): Debug and TestFlight only, read on each search since StoreKit answers after
+        // launch. With the rule off, `MixerSearch` searches the one network, unbound, as the one-network init did.
+        // The one network comes from `ScanRange.currentNetwork()`, deprecated in ShowKit 0.8.0 with no other one-network call.
+        mixer = MixerSearch.session(everyNetwork: { MultiNetworkScanAvailability.isAvailableInThisBuild },
+                                    checksUSBMixer: { USBMixerCheckAvailability.isAvailableInThisBuild })
         // Failures the recorder catches on purpose (a Drive write, Repair) go to crash reports (ADR 0007, #1026).
         recorder.reportFailure = { AppTelemetry.report($0, outOfSpace: $1) }
         // Show created and deleted (ADR 0007, #1026): the recorder decides when, the app only sends.
@@ -1208,7 +1347,36 @@ final class RecordScreenModel {
         mixerGain.mixerName = { [weak self] in self?.linkedMixer }
         mixerGain.makeProtection = { [weak self] queue in self?.makeClipProtection(queue: queue) }
         mixerGain.takeAllowance = { [weak self] in self?.recorder.takeAllowance }
-        mixerGain.allowsAutoGain = { [weak self] in self?.pro.license().allowsAutoGain ?? true }
+        mixerGain.allowsAutoGain = { [weak self] in self?.pro.licensing().canUse(.autoGain) ?? true }
+        #if os(iOS)
+        RecordingSessionChoice.shared.isPro = { pro.licensing().canUse(.otherAppsPlay) }
+        RecordingSessionChoice.shared.isRecording = { recorder.isRecording }
+        #endif
+        // "Set it up for recording" (#1400): through the same control the routing check reads with, never during a Take.
+        routingFix.isRecording = { [weak self] in
+            guard let self else { return false }
+            return RoutingFix.takeUnderWay(isRecording: recorder.isRecording, isStarting: recorder.isStarting, startRequested: startRequested)
+        }
+        routingFix.read = { [weak self] in
+            guard let control = self?.usbRoutingControl else { throw MixerLinkProblem.other(RoutingCheck.cantBeReached) }
+            return try await control.readUSBRouting()
+        }
+        routingFix.write = { [weak self] routing, connection in
+            guard let self, let control = usbRoutingControl else {
+                throw RoutingFix.NotWritten(reason: MixerLinkProblem.other(RoutingCheck.cantBeReached))
+            }
+            // ShowKit refuses another family's routing too, but its error doesn't say that nothing was written.
+            switch (routing, mixer.family) {
+            case (.xAir, .xAir), (.x32, .x32): break
+            case (.xAir, _): throw RoutingFix.NotWritten(reason: MixerLinkProblem.other("An X Air routing can't be written to an X32."))
+            case (.x32, _): throw RoutingFix.NotWritten(reason: MixerLinkProblem.other("An X32 routing can't be written to an X Air."))
+            }
+            return try await control.setUSBRouting(routing, on: connection)
+        }
+        routingFix.describe = { error in
+            if case .other(let text)? = error as? MixerLinkProblem { return text }
+            return (error as? MixerLinkProblem).map { MixerLinkWording.text(for: $0) } ?? error.localizedDescription
+        }
         pro.readyFamily = { [weak self] in self?.licenseFamily }
         followTakes()
         sequencer.didGetReady = { [unowned self] device in
@@ -1257,6 +1425,8 @@ final class RecordScreenModel {
 
     func record() {
         guard !speedTest.isRunning, !recorder.isStarting, !recorder.isRecording, !startRequested, !noChannelArmed else { return }
+        // The Mixer's USB routing is being written (#1400): a Take now would record it changing partway.
+        guard routingFix.refusesTakeStart == nil else { return }
         // Freeze whatever the Mixer Link knows right now, and what the tier allows, into the Take (Show-Safe
         // Promise: judged only here, never during the Take).
         let sources = linkedSources, allowance = currentAllowance()
@@ -1329,29 +1499,20 @@ final class RecordScreenModel {
     }
 
     private func offerProAfterTakeNow() {
-        let show = recorder.currentShow?.name
-        let license = pro.license()
         let driveConnected = if case .available = drive.status { true } else { false }
-        let onDevice = show.flatMap {
-            proOffers.afterTakeOnDevice(show: $0, license: license, isRecording: recorder.isRecording, driveConnected: driveConnected)
-        }
-        let mixerNamed = linkedSources.contains { $0.hasMixerName }
-        let moment = onDevice
-            ?? show.flatMap { proOffers.afterTakeStopped(show: $0, license: license, isRecording: recorder.isRecording, mixerNamed: mixerNamed) }
-            ?? Self.trialNote(&proOffers, show: show, pro: pro, isRecording: recorder.isRecording)
-        if let moment { offerPro(moment) }
+        let stopped = Licensing.Occasion.takeStopped(
+            show: recorder.currentShow?.name, isRecording: recorder.isRecording, driveConnected: driveConnected,
+            mixerNamed: linkedSources.contains { $0.hasMixerName })
+        if case .pro(let moment) = pro.licensing().offerDue(stopped, offers: &proOffers) { offerPro(moment) }
     }
 
-    /// The first Show's end (#62), from the plan as owned so a pack owner whose pack's mixer was Ready still gets it,
-    /// with the upgrade (Eric, #969).
-    static func firstShowOffer(_ offers: inout ProOffers, show: String, takeCount: Int, pro: ProStore) -> ProOfferMoment? {
-        offers.afterShowEnded(show: show, takeCount: takeCount, license: pro.planLicense())
-    }
-
-    /// The Trial's last days between Takes (#62), from the plan as owned so a pack on the Ready family doesn't hide them
-    /// (#961).
-    static func trialNote(_ offers: inout ProOffers, show: String?, pro: ProStore, isRecording: Bool) -> ProOfferMoment? {
-        offers.betweenTakes(show: show, license: pro.planLicense(), isRecording: isRecording)
+    /// Whether the 14-day Trial is offered on its own now (`Licensing.Occasion.launch`): once, at launch, with no other
+    /// sheet up.
+    func trialOfferDue(alreadyOffered: Bool, anotherSheetOpen: Bool) -> Bool {
+        let launch = Licensing.Occasion.launch(
+            alreadyOffered: alreadyOffered, recording: recorder.isRecording, proPrice: pro.proProduct?.displayPrice,
+            anotherSheetOpen: anotherSheetOpen)
+        return pro.licensing().offerDue(launch, offers: &proOffers) == .trial
     }
 
     /// Opens the paywall for `moment` (nil: from Settings), once whatever sheet is closing has gone.
@@ -1378,6 +1539,13 @@ final class RecordScreenModel {
         sequencer.appBecameActive()
     }
 
+    /// The app is in front again (unlock, Control Center, a Mac window's focus): the Drive may have come or gone meanwhile.
+    /// Read like the periodic refresh (#814): off the main actor, and during a Take only the Device's free space, since a
+    /// slow USB stick that is being written answers in hundreds of ms.
+    func refreshDriveOnBecomingActive() async {
+        await drive.refreshInBackground(whileBusy: takeBusy, stillIdle: { !takeBusy })
+    }
+
     /// Whether the app is in front (#758): leaving it pauses a green banner's fade, so it gets its 10 s once back.
     func setOnScreen(_ onScreen: Bool) {
         screen.setOnScreen(onScreen)
@@ -1389,7 +1557,8 @@ final class RecordScreenModel {
         let chip = dropouts > 0
             ? [PowerStatus.Chip(text: dropouts == 1 ? "1 Dropout" : "\(dropouts) Dropouts", shortText: "\(dropouts)", symbol: "waveform.badge.exclamationmark", state: .attention)]
             : []
-        let trial = pro.trialChip.map { [$0] } ?? []
+        // The plan as owned, so a pack on the Ready family doesn't hide the Trial's chip (#889).
+        let trial = pro.licensing().ownedPlan.chip.map { [$0] } ?? []
         return chip + power.status.chips + trial
     }
 
@@ -1399,7 +1568,11 @@ final class RecordScreenModel {
         let ending = recorder.currentShow
         do {
             try sequencer.endShow()
-            if offeringPro, let ending, let moment = Self.firstShowOffer(&proOffers, show: ending.name, takeCount: ending.takeCount, pro: pro) {
+            // The first Show's end (#62), from the plan as owned, so a pack owner whose pack's mixer was Ready still gets it,
+            // with the upgrade (Eric, #969).
+            if offeringPro, let ending,
+                case .pro(let moment) = pro.licensing().offerDue(.showEnded(show: ending.name, takeCount: ending.takeCount), offers: &proOffers)
+            {
                 offerPro(moment)
             }
             return nil
@@ -1428,13 +1601,13 @@ final class RecordScreenModel {
 
     /// Whether Templates can be used now: between Takes, and on Pro or the Trial once Pro is offered.
     var templateAccess: TemplateAccess {
-        pro.license().templateAccess(isRecording: recorder.isRecording)
+        pro.licensing().templateAccess(isRecording: recorder.isRecording)
     }
 
     /// Whether a Take can be played back now (#1257): Pro, and never while a Take is running, starting or finishing, or
     /// Takes are moving.
     var playbackAccess: PlaybackAccess {
-        pro.license().playbackAccess(takeBusy: recorder.isRecording || recorder.isStarting || recorder.isFinishing || recorder.isMoving)
+        pro.licensing().playbackAccess(takeBusy: recorder.isRecording || recorder.isStarting || recorder.isFinishing || recorder.isMoving)
     }
 
     /// Plays Take `number` from `contents`: stands the recorder down first (never during a Take), so playback has the
@@ -1507,7 +1680,7 @@ final class RecordScreenModel {
     /// input may run at changed (#316). A Take that's running keeps its rate; the change applies at the next get-ready.
     private func tierChanged() {
         sequencer.tierChanged()
-        AppTelemetry.setTier(pro.planLicense().tier)
+        tierTelemetry.refresh()
     }
 
     /// At launch with no Show open: the default Template readies the next Show (its channel names now, its name when
@@ -1607,12 +1780,12 @@ final class RecordScreenModel {
     /// (nothing limited) while Pro isn't offered. Read from cached state only, never waiting on the App Store, so it
     /// can be frozen at the record press.
     func currentAllowance() -> TakeAllowance? {
-        pro.license().allowance(channelCount: recorder.usbChannelCount, notArmed: recorder.notArmedChannels)
+        pro.licensing().takeGets(channelCount: recorder.usbChannelCount, notArmed: recorder.notArmedChannels)
     }
 
     /// How many USB Channels a Take pressed now records: time left is counted from it. Free records every channel, whatever is chosen (#991).
     var recordedChannelCount: Int {
-        pro.license().recordedChannelCount(channelCount: recorder.usbChannelCount, notArmed: recorder.notArmedChannels)
+        pro.licensing().recordedChannelCount(channelCount: recorder.usbChannelCount, notArmed: recorder.notArmedChannels)
     }
 
     /// Every USB Channel is not armed and would stay so: record is off until one is armed.
@@ -1624,14 +1797,14 @@ final class RecordScreenModel {
 
     /// The lanes (USB Channel numbers from 1) drawn as not armed: what a Take pressed now would leave out, or what the running Take did.
     var notArmedLanes: Set<Int> {
-        ChannelArming.notArmedLanes(
-            chosen: recorder.notArmedChannels, license: pro.license(), channelCount: recorder.usbChannelCount,
-            takeAllowance: recorder.takeAllowance, isRecording: recorder.isRecording)
+        pro.licensing().notArmedLanes(
+            chosen: recorder.notArmedChannels, channelCount: recorder.usbChannelCount, takeAllowance: recorder.takeAllowance,
+            isRecording: recorder.isRecording)
     }
 
     /// Whether a lane's menu offers arming and not arming it: where it's offered (Debug and TestFlight builds), to Pro and the Trial, between Takes (#991).
     var offersChannelArming: Bool {
-        ChannelArmingAvailability.isAvailableInThisBuild && !pro.license().limits && recorder.isReady
+        ChannelArmingAvailability.isAvailableInThisBuild && pro.licensing().canUse(.channelArming) && recorder.isReady
             && !recorder.isRecording && !recorder.isStarting && !recorder.isFinishing
     }
 
@@ -1680,7 +1853,7 @@ final class RecordScreenModel {
         guard loop == nil else { return }
         loop = Task { await run() }
         pro.onTierChange = { [weak self] in self?.tierChanged() }
-        AppTelemetry.setTier(pro.planLicense().tier)
+        tierTelemetry.refresh()
         applyDefaultTemplate()
         Task { await offerDemoSignalIfAvailable() }
         Task { await offerDriveOnlyMovesIfAvailable() }
@@ -1765,6 +1938,7 @@ final class RecordScreenModel {
         // Record to (#805) waits for the same answer: until then, and outside it, the recorder records to Both. Set first:
         // turning moves on starts one, which reads it.
         recorder.recordTo = RecordToSetting.forRecorder(isOffered: RecordToAvailability.isAvailableInThisBuild)
+        recorder.deviceWord = ThisHardware.word
         recorder.movesDriveOnlyTakes = DriveOnlyAvailability.isAvailableInThisBuild
     }
 
@@ -1966,7 +2140,15 @@ final class RecordScreenModel {
         let session = AVAudioSession.sharedInstance()
         // Inputs are only listed for a recording category; this doesn't activate the session. Play-and-record (the
         // Debug headphone monitor experiment, #233) records too, and resetting it would cut the monitor off.
-        if ![.record, .playAndRecord].contains(session.category) { try? session.setCategory(.record, mode: .measurement, options: []) }
+        // With "Let other apps play while recording" (#1486), play-and-record mixing with others, so listing the inputs
+        // never stops another app's playback.
+        if ![.record, .playAndRecord].contains(session.category) {
+            if RecordingSessionChoice.shared.kind == .shared {
+                try? session.setCategory(.playAndRecord, mode: .measurement, options: [.mixWithOthers])
+            } else {
+                try? session.setCategory(.record, mode: .measurement, options: [])
+            }
+        }
         let current = session.currentRoute.inputs.first
         var ports = session.availableInputs ?? []
         if let current, !ports.contains(where: { $0.uid == current.uid }) { ports.append(current) }
@@ -1985,7 +2167,9 @@ final class RecordScreenModel {
                     #if DEBUG
                     try MonitorExperiment.shared.openForGetReady(preferredInputUID: uid, sampleRate: Self.sessionRate(chosen, capAt48k: capAt48k))
                     #else
-                    try SessionAudioDevice.current(preferredInputUID: uid, sampleRate: Self.sessionRate(chosen, capAt48k: capAt48k))
+                    try SessionAudioDevice.current(
+                        preferredInputUID: uid, sampleRate: Self.sessionRate(chosen, capAt48k: capAt48k),
+                        plan: RecordingSessionChoice.shared.planForGetReady())
                     #endif
                 }))
         }
@@ -1999,7 +2183,8 @@ final class RecordScreenModel {
                     #if DEBUG
                     try MonitorExperiment.shared.openForGetReady(preferredInputUID: nil, sampleRate: Self.sessionRate(chosen, capAt48k: capAt48k))
                     #else
-                    try SessionAudioDevice.current(sampleRate: Self.sessionRate(chosen, capAt48k: capAt48k))
+                    try SessionAudioDevice.current(
+                        sampleRate: Self.sessionRate(chosen, capAt48k: capAt48k), plan: RecordingSessionChoice.shared.planForGetReady())
                     #endif
                 }))
         }

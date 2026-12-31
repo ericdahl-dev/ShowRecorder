@@ -13,7 +13,7 @@ struct SoundcheckTests {
 
     @Test("Mixer: linked with Source names passes and says which Mixer")
     func mixerUp() {
-        let step = Soundcheck.judgeMixer(state: .linked(Self.xr18, path: .wifi), sources: [Source(name: "Kick", color: .off), .fallback(usbChannel: 2)])
+        let step = Soundcheck.judgeMixer(state: .linked(Self.xr18, path: .unbound), sources: [Source(name: "Kick", color: .off), .fallback(usbChannel: 2)])
         #expect(step.passed)
         #expect(step.message == "FOH (XR18) is linked, with 1 channel named.")
     }
@@ -21,7 +21,7 @@ struct SoundcheckTests {
     @Test("Mixer: linked with no network name says the model alone (#647)")
     func mixerUpUnnamed() {
         let unnamed = MixerIdentity(networkName: "", model: "XR18", firmware: "1.26")
-        let step = Soundcheck.judgeMixer(state: .linked(unnamed, path: .wifi), sources: [Source(name: "Kick", color: .off)])
+        let step = Soundcheck.judgeMixer(state: .linked(unnamed, path: .unbound), sources: [Source(name: "Kick", color: .off)])
         #expect(step.message == "XR18 is linked, with 1 channel named.")
     }
 
@@ -31,7 +31,7 @@ struct SoundcheckTests {
         let down = Soundcheck.judgeMixer(state: .down(.noReply(host: "10.0.0.9")), sources: [])
         #expect(!down.passed)
         #expect(down.message == MixerLinkWording.text(for: .noReply(host: "10.0.0.9")))
-        let unnamed = Soundcheck.judgeMixer(state: .linked(Self.xr18, path: .wifi), sources: [.fallback(usbChannel: 1)])
+        let unnamed = Soundcheck.judgeMixer(state: .linked(Self.xr18, path: .unbound), sources: [.fallback(usbChannel: 1)])
         #expect(!unnamed.passed)
         #expect(unnamed.message == "FOH (XR18) is linked, but none of its channels has a name. Name them on the Mixer to have them on the Stems.")
     }

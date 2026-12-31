@@ -40,8 +40,8 @@ describe("the X32 and XR18 product pages", () => {
     for (const t of [PAGES.mixersX32.title, PAGES.mixersXR18.title]) expect(t.length).toBeLessThanOrEqual(60);
   });
 
-  it("the X32 page keeps its emulator note in the description", () => {
-    expect(PAGES.mixersX32.description).toMatch(/emulator/);
+  it("the X32 page says run on real desks in the description", () => {
+    expect(PAGES.mixersX32.description).toMatch(/run on real desks/);
   });
 
   it("link their guides where they explain what USB records", () => {

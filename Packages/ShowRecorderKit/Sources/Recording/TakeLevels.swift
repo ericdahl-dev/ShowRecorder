@@ -38,6 +38,16 @@ struct TakeLevels {
         }
     }
 
+    /// The level of `channels` (from 0) taken together, as a stereo pair's (#1245): the loudest peak of any of them, and the
+    /// power average of all their windows, weighted by frames, as one channel's is. Nil when none of them was captured.
+    func summary(of channels: Range<Int>) -> Summary? {
+        let channels = channels.clamped(to: peaks.indices)
+        guard !channels.isEmpty else { return nil }
+        let frameCount = channels.reduce(0) { $0 + frames[$1] }
+        let average = frameCount > 0 ? (channels.reduce(0) { $0 + powerSums[$1] } / Double(frameCount)).squareRoot() : 0
+        return Summary(peakDbfs: Self.dbfs(Double(channels.map { peaks[$0] }.max() ?? 0)), averageDbfs: Self.dbfs(average))
+    }
+
     /// The USB Channel (from 1) that peaked loudest, and its peak; nil with no channels.
     func loudest() -> TakeSignal.Loudest? {
         summary.enumerated().max { $0.element.peakDbfs < $1.element.peakDbfs }
@@ -47,6 +57,12 @@ struct TakeLevels {
     /// How many channels peaked above `thresholdDbfs` during the Take: the ones carrying signal, recorded or not.
     func channelsWithSignal(thresholdDbfs: Double = TakeSignal.thresholdDbfs) -> Int {
         summary.filter { $0.peakDbfs > thresholdDbfs }.count
+    }
+
+    /// The USB Channels (from 1) that peaked above `thresholdDbfs` during the Take, recorded or not: the routing check's
+    /// rows say which carried signal (#1400).
+    func usbChannelsWithSignal(thresholdDbfs: Double = TakeSignal.thresholdDbfs) -> Set<Int> {
+        Set(summary.enumerated().filter { $0.element.peakDbfs > thresholdDbfs }.map { $0.offset + 1 })
     }
 
     private static func dbfs(_ linear: Double) -> Double {

@@ -34,12 +34,12 @@ public struct ReaperExporter: ProjectExporter {
                 out += "  MARKER \(markerNumber) \(Self.seconds(time)) \(Self.quote(marker.name)) 0 0\n"
             }
         }
-        for track in show.usbChannels {
+        for (track, isStereo) in Self.tracks(for: show) {
             out += "  <TRACK\n"
             out += "    NAME \(Self.quote(track.name))\n"
             out += "    PEAKCOL \(Self.peakColor(track.color))\n"
             for (index, take) in show.takes.enumerated() {
-                guard let stem = take.stems.first(where: { $0.usbChannel == track.number }) else { continue }
+                guard let stem = take.stems.first(where: { $0.usbChannel == track.number && ($0.channels > 1) == isStereo }) else { continue }
                 // A USB Channel re-patched during the Take (#21) is cut at each change into one item per Source,
                 // each reading the same Stem from its own start (SOFFS), so the parts line up where they were recorded.
                 var parts: [(from: Double, name: String)] = [(0, stem.name)]
@@ -67,6 +67,21 @@ public struct ReaperExporter: ProjectExporter {
         }
         out += ">\n"
         return Array(out.utf8)
+    }
+
+    /// The tracks, in USB Channel order. A stereo Stem (#1088) is listed as USB Channel 1 but isn't the mono Takes' Stem, so a
+    /// Show with both gets two tracks for that channel, each named from its latest Stem. One kind alone is one track, as before.
+    static func tracks(for show: ShowTimeline) -> [(ShowTimeline.USBChannel, Bool)] {
+        show.usbChannels.flatMap { channel -> [(ShowTimeline.USBChannel, Bool)] in
+            let stems = show.takes.flatMap { $0.stems.filter { $0.usbChannel == channel.number } }
+            let hasStereo = stems.contains { $0.channels > 1 }
+            guard hasStereo, stems.contains(where: { $0.channels <= 1 }) else { return [(channel, hasStereo)] }
+            return [false, true].map { isStereo in
+                var track = channel
+                track.name = stems.last { ($0.channels > 1) == isStereo }?.name ?? channel.name
+                return (track, isStereo)
+            }
+        }
     }
 
     static func takeName(_ number: Int) -> String {

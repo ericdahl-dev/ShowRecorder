@@ -12,12 +12,7 @@ struct PaywallSheet: View {
 
     private var paywall: Paywall { Paywall(moment: moment, proPrice: store.proProduct?.displayPrice) }
     /// The pack first with Pro beside it, Pro alone, or only the upgrade (#705).
-    private var items: [PackOffer.Item] {
-        let purchases = store.purchases
-        return PackOffer.items(
-            ownsPro: purchases.ownsPro, readyFamily: store.readyFamily(), ownedPacks: purchases.ownedPacks,
-            boughtPacks: purchases.boughtPacks, packsOffered: PackAvailability.isAvailableInThisBuild)
-    }
+    private var items: [PackOffer.Item] { store.licensing().purchasable }
     private var headline: String {
         PackOffer.paywallHeadline(items: items, mixerModel: mixerModel, moment: moment, paywall: paywall)
     }

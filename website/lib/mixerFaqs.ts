@@ -37,7 +37,7 @@ export const XR18_FAQS: readonly Faq[] = [
 export const X32_FAQS: readonly Faq[] = [
   {
     q: "Can I record an X32 or M32 to an iPad without a laptop?",
-    a: "ShowRecorder is built for it: it records all 32 USB Channels from the mixer's USB card on a USB-C iPhone (iPhone 15 or later) or a USB-C iPad, one WAV file per channel. But Behringer doesn't document iPhone or iPad audio from the card, and ShowRecorder has run only against an X32 emulator so far, not a real mixer, so try it at a rehearsal first.",
+    a: "ShowRecorder is built for it: it records all 32 USB Channels from the mixer's USB card on a USB-C iPhone (iPhone 15 or later) or a USB-C iPad, one WAV file per channel. Behringer doesn't document iPhone or iPad audio from the card, but ShowRecorder has been run on real X32 and M32 desks. As with any recorder, run it alongside your usual setup the first time out.",
   },
   {
     q: "Is it in the App Store?",

@@ -13,7 +13,7 @@ packages:
   # The modules shared with SoundcheckPlayer (ShowKit#3), pinned exactly as in Packages/ShowRecorderKit/Package.swift.
   ShowKit:
     url: https://github.com/ericdahl-dev/ShowKit
-    exactVersion: 0.7.3
+    exactVersion: 0.9.11
 
 settings:
   base:
@@ -80,6 +80,8 @@ targets:
         com.apple.security.app-sandbox: true
         com.apple.security.device.audio-input: true
         com.apple.security.network.client: true
+        # Receiving mixer replies on the LAN: in the sandbox the Find Mixers UDP socket got EPERM on recvfrom without it (#1471).
+        com.apple.security.network.server: true
         com.apple.security.files.user-selected.read-write: true
         com.apple.security.files.bookmarks.app-scope: true
     info:
@@ -99,6 +101,14 @@ targets:
         UIBackgroundModes:
           - audio
         NSSupportsLiveActivities: true
+        # Our own address, for SoundcheckPlayer to bring ShowRecorder forward (showrecorder://).
+        CFBundleURLTypes:
+          - CFBundleURLName: dev.ericdahl.ShowRecorder
+            CFBundleURLSchemes:
+              - showrecorder
+        # The one app we ask canOpenURL about: SoundcheckPlayer, to offer "Open in SoundcheckPlayer" (iOS only; the Mac ignores it).
+        LSApplicationQueriesSchemes:
+          - soundcheckplayer
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
           - UIInterfaceOrientationLandscapeLeft
@@ -120,6 +130,10 @@ targets:
         ENABLE_HARDENED_RUNTIME: true
         # The Debug "Stamp git commit" phase runs git and edits the built Info.plist (#697).
         ENABLE_USER_SCRIPT_SANDBOXING: false
+        # XcodeGen writes only the iOS layout (@executable_path/Frameworks) for a multi-platform target. A Mac .app keeps
+        # its frameworks in Contents/Frameworks, so without this Sentry.framework isn't found and the app dies at launch
+        # with "Library not loaded: @rpath/Sentry.framework" (Mac 1.3.3 to 1.3.5). scripts/preflight.sh checks the Mac app.
+        "LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]": ["$(inherited)", "@executable_path/../Frameworks"]
 
   # Unit tests of the glue that stays in App/ (#679), hosted on the Mac app so they never need a Simulator.
   AppTests:

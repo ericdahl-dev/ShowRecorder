@@ -140,7 +140,7 @@ extension CopyCheck {
     /// Whether `frames` samples of the Stem at `device`, from its `deviceFrame`, are the samples of the one at `drive` from its
     /// `driveFrame`, byte for byte. With `allowsSilence`, a stretch where the Device's bytes are all zero also counts: the Device
     /// holds no audio there. Samples that can't be read are never a match. Nil when stopped.
-    private static func sameSamples(
+    static func sameSamples(
         _ device: URL, deviceFrame: Int, _ drive: URL, driveFrame: Int, frames: Int, allowsSilence: Bool, shouldStop: () -> Bool
     ) -> Bool? {
         guard let a = try? StemFile.inspect(device), let b = try? StemFile.inspect(drive),

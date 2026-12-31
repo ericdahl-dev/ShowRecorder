@@ -66,20 +66,13 @@ final class ProStore {
         }
     }
 
-    /// What the operator may do right now. Every Pro, Free and Trial question goes through it (#439).
-    func license(now: Date = Date()) -> License {
-        status.license(proOffered: Self.isOffered, readyFamily: readyFamily(), now: signedClock.now(clock: now))
+    /// The License module (#1322): every Pro, Free and Trial question, asked by name, from what the App Store last said,
+    /// the Ready family and this build. Built on each ask, from cached state only, so nothing waits on the App Store.
+    func licensing(now: Date = Date()) -> Licensing {
+        Licensing(
+            status: status, signedClock: signedClock, proOffered: Self.isOffered, readyFamily: readyFamily(), build: .current,
+            clock: now)
     }
-
-    /// The plan as owned, whatever is Ready (#705): for Settings' plan line and offers, so they don't change with the
-    /// input and a running Trial isn't hidden by a pack on the Ready family. Record press and limits use `license()`.
-    func planLicense(now: Date = Date()) -> License {
-        status.license(proOffered: Self.isOffered, now: signedClock.now(clock: now))
-    }
-
-    /// The days-left chip on the record screen during a Trial: the plan as owned, so a pack on the Ready family doesn't
-    /// hide it (#889).
-    var trialChip: PowerStatus.Chip? { planLicense().chip }
 
     /// Debug builds only: `-trialDaysLeft N` acts as if a Trial with N days left is owned (0 has just ended), so the
     /// days-left chip, the last-days offer and the end of the Trial can be checked without waiting two weeks (#324).
@@ -106,18 +99,10 @@ final class ProStore {
         upgradeProduct = products.first { $0.id == ProPurchases.upgradeProductID }
     }
 
-    /// What the Trial sheets offer: the upgrade to someone who bought a pack, as the paywall and Settings do (#962); else Pro.
-    var trialOffer: PackOffer.Item {
-        let items = PackOffer.items(
-            ownsPro: purchases.ownsPro, readyFamily: nil, ownedPacks: purchases.ownedPacks,
-            boughtPacks: purchases.boughtPacks, packsOffered: PackAvailability.isAvailableInThisBuild)
-        return items.contains(.upgrade) ? .upgrade : .pro
-    }
-
     /// The Trial's disclosure, once the offered product's price is known (Guideline 3.1.1 asks for it): the upgrade's for a
     /// pack owner (#972), Pro's for everyone else.
     var trialDisclosure: TrialDisclosure? {
-        let upgrade = trialOffer == .upgrade
+        let upgrade = licensing().ownedPlan.sheetOffer == .upgrade
         return (upgrade ? upgradeProduct : proProduct).map { TrialDisclosure(proPrice: $0.displayPrice, upgrade: upgrade) }
     }
 

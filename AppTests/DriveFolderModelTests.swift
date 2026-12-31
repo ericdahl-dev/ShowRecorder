@@ -121,4 +121,15 @@ struct DriveFolderModelTests {
 
         #expect(model.status == .notChosen, "nothing was published")
     }
+
+    @Test("Coming back to the app reads the Drive off the main thread, so a slow stick can't hold up the screen")
+    func becomingActiveReadsOffMain() async {
+        let storage = TestStorage()
+        let model = RecordScreenModel(drive: DriveFolderModel(store: DriveFolderStore(storage: storage)))
+
+        await model.refreshDriveOnBecomingActive()
+
+        #expect(storage.loadCount == 1)
+        #expect(storage.loadsOnMain == 0)
+    }
 }

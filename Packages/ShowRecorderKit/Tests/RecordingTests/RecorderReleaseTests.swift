@@ -58,6 +58,19 @@ struct RecorderReleaseTests {
         #expect(FileManager.default.fileExists(atPath: deviceTake.path))
     }
 
+    @Test("The move report names the device the app runs on, not the iPhone (#1466)", arguments: ["Mac", "iPad"])
+    func moveReportNamesTheDevice(deviceWord: String) async throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        try makeKeptTake()
+        let recorder = recorder()
+        recorder.deviceWord = deviceWord
+        await recorder.moveDriveOnlyTakes()
+
+        #expect(recorder.moveReport.entries.first?.statusText == "Kept on this \(deviceWord).")
+        #expect(recorder.moveReport.line?.contains("kept on this \(deviceWord)") == true)
+        #expect(recorder.moveReport.line?.contains("iPhone") == false)
+    }
+
     @Test("Delete removes the Take from the Device and from the moves list; the Drive's Copy stays")
     func releases() async throws {
         defer { try? FileManager.default.removeItem(at: root) }

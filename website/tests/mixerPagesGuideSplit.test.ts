@@ -51,13 +51,13 @@ describe("each question has one home", () => {
     expect(XR18_FAQS.filter((f) => /XR12|XR16/.test(f.q))).toHaveLength(0);
   });
 
-  it("the X32 product page and guide agree: no maker word on iPhone or iPad, and only an emulator so far", () => {
+  it("the X32 product page and guide agree: no maker word on iPhone or iPad, and run on real desks", () => {
     const a = X32_FAQS.find((f) => /iPad|iPhone/.test(f.q))!.a;
     expect(a).not.toMatch(/^Yes/);
     expect(a).toMatch(/Behringer doesn't document iPhone or iPad audio from the card/);
-    expect(a).toMatch(/only against an X32 emulator so far/);
+    expect(a).toMatch(/run on real X32 and M32 desks/);
     const guide = read("app", "guides", "record", "x32", "content.mdx");
     expect(guide).toMatch(/Behringer doesn't document iPhone or iPad audio from either card/);
-    expect(guide).toMatch(/only against an X32 emulator so far/);
+    expect(guide).toMatch(/run on real desks/);
   });
 });

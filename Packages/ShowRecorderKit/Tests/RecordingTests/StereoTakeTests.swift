@@ -2,6 +2,7 @@ import AudioIO
 import BroadcastWave
 import Destinations
 import Foundation
+import MixerLink
 @testable import Recording
 @testable import ShowReport
 import Testing
@@ -65,6 +66,67 @@ struct StereoTakeTests {
         #expect(metadata.usbChannels.first?.channels == 2)
         #expect(metadata.usbChannels.first?.stemFile == "Stereo.wav")
         #expect(metadata.usbChannels.first?.name == "Stereo")
+    }
+
+    @Test("The Show's timeline marks the stereo Stem, so the Reaper export keeps it off the mono track (#1245)")
+    func timelineMarksStereoStem() async throws {
+        var stereo = false
+        let recorder = Recorder(
+            deviceFolder: root, driveFolder: { nil }, now: { RecordingTakeTests.showDay },
+            destinationCheckInterval: nil, stereoPairAvailable: { stereo })
+        let audio = FakeAudioDevice(inputChannelCount: 2)
+        try recorder.getReady(audio)
+        for _ in 0..<2 {   // Take 1 two mono Stems, Take 2 one stereo file
+            try recorder.startTake()
+            audio.deliver(Self.block(from: 0))
+            try await recorder.stopTake()
+            stereo = true
+        }
+        let timeline = try Show(name: show, folder: root.appending(path: show), takeCount: 2).timeline()
+        #expect(timeline.takes.map { $0.stems.map(\.channels) } == [[1, 1], [2]])
+        let rpp = try String(contentsOf: root.appending(path: "\(show)/\(show).RPP"), encoding: .utf8)
+        #expect(rpp.components(separatedBy: "<TRACK").count - 1 == 3, "USB 01, Stereo and USB 02")
+    }
+
+    @Test("Gain Markers on either channel of the pair name the pair, as its file is named, not Stereo and USB 02 (#1245)")
+    func gainMarkersNameThePair() async throws {
+        let recorder = recorder()
+        let audio = FakeAudioDevice(inputChannelCount: 2)
+        try recorder.getReady(audio)
+        try recorder.startTake(sources: [Source(name: "Kick", color: .off), Source(name: "Snare", color: .off)])
+        audio.deliver(Self.block(from: 0))
+        recorder.logGainChange(TakeMetadata.GainChange(usbChannel: 1, channel: 1, headamp: 1, fromGainDb: 30, toGainDb: 26,
+                                                       reason: .clipProtection, compensations: []))
+        recorder.logGainChange(TakeMetadata.GainChange(usbChannel: 2, channel: 2, headamp: 2, fromGainDb: 10, toGainDb: 13.5,
+                                                       reason: .autoGain, compensations: []))
+        let names = ["Stereo: gain -4.0 dB (clip protection)", "Stereo: gain +3.5 dB (auto-gain)"]
+        #expect(recorder.markerEntries.map(\.name) == names)
+        try await recorder.stopTake()
+        let metadata = try TakeMetadata.read(fromTakeFolder: root.appending(path: "\(show)/Take 01"))
+        #expect(metadata.markers.filter { $0.origin == .gain }.map(\.name) == names)
+    }
+
+    @Test("The pair's levels in Take.json and the Show report cover both channels: the louder peak, the power average of both (#1245)",
+          arguments: [44_100, 48_000, 88_200, 96_000])
+    func pairLevelsCoverBothChannels(rate: Int) async throws {
+        let recorder = recorder()
+        let audio = FakeAudioDevice(inputChannelCount: 2, sampleRate: Double(rate))
+        try recorder.getReady(audio)
+        try recorder.startTake()
+        for _ in 0..<5 {
+            audio.deliver([Array(repeating: 0.1, count: rate / 10), Array(repeating: 0.5, count: rate / 10)])
+            _ = recorder.takeChannelLevels()
+        }
+        try await recorder.stopTake()
+
+        let listing = try #require(TakeMetadata.read(fromTakeFolder: root.appending(path: "\(show)/Take 01")).usbChannels.first)
+        let peak = try #require(listing.peakDbfs), average = try #require(listing.averageDbfs)
+        // A constant level's average rectified level is itself; the pair's average is the power average of both channels.
+        let left = 0.1 * VUMeter.formFactor, right = 0.5 * VUMeter.formFactor
+        #expect(abs(peak - 20 * log10(0.5)) < 0.01, "peak \(peak), the right channel's")
+        #expect(abs(average - 20 * log10(((left * left + right * right) / 2).squareRoot())) < 0.01, "average \(average)")
+        let reported = try #require(ShowReport(showFolder: root.appending(path: show)).takes.first?.usbChannels.first)
+        #expect(reported.peakDbfs == listing.peakDbfs && reported.averageDbfs == listing.averageDbfs)
     }
 
     @Test("Where the rule is off, a 2-input interface records two mono Stems, as before")

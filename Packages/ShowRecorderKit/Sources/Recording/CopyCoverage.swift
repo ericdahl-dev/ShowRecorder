@@ -26,14 +26,12 @@ struct CopyCoverage: Equatable {
         self.copies = copies
     }
 
-    /// A Take cut off by a crash, from each Copy's Stems on disk: a Copy shorter than the longest stopped early.
+    /// A Take cut off by a crash, from each Copy's shortest Stem on disk: every Copy stopped where that ends.
     init(stemLengths: [DestinationKind: Int]) {
-        let longest = stemLengths.values.max() ?? 0
-        copies = stemLengths.sorted { $0.key.index < $1.key.index }
-            .map { Copy(kind: $0.key, written: $0.value, stoppedEarly: $0.value < longest) }
+        copies = stemLengths.sorted { $0.key.index < $1.key.index }.map { Copy(kind: $0.key, written: $0.value, stoppedEarly: true) }
     }
 
-    /// The furthest any Copy got: a cut-off Take's end.
+    /// The furthest any Copy got.
     var end: Int { copies.map(\.written).max() ?? 0 }
 
     /// Audio every Copy lacks: one Dropout per Copy that dropped it and stretch.

@@ -10,7 +10,7 @@ import { SitePage } from "@/components/SitePage";
 import { newestRelease } from "@/lib/changelog";
 import { PAGES, pageMetadata } from "@/lib/metadata";
 import { SHOTS } from "@/lib/screenshots";
-import { PRO_PRICE_TEXT, ctaNote } from "@/lib/site";
+import { PRO_PRICE_TEXT, ctaNote, soundcheckPlayerLink } from "@/lib/site";
 import { faqPageJsonLd, jsonLdScript, softwareApplicationJsonLd, webSiteJsonLd } from "@/lib/structuredData";
 
 export const metadata = pageMetadata(PAGES.home);
@@ -171,13 +171,13 @@ const faqs: { q: string; a: string; node?: ReactNode }[] = [
   },
   {
     q: "Which mixers work?",
-    a: "Any class-compliant USB mixer or audio interface records every channel it sends. Mixer Link adds channel names and colors for the Behringer X Air XR18 and MR18, which record 18 USB Channels; on other mixers you can type names with Pro. The Behringer X32 and Midas M32 work too: all 32 USB Channels, with names and colors from the mixer, tested so far only against an emulator. Planned next: Pioneer DJM mixers. Others, such as the Behringer Wing and Allen & Heath Qu and SQ, are being looked at. The list is under Supported mixers on the Features page.",
+    a: "Any class-compliant USB mixer or audio interface records every channel it sends. Mixer Link adds channel names and colors for the Behringer X Air XR18 and MR18, which record 18 USB Channels; on other mixers you can type names with Pro. The Behringer X32 and Midas M32 work too: all 32 USB Channels, with names and colors from the mixer, run on real desks. Planned next: Pioneer DJM mixers. Others, such as the Behringer Wing and Allen & Heath Qu and SQ, are being looked at. The list is under Supported mixers on the Features page.",
     node: (
       <>
         Any class-compliant USB mixer or audio interface records every channel it sends. Mixer Link adds channel names
         and colors for the Behringer X Air <a href="/mixers/xr18">XR18 and MR18</a>, which record 18 USB Channels; on
         other mixers you can type names with Pro. The Behringer <a href="/mixers/x32">X32 and Midas M32</a> work too:
-        all 32 USB Channels, with names and colors from the mixer, tested so far only against an emulator. Planned next:
+        all 32 USB Channels, with names and colors from the mixer, run on real desks. Planned next:
         Pioneer DJM mixers. Others, such as the Behringer Wing and Allen &amp; Heath Qu and SQ, are being looked at. The
         list is under Supported mixers on the Features page.
       </>
@@ -448,6 +448,31 @@ export default function Home() {
                 See every feature
               </a>
             </p>
+          </div>
+        </div>
+      </section>
+
+      <section id="soundcheckplayer" className="section" aria-labelledby="soundcheckplayer-title">
+        <div className="wrap">
+          <div className="grid grid--top">
+            <div className="span-5 stack-6">
+              <h2 id="soundcheckplayer-title">
+                Soundcheck with the Take. <span className="muted">Without the band.</span>
+              </h2>
+              <p className="t-lead">
+                SoundcheckPlayer, from the maker of ShowRecorder, plays the tracks back from an iPhone or Mac, each one
+                on its own channel. It opens a ShowRecorder Take with its Markers. On an XR18 or MR18 it switches the
+                channels to USB, and puts them back when you&apos;re done. It is in testing now.
+              </p>
+              <p>
+                <a className="link" href={soundcheckPlayerLink("home-section", "/virtual-soundcheck")}>
+                  How a virtual soundcheck works
+                </a>
+              </p>
+            </div>
+            <div className="panel panel--shot span-4 start-9">
+              <Screenshot shot={SHOTS.soundcheckPlayer} sizes={PHONE_SIZES} />
+            </div>
           </div>
         </div>
       </section>

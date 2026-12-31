@@ -14,6 +14,28 @@ export type Release = {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "1.3.6",
+    date: "2026-12-20",
+    channel: "TestFlight beta",
+    summary: "The Mac app opens again, and a Trial fix.",
+    changes: [
+      "The Mac app crashed at launch in 1.3.3 to 1.3.5. This build fixes it.",
+      "Ending a Show while the Trial runs no longer brings up the Pro offer.",
+    ],
+  },
+  {
+    version: "1.3.5",
+    date: "2026-12-19",
+    channel: "TestFlight beta",
+    summary: "The license checks rebuilt underneath, and free space in the support email.",
+    changes: [
+      "How the app decides what Free, the Trial and Pro allow was rebuilt in one place. Recording should behave exactly as before.",
+      "On Free, a Show that already has a Show report or a Reaper project keeps them up to date after Stop, a Repair or a move.",
+      "The support email lists the free space on the iPhone or iPad, and in the Drive folder when one is set.",
+      "The time left and the low-space checks no longer count space iOS hasn't freed yet.",
+    ],
+  },
+  {
     version: "1.3.4",
     date: "2026-12-16",
     channel: "TestFlight beta",

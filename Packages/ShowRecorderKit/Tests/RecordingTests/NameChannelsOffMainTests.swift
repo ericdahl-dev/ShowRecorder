@@ -24,9 +24,9 @@ struct NameChannelsOffMainTests {
         try recorder.getReady(audio)
         let threads = Mutex<[Bool]>([])
         let real = recorder.renameChannels
-        recorder.renameChannels = { names, late, copies, extras in
+        recorder.renameChannels = { names, late, copies, extras, shown in
             threads.withLock { $0.append(Thread.isMainThread) }
-            real(names, late, copies, extras)
+            real(names, late, copies, extras, shown)
         }
         try recorder.startTake()
         audio.deliver([Array(repeating: 0.2, count: 4_800)])
@@ -52,7 +52,7 @@ struct NameChannelsOffMainTests {
         try recorder.getReady(audio)
         let gate = DispatchSemaphore(value: 0)
         let entered = Mutex(false)
-        recorder.renameChannels = { _, _, _, _ in
+        recorder.renameChannels = { _, _, _, _, _ in
             entered.withLock { $0 = true }
             _ = gate.wait(timeout: .now() + 60)
         }

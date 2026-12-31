@@ -238,11 +238,11 @@ describe("the X32 guide's facts", () => {
     expect(mdx).toMatch(/we don't know of a way to charge a phone from it/);
   });
 
-  it("says plainly that iPhone and iPad audio from the card is not documented, and no real Take has been recorded", () => {
+  it("says plainly that iPhone and iPad audio from the card is not documented, and ShowRecorder has been run on real desks", () => {
     const apple = mdx.slice(mdx.indexOf("## X32 on Mac, iPad and iPhone"), mdx.indexOf("## Sources"));
     expect(apple).toMatch(/not documented/i);
-    expect(apple).toMatch(/emulator/);
-    expect(apple).toMatch(/X-USB or X-LIVE card into an iPhone/);
+    expect(apple).toMatch(/real desks/);
+    expect(apple).toMatch(/X-LIVE card itself is still untested/);
   });
 
   it("gives the card settings and the X-LIVE SD recorder limits", () => {
@@ -478,11 +478,11 @@ describe("the Midas M32 guide's facts", () => {
     expect(taps).toMatch(/no gain compensation/i);
   });
 
-  it("says iPhone, iPad and Mixer Link are not tested yet, and names no macOS version", () => {
+  it("says iPhone and iPad audio is not documented, asks for an M32 report, and names no macOS version", () => {
     const apple = section(mdx, "M32 on Mac, iPad and iPhone", "Sources");
-    expect(apple).toMatch(/iPhone and iPad:\*\* not documented, and not tested yet/);
-    expect(apple).toMatch(/Mixer Link with an M32 is not tested yet/);
-    expect(apple).toMatch(/emulator/);
+    expect(apple).toMatch(/iPhone and iPad:\*\* not documented by Midas or Klark Teknik/);
+    expect(apple).toMatch(/M32-specific report is still welcome/);
+    expect(apple).toMatch(/real desks/);
     expect(all()).not.toMatch(/10\.12|Sonoma|Sequoia|Ventura/);
     expect(all()).not.toMatch(/unsupported/i);
   });

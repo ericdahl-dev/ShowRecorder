@@ -28,7 +28,7 @@ extension Show {
                     number: channel.usbChannel, name: channel.name, color: channel.color.mixerColor)
                 guard let frames = try? StemFile.inspect(entry.folder.appending(path: channel.stemFile)).frameCount else { continue }
                 frameCount = max(frameCount, frames)
-                stems.append(.init(usbChannel: channel.usbChannel, path: "\(folderName)/\(channel.stemFile)", name: channel.name))
+                stems.append(.init(usbChannel: channel.usbChannel, path: "\(folderName)/\(channel.stemFile)", name: channel.name, channels: channel.channels ?? 1))
             }
             // A kept stand-in's Stems are under `Stand-in N/` and aren't items yet; the Take is still as long as its
             // stand-ins, so later Takes don't overlap it (#629).

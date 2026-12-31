@@ -386,6 +386,103 @@ struct DriveOnlyTakeTests {
         #expect(recorder.copies[.device] == .standInKept)
     }
 
+    /// A Drive whose next free-space read can be made to hang once, and whose Stems can be made to hang, until the gate opens.
+    final class HangingDrive: @unchecked Sendable {
+        let gate = TestGate()
+        private let lock = NSLock()
+        private var nextReadHangs = false
+        private var _readHung = false
+        private var _lost = false
+        func hangNextRead() { lock.withLock { nextReadHangs = true } }
+        var readHung: Bool { lock.withLock { _readHung } }
+        func lose() { lock.withLock { _lost = true } }
+        var isLost: Bool { lock.withLock { _lost } }
+        func read() -> Int64 {
+            let hangs = lock.withLock { () -> Bool in
+                guard nextReadHangs else { return false }
+                nextReadHangs = false
+                _readHung = true
+                return true
+            }
+            if hangs { gate.wait() }
+            return .max
+        }
+    }
+
+    /// A Stem on a `HangingDrive`: once the Drive is lost, its next write hangs.
+    final class LosableStem: StemSink, @unchecked Sendable {
+        let inner: StemWriter
+        let on: HangingDrive
+        init(_ inner: StemWriter, on: HangingDrive) { self.inner = inner; self.on = on }
+        var frameCount: UInt64 { inner.frameCount }
+        func append(_ samples: UnsafeBufferPointer<Float>) throws {
+            if on.isLost { on.gate.wait() }
+            try inner.append(samples)
+        }
+        func commitHeader() throws { try inner.commitHeader() }
+        func finalize() throws { try inner.finalize() }
+        @discardableResult func setMarkers(_ markers: [StemMarker]) throws -> Int { try inner.setMarkers(markers) }
+    }
+
+    @Test(
+        "A free-space read of the Drive that hangs doesn't stop the stand-in: the Drive is lost after it, and the Device stands in within 3 s, also when the read hung in an earlier Take (#602)",
+        arguments: [44_100, 48_000, 88_200, 96_000], [false, true])
+    func hungFreeSpaceReadStillStandsIn(rate: Int, inEarlierTake: Bool) async throws {
+        let hanging = HangingDrive()
+        defer { hanging.gate.open() }
+        let drive = drive
+        let audio = FakeAudioDevice(inputChannelCount: 1, sampleRate: Double(rate))
+        // The app's own once-a-second loop and 2 s stall limit: both are the defaults.
+        let recorder = Recorder(
+            deviceFolder: device, driveFolder: { DriveAccess(folder: drive) }, now: { RecordingTakeTests.showDay },
+            freeSpace: { $0.path.hasPrefix(drive.path) ? hanging.read() : .max },
+            makeStem: { url, info, resuming in
+                let real = try StemWriter.open(url: url, info: info, resumingAt: resuming)
+                return url.path.hasPrefix(drive.path) ? LosableStem(real, on: hanging) : real
+            }, writerStopTimeout: .milliseconds(300))
+        recorder.recordTo = .drive
+        try recorder.getReady(audio)
+        try recorder.startTake()
+        // The loop's first check hangs on its read while the Drive still takes audio.
+        hanging.hangNextRead()
+        try await deliverBlocks(10, to: audio, recorder, sample: counting())
+        try await waitUntil { hanging.readHung }
+        if inEarlierTake {
+            try await recorder.stopTake()
+            await recorder.waitForRepair()
+            try recorder.startTake()
+        }
+        // Each block is a fiftieth of a second.
+        let block = rate / 50
+        try await deliver(block * 10, to: audio, recorder, block: block, sample: counting())
+        var frames = block * 10
+        if !inEarlierTake { frames += 4_800 }
+        // Half a second on, so the loop's next look isn't due at once.
+        try await Task.sleep(for: .milliseconds(500))
+        #expect(recorder.copies[.drive] == .recording)
+        #expect(recorder.copies[.device] == .standingBy)
+
+        hanging.lose()
+        // 3 s in looks a tenth of a second apart, not on a clock: a main actor busy with other suites holds back these looks
+        // and the loop alike.
+        for _ in 0..<30 where recorder.copies[.device] != .standingIn {
+            deliver(block, from: frames, to: audio, sample: counting())
+            frames += block
+            try await Task.sleep(for: .milliseconds(100))
+        }
+
+        #expect(recorder.copies[.device] == .standingIn, "no stand-in within 3 s of losing the Drive")
+        #expect(DestinationAlert.make(copies: recorder.copies)?.id == "drive-stopped", "the screen says so")
+        deliver(block * 10, from: frames, to: audio, sample: counting())
+        frames += block * 10
+        try await recorder.stopTake()
+        await recorder.waitForRepair()
+
+        // The Drive took under 2 s and never committed them, so the stand-in holds the whole Take.
+        let folder = device.appending(path: "2026-10-06 Show/Take 0\(inEarlierTake ? 2 : 1)")
+        #expect((try? TakeMetadata.read(fromTakeFolder: folder))?.standIns == [.init(start: 0, end: frames)], "the audio after the loss is saved")
+    }
+
     @Test("A stand-in Stop gave up on is reported abandoned, and its end is what its header committed, not a read of a writer that may still write (#664)")
     func standInAbandonedAtStop() async throws {
         final class Written: @unchecked Sendable {

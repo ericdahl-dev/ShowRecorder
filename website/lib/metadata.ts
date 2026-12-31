@@ -62,7 +62,7 @@ const STATIC_PAGES = {
     // An app title, so the X32 and M32 guides own "multitrack recording" searches (audit 2026-12-12).
     title: "X32 and M32 app for iPhone and iPad: record 32 channels",
     description:
-      "Multitrack all 32 USB Channels of an X32 or M32 to iPhone or iPad, named from the mixer with Pro. On the App Store, tested against an emulator so far.",
+      "Multitrack all 32 USB Channels of an X32 or M32 to iPhone or iPad, named from the mixer with Pro. On the App Store, run on real desks.",
     image: {
       url: "/og-mixers-x32.png",
       width: 1200,

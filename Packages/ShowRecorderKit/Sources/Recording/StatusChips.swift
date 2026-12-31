@@ -121,7 +121,9 @@ public struct StatusChip: Equatable, Identifiable, Sendable {
             mixerChip = StatusChip(kind: .mixer, text: "Mixer connecting", state: .neutral)
         case .linked(let identity, let path):
             // The Mixer's network name tells two of the same model apart (#328); without one, its model and path.
-            let modelAndPath = "\(identity.model) · \(path.name)"
+            // The path is the network the Link is held to, left out when it names none (ShowKit #104): "XR18", never
+            // "XR18 · ".
+            let modelAndPath = [identity.model, path.networkLabel].compactMap { $0 }.joined(separator: " · ")
             let name = identity.networkName.trimmingCharacters(in: .whitespaces)
             mixerChip = name.isEmpty
                 ? StatusChip(kind: .mixer, text: modelAndPath, state: .ok)

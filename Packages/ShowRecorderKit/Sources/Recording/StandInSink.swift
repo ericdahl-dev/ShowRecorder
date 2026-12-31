@@ -62,7 +62,8 @@ final class StandInSink: StemSink, @unchecked Sendable {
         return try file.stem.setMarkers(Self.shifted(markers, by: file.start))
     }
 
-    private func startIfAsked() throws {
+    /// Starts the stand-in asked for, if there is one: opens its Stem and writes what is held.
+    func startIfAsked() throws {
         guard file == nil, let asked = lock.withLock({ () -> (start: Int, open: () throws -> any StemSink)? in
             defer { request = nil }
             return request

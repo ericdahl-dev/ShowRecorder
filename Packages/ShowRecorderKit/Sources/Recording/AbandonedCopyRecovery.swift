@@ -36,6 +36,8 @@ enum AbandonedCopyRecovery {
             guard var metadata = hasDevice ? (try? TakeMetadata.read(fromTakeFolder: deviceTake))
                     : (number <= takeCount ? (try? TakeMetadata.read(fromTakeFolder: driveTake)) : nil),
                   let marked = metadata.abandonedCopies, marked.contains(.drive),
+                  // One that names both Copies is `CutOffTake.finishMarked`'s (#1503).
+                  !(hasDevice && CutOffTake.isMarked(metadata)),
                   fm.fileExists(atPath: driveTake.path) else { continue }
             // The same Take: a Drive that has its own Take.json for this Take number must agree on when it began.
             if let onDrive = try? TakeMetadata.read(fromTakeFolder: driveTake),
@@ -44,7 +46,7 @@ enum AbandonedCopyRecovery {
                 sampleRate: metadata.sampleRate, description: "", originator: "ShowRecorder",
                 timeReference: metadata.timeReference, originationDate: metadata.startedAt)
             // The frames every Stem has: a Copy is as long as its shortest Stem.
-            // (Shorter than CutOffTake's longest: Repair fills a longer Stem's extra from the Device.) Nil when a Stem can't be read.
+            // (Repair fills a longer Stem's extra from the Device.) Nil when a Stem can't be read.
             func frames(in folder: URL) -> Int? {
                 let lengths = metadata.usbChannels.compactMap { CutOffTake.finishStem(at: folder.appending(path: $0.stemFile), info: info) }
                 return lengths.isEmpty || lengths.count != metadata.usbChannels.count ? nil : Int(lengths.min() ?? 0)

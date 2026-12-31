@@ -121,17 +121,43 @@ struct StatusChipsTests {
 
         // The Mixer's own network name, so two XR18s on one network can be told apart (#328); the model and path
         // go to VoiceOver and stay as the text when the Mixer has no name.
-        let up = chips(mixer: .linked(MixerIdentity(networkName: "FOH", model: "XR18", firmware: "1.0"), path: .wifi))[.mixer]
+        let up = chips(mixer: .linked(MixerIdentity(networkName: "FOH", model: "XR18", firmware: "1.0"), path: Self.wifiPath))[.mixer]
         #expect(up?.text == "FOH")
         #expect(up?.detail == "XR18 · Wi-Fi")
         #expect(up?.state == .ok)
-        let unnamed = chips(mixer: .linked(MixerIdentity(networkName: "  ", model: "XR18", firmware: "1.0"), path: .wifi))[.mixer]
+        let unnamed = chips(mixer: .linked(Self.unnamedXR18, path: Self.wifiPath))[.mixer]
         #expect(unnamed?.text == "XR18 · Wi-Fi")
         #expect(unnamed?.detail == nil)
 
         let down = chips(mixer: .down(.noReply(host: "10.0.0.9")))[.mixer]
         #expect(down?.text == "Mixer down")
         #expect(down?.state == .attention)
+    }
+
+    static let unnamedXR18 = MixerIdentity(networkName: "  ", model: "XR18", firmware: "1.0")
+    static let wifiPath = MixerLinkPath(interface: NetworkInterface(name: "en0", kind: .wifi, address: "192.168.1.23", netmask: "255.255.255.0", label: "Wi-Fi"))
+
+    /// The text of an unnamed XR18's chip when its Link is held to `path`.
+    func unnamedText(_ path: MixerLinkPath) -> String? {
+        chips(mixer: .linked(Self.unnamedXR18, path: path))[.mixer]?.text
+    }
+
+    @Test("Mixer chip: the model and the network the Link is held to, or the model alone when it names none (ShowKit #104)")
+    func mixerChipNetwork() {
+        let usb = NetworkInterface(name: "en5", kind: .wiredEthernet, address: "10.0.0.2", netmask: "255.255.255.0", label: "USB Ethernet")
+        let ethernet = NetworkInterface(name: "en0", kind: .wiredEthernet, address: "10.0.0.3", netmask: "255.255.255.0", label: "Ethernet")
+        let other = NetworkInterface(name: "bridge0", kind: .other, address: "10.0.0.4", netmask: "255.255.255.0", label: "Other network")
+
+        #expect(unnamedText(MixerLinkPath(interface: usb)) == "XR18 · USB Ethernet", "iPhone or iPad over a USB Ethernet adapter")
+        #expect(unnamedText(MixerLinkPath(interface: ethernet)) == "XR18 · Ethernet", "a Mac's built-in Ethernet")
+        #expect(unnamedText(Self.wifiPath) == "XR18 · Wi-Fi")
+        #expect(unnamedText(.unbound) == "XR18", "held to no network: no trailing dot")
+        #expect(unnamedText(MixerLinkPath(interface: other)) == "XR18", "an Other network is never named")
+
+        // A named Mixer keeps its name as the text; the detail drops the network the same way.
+        let named = chips(mixer: .linked(MixerIdentity(networkName: "FOH", model: "XR18", firmware: "1.0"), path: .unbound))[.mixer]
+        #expect(named?.text == "FOH")
+        #expect(named?.detail == "XR18")
     }
 
     @Test("Short text drops the word the icon already says, but keeps problems in full")

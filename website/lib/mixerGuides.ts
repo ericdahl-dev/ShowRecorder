@@ -283,7 +283,7 @@ export const HUB_COPY = {
     `To record a gig on an iPhone or iPad with no laptop, see [Record a gig without a laptop](/guides/record-gig-without-laptop). To choose the app, [the best app to multitrack record a digital mixer on iPhone and iPad](${BEST_APP_GUIDE}) compares nine of them.`,
   ],
   fitsTitle: "Where ShowRecorder fits",
-  fits: "ShowRecorder records every USB Channel from any class-compliant mixer, one WAV file per channel, on a USB-C iPhone or iPad. Names and colors from the mixer (Mixer Link) work only with the [XR18 and MR18](/mixers/xr18) and the [X32 and M32](/mixers/x32). Its X32 and M32 support has run only against an X32 emulator so far.",
+  fits: "ShowRecorder records every USB Channel from any class-compliant mixer, one WAV file per channel, on a USB-C iPhone or iPad. Names and colors from the mixer (Mixer Link) work only with the [XR18 and MR18](/mixers/xr18) and the [X32 and M32](/mixers/x32). Its X32 and M32 support has been run on real desks.",
   glossaryTitle: "Glossary",
 } as const;
 
@@ -327,7 +327,7 @@ export const GLOSSARY: readonly { term: string; def: string }[] = [
   { term: "Virtual soundcheck", def: "Playing a recorded show back through the mixer's channels over USB, to set the mix with no band on stage." },
   {
     term: "Mixer Link",
-    def: "ShowRecorder takes each channel's name and color from the mixer, so every track is named for you. It works only with the XR18 and MR18 and the X32 and M32; the X32 and M32 support has run only against an X32 emulator so far.",
+    def: "ShowRecorder takes each channel's name and color from the mixer, so every track is named for you. It works only with the XR18 and MR18 and the X32 and M32; the X32 and M32 support has been run on real desks.",
   },
   { term: "CoreAudio", def: "Apple's audio system on the Mac. A mixer that is CoreAudio compatible works on a Mac with no driver." },
 ];
@@ -1189,6 +1189,7 @@ export const MIXER_GUIDES: readonly MixerGuide[] = [
     path: "/guides/record/wing",
     pageKey: "guideWing",
     short: "WING",
+    searchTitle: "Behringer WING multitrack recording: USB settings, routing",
     mixer: "Behringer WING, WING Compact or WING Rack",
     pick: "Up to 48 channels over USB to a computer. With a WING-LIVE card, 64 channels to SD cards, no computer needed. iPhone and iPad: not tested yet.",
     description:
@@ -1262,6 +1263,7 @@ export const MIXER_GUIDES: readonly MixerGuide[] = [
     path: "/guides/record/ui24r",
     pageKey: "guideUi24r",
     short: "Ui24R",
+    searchTitle: "Soundcraft Ui24R multitrack recording: USB and settings",
     mixer: "Soundcraft Ui24R",
     pick: "32 channels over USB to a computer. Records 22 channels by itself to a USB stick. iPhone and iPad: not stated by Soundcraft, not tested yet.",
     description:
@@ -1457,6 +1459,7 @@ export const MIXER_GUIDES: readonly MixerGuide[] = [
     path: "/guides/record/yamaha-dm3",
     pageKey: "guideYamahaDm3",
     short: "DM3",
+    searchTitle: "Yamaha DM3 multitrack recording: USB driver and settings",
     mixer: "Yamaha DM3",
     description:
       "Record 18 tracks from a Yamaha DM3 or DM3 Standard over USB, 48 or 96 kHz: install Yamaha's driver (Mac, Windows), set Driver Mode to Mode1. USB stick too.",

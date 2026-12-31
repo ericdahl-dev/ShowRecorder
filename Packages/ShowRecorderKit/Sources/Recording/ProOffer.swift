@@ -9,6 +9,8 @@ public struct TakeSignal: Equatable, Sendable {
     public var withSignal: Int
     /// The USB Channel that peaked loudest during the Take, signal or not; nil with no channels.
     public var loudest: Loudest?
+    /// The USB Channels (from 1) that carried signal, one by one; nil when not known (#1400).
+    public var usbChannelsWithSignal: Set<Int>?
 
     public struct Loudest: Equatable, Sendable {
         public var usbChannel: Int
@@ -19,10 +21,11 @@ public struct TakeSignal: Equatable, Sendable {
         }
     }
 
-    public init(recorded: Int, withSignal: Int, loudest: Loudest? = nil) {
+    public init(recorded: Int, withSignal: Int, loudest: Loudest? = nil, usbChannelsWithSignal: Set<Int>? = nil) {
         self.recorded = recorded
         self.withSignal = withSignal
         self.loudest = loudest
+        self.usbChannelsWithSignal = usbChannelsWithSignal
     }
 }
 

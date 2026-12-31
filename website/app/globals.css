@@ -556,12 +556,14 @@ main > section.doc-section > .wrap > .doc {
 }
 
 /* ---------- Docs: the list of pages beside the article ---------- */
-.docs-shell {
+/* The selector is long on purpose: the kit lays every `main > section > .wrap` out as a flex column
+   (system.css, specificity 0,3,1), which a bare .docs-shell would lose to (#1407). */
+main > section.docs-section > .wrap.docs-shell {
   display: grid;
   gap: var(--s-5);
 }
 @media (min-width: 1024px) {
-  .docs-shell {
+  main > section.docs-section > .wrap.docs-shell {
     grid-template-columns: 240px minmax(0, 1fr);
     gap: var(--s-8);
   }

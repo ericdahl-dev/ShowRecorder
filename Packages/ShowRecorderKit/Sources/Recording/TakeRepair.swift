@@ -159,6 +159,10 @@ final class TakeRepair {
             let repairs = await runOffPool { run(copies, metadata, skip) }
             var done = metadata
             done.repairs = repairs
+            // A cut-off Take is marked until this is written to the Drive: one pulled before that leaves the Device's Take.json
+            // as it was, and the Drive's next connection does it again (#1503).
+            let isCutOff = abandoned.isEmpty && CutOffTake.isMarked(metadata)
+            if isCutOff { done.abandonedCopies = nil }
             // Drive only: once the Drive Copy has everything, nothing of the Take stays on the Device.
             // Not off a Device Stop gave up on: its folder isn't removed, so the stand-ins stay named (#664).
             let moved = !keepsStandIns && metadata.standIns != nil && done.outcome(ofCopy: .drive) == .repaired
@@ -169,15 +173,19 @@ final class TakeRepair {
             let removed = await runOffPool { [done] in
                 // The Device's folder goes only when the Drive has the moved audio; a lone Copy is never removed.
                 let removesDevice = moved && copies.contains { $0.kind == .drive }
-                var driveWritten = false
+                var driveWritten = false, allWritten = true
+                if isCutOff, let drive = copies.first(where: { $0.kind == .drive }), (try? done.write(to: drive.folder)) == nil { return false }
                 for copy in copies where !(removesDevice && copy.kind == .device) {
                     if abandoned.contains(copy.kind) {
                         write(done, copy.folder)
                     } else {
                         let written = (try? done.write(to: copy.folder)) != nil
                         if copy.kind == .drive { driveWritten = written }
+                        if !written { allWritten = false }
                     }
                 }
+                // Not while either Take.json still has the mark: the Take is looked at again then (#1505).
+                if isCutOff, allWritten, skip.isEmpty { CutOffTake.evenLastWrite(of: done, in: copies.map(\.folder)) }
                 // Only once the Drive's Take.json no longer names the stand-ins, so a failed write never strands it (#879).
                 guard removesDevice, driveWritten, let device = copies.first(where: { $0.kind == .device }) else { return false }
                 try? FileManager.default.removeItem(at: device.folder)
@@ -274,6 +282,14 @@ final class TakeRepair {
         }
     }
 
+    /// Whether the Stem holds anything but silence in `range`, read a second or so at a time.
+    nonisolated static func holdsAudio(_ url: URL, in range: Range<Int>) -> Bool {
+        let end = min(range.upperBound, framesOnDisk(url))
+        return stride(from: range.lowerBound, to: end, by: 48_000).contains { start in
+            ((try? StemWriter.readSamples(url: url, frames: start..<min(start + 48_000, end))) ?? []).contains { $0 != 0 }
+        }
+    }
+
     /// The frames every Stem in `folder` holds (a Copy is as long as its shortest Stem); 0 when one can't be read.
     nonisolated static func framesHeld(in folder: URL, stems: [String]) -> Int {
         var shortest = Int.max
@@ -321,12 +337,24 @@ final class TakeRepair {
         let length = length(copies: copies, metadata: metadata)
 
         var repairs: [TakeMetadata.Repair] = []
+        var allCopied = true
         for target in copies where !skip.contains(target.kind) {
             let gaps = metadata.gaps.filter { $0.copy == target.kind }
             guard !gaps.isEmpty else { continue }
             let markers = metadata.stemCues(for: target.kind)
             let source = copies.first { $0.kind != target.kind }
             let sourceGaps = metadata.gaps.filter { $0.copy != target.kind }.map { $0.start..<$0.end }
+
+            // A Device Copy that ended early keeps what its longer Stems hold past its shortest: it is audio, and a Drive that
+            // lost power may hold zeros there. Each Stem only gets the end it lacks (#1495). Silence there is filled: Take.json may
+            // have had a Gap over that very stretch already.
+            var cutOff: [TakeMetadata.Gap] = []
+            if let source, target.kind == .device {
+                let ended = framesHeld(in: target.folder, stems: stems), sourceEnded = framesHeld(in: source.folder, stems: stems)
+                // Filled again after a Drive was pulled partway, the shortest Stem may reach past where the Gap starts (#1503).
+                let again = CutOffTake.isMarked(metadata)
+                cutOff = gaps.filter { ($0.start == ended || again && $0.start < ended) && $0.end >= sourceEnded }
+            }
 
             var copied = source != nil
             // Drive only: the Device holds stand-ins, each starting at its own Take frame, instead of a Copy.
@@ -345,7 +373,8 @@ final class TakeRepair {
                             }
                         } else {
                             // Only frames the source holds: inside its own Gaps the target may hold frames it lacks (#630).
-                            let ranges = gaps.flatMap { CopyCoverage.subtracting(sourceGaps, from: $0.start..<$0.end) }
+                            let filled = gaps.filter { !cutOff.contains($0) || !holdsAudio(target.folder.appending(path: stem), in: $0.start..<$0.end) }
+                            let ranges = filled.flatMap { CopyCoverage.subtracting(sourceGaps, from: $0.start..<$0.end) }
                             try StemRepair.fill(
                                 target: target.folder.appending(path: stem), from: source.folder.appending(path: stem),
                                 ranges: ranges, length: length, markers: markers, shouldStop: shouldStop)
@@ -360,6 +389,7 @@ final class TakeRepair {
                     }
                 }
             }
+            if !copied { allCopied = false }
             // What the source's files really hold, not only what its metadata says (#602): a Copy that stopped early, or a
             // stand-in cut short, has less than its Gaps and Stand-ins list.
             let sourceExtents: [Range<Int>]? = source.map { source in
@@ -378,6 +408,19 @@ final class TakeRepair {
                 repairs.append(.init(copy: gap.copy, start: gap.start, end: gap.end, outcome: copied && sourceHasIt ? .repaired : .failed))
             }
         }
-        return repairs
+        // Above, a Gap is repaired only from a Copy with every Stem there. In a cut-off Take each Copy may have had the Stems the
+        // other lacked, and both are whole now (#1504): no Gap was lost to both (`CutOffTake` said so before anything was
+        // written), every Stem was filled, and the two Copies are the same in every Gap.
+        guard repairs.contains(where: { $0.outcome == .failed }), allCopied, skip.isEmpty, copies.count == 2, metadata.standIns == nil,
+              CutOffTake.isMarked(metadata), !metadata.repairs.contains(where: { $0.outcome == .failed }),
+              metadata.gaps.allSatisfy({ gap in
+                  stems.allSatisfy { stem in
+                      CopyCheck.sameSamples(
+                          copies[0].folder.appending(path: stem), deviceFrame: gap.start, copies[1].folder.appending(path: stem), driveFrame: gap.start,
+                          frames: gap.end - gap.start, allowsSilence: false, shouldStop: shouldStop) == true
+                  }
+              })
+        else { return repairs }
+        return repairs.map { .init(copy: $0.copy, start: $0.start, end: $0.end, outcome: .repaired) }
     }
 }

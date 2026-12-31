@@ -110,6 +110,16 @@ public final class Recorder {
     @ObservationIgnored private let stereoPairRule: () -> Bool
     /// What the current or last Take was allowed, frozen at its record press. Nil: everything (no allowance given).
     @ObservationIgnored private var lastAllowance: TakeAllowance?
+    /// How the running Take's Stems are named, by USB Channel (`Source.displayName`, #1386): what the warnings and Markers
+    /// call a channel. Take.json keeps the Mixer's raw name.
+    @ObservationIgnored private var stemNames: [Int: String] = [:]
+    /// The shown name of each raw Source name this Take has seen, so the re-patch warning can say "Snare" for "Snare_03".
+    @ObservationIgnored private var shownByRawName: [String: String] = [:]
+    /// Whether a Take has started this launch, so `lastAllowance` is a Take's (nil there means everything was allowed).
+    @ObservationIgnored private var takeStartedThisLaunch = false
+    /// Whether the License allows a Show's extras now (`Licensing.canUse(.showExtras)`): what a rewrite before the first
+    /// Take of a launch follows, when no Take's allowance is known yet (#1414).
+    @ObservationIgnored private let extrasRule: () -> Bool
     @ObservationIgnored private var namingTask: Task<Void, Never>?
 
     /// The Device Destination: Documents/Shows.
@@ -167,7 +177,11 @@ public final class Recorder {
         didSet { if movesDriveOnlyTakes, !oldValue { driveMayHaveConnected() } }
     }
     /// Drive only (#630): what the screen says about moving Takes to the Drive: the latest move that found something.
-    public var moveReport: MoveReport { MoveReport(isMoving: foundTakesToMove, moves: lastMoveRun.moves, skips: lastMoveRun.skips) }
+    public var moveReport: MoveReport {
+        MoveReport(isMoving: foundTakesToMove, moves: lastMoveRun.moves, skips: lastMoveRun.skips, deviceWord: deviceWord)
+    }
+    /// The device the app runs on (iPhone, iPad or Mac), for what the move report says it kept (#1466).
+    public var deviceWord = "iPhone"
     /// Whether the running move has found Takes to move or a cut-off move to finish: until then it says nothing (#630).
     private var foundTakesToMove = false
     /// What the latest move did, while it has something to say: one with nothing to do clears it, and one where every
@@ -250,8 +264,12 @@ public final class Recorder {
         // Off unless the app passes the rule (#1088): a recorder made elsewhere (a test) keeps two mono Stems at 2 inputs.
         stereoPairAvailable: @escaping () -> Bool = { false },
         // Off unless the app passes the rule (#992): each Destination counts alone, as before.
-        volume: @escaping @Sendable (URL) -> VolumeID? = { _ in nil }
+        volume: @escaping @Sendable (URL) -> VolumeID? = { _ in nil },
+        // Everything unless the app passes the License's answer (#1414): a recorder made elsewhere (a test) writes both
+        // extras before its first Take, as when Pro isn't offered.
+        extrasAllowed: @escaping () -> Bool = { true }
     ) {
+        extrasRule = extrasAllowed
         asyncStopRule = asyncStopAvailable
         channelArmingRule = channelArmingAvailable
         stereoPairRule = stereoPairAvailable
@@ -341,6 +359,7 @@ public final class Recorder {
     /// slow enough to be abandoned may be slow now. Every recovered Take with both Copies is queued for Repair, the earlier ones
     /// first; only the Show's latest Take publishes its Copies to the screen.
     public func recoverAbandonedCopies() async {
+        await finishMarkedTakes()
         guard !isRecording, !isStarting, !isFinishing, !isRecoveringAbandoned, !repair.isRunning, let show = currentShow,
               let access = driveFolder() else { return }
         let driveShow = access.folder.appending(path: show.name, directoryHint: .isDirectory)
@@ -349,6 +368,9 @@ public final class Recorder {
             return
         }
         isRecoveringAbandoned = true
+        // Counted like a Show detail edit, so `finishMarkedTakes` waits for it.
+        editsInProgress += 1
+        defer { endEdit() }
         let deviceShow = show.folder, skipping = abandonedThisLaunch[show.name] ?? [], takeCount = show.takeCount
         let found = await runOffPool {
             let found = AbandonedCopyRecovery.finish(deviceShow: deviceShow, driveShow: driveShow, skipping: skipping, upTo: takeCount)
@@ -377,14 +399,68 @@ public final class Recorder {
             access.end()
             return
         }
-        for (index, take) in repairable.enumerated() {
-            let latest = take.metadata.take == currentShow?.takeCount
+        queueRepairs(repairable, holding: access)
+    }
+
+    /// Queues Repair of `takes`, the earlier ones first; only the open Show's latest Take publishes its Copies to the screen.
+    private func queueRepairs(_ takes: [CutOffTake.Found], holding access: DriveAccess) {
+        for (index, take) in takes.enumerated() {
+            let latest = take.metadata.show == currentShow?.name && take.metadata.take == currentShow?.takeCount
             if latest {
                 lastTakeWasDriveOnly = take.metadata.standIns != nil || take.metadata.driveOnly == true
                 lastTakeGeneration += 1
             }
             // Each job holds its own access to the Drive until it is done; the first holds the one taken above.
             repair.enqueue(take.metadata, folders: take.folders, holding: index == 0 ? access : driveFolder(), keepsStandIns: true, publishing: latest)
+        }
+    }
+
+    /// Looks again at the Takes, in any Show, that were cut off and then finished without their Drive, or whose Repair the Drive
+    /// was pulled from, once it is back (#1503): `CutOffTake.finishMarked`, then Repair. The Drive isn't asked for unless a Take
+    /// is marked. Waits for a move, an edit, a check or a Repair under way; does nothing during a Take or a save (the next
+    /// trigger, after it, does). Returns once the Repairs are done.
+    private func finishMarkedTakes() async {
+        guard !isRecording, !isStarting, !isFinishing else { return }
+        let device = deviceFolder, resolve = driveFolder
+        let shows = await runOffPool { CutOffTake.markedShows(in: device) }
+        guard !shows.isEmpty else { return }
+        while isMoving || editsInProgress > 0 || repair.isRunning {
+            if isMoving {
+                await waitWhileMoving()
+            } else if editsInProgress > 0 {
+                await withCheckedContinuation { editWaiters.append($0) }
+            } else {
+                await repair.wait()
+            }
+        }
+        guard !isRecording, !isStarting, !isFinishing else { return }
+        // A move, a delete or another look waits until the Repairs are queued.
+        editsInProgress += 1
+        let skipping = abandonedThisLaunch
+        let (access, found) = await runOffPool { () -> (DriveAccess?, [CutOffTake.Found]) in
+            guard let access = resolve() else { return (nil, []) }
+            return (access, shows.flatMap { show in
+                CutOffTake.finishMarked(
+                    deviceShow: device.appending(path: show, directoryHint: .isDirectory),
+                    driveShow: access.folder.appending(path: show, directoryHint: .isDirectory), skipping: skipping[show] ?? [])
+            })
+        }
+        let repairable = found.filter { !$0.metadata.gaps.isEmpty }
+        // With a Take begun meanwhile the marks stay, for the trigger after it.
+        if let access, !repairable.isEmpty, !isRecording, !isStarting, !isFinishing {
+            queueRepairs(repairable, holding: access)
+        } else {
+            access?.end()
+        }
+        endEdit()
+        guard !found.isEmpty else { return }
+        await repair.wait()
+        // Both Copies' reports say what came of it. `regenerateReports` knows only the open Show, and no Drive before its next Take.
+        guard let allowed = reportJob(skipping: [], whileFinishing: true)?.allowed else { return }
+        for take in found {
+            writeReportsOffMain((take.folders.mapValues {
+                Show(name: take.metadata.show, folder: $0.deletingLastPathComponent(), takeCount: 0)
+            }, allowed))
         }
     }
 
@@ -725,8 +801,11 @@ public final class Recorder {
         }
         switch await releaseFromDevice(show: show, take: take) {
         case .released:
-            // As `TakeDeleter` does: the Device's report and projects no longer list the Take.
-            Show.refreshExtras(showFolder: deviceFolder.appending(path: show, directoryHint: .isDirectory), allowed: allowsProExtras)
+            // As `TakeDeleter` does: the Device's report and projects no longer list the Take. Queued behind any earlier
+            // rewrite, which may have read the Show with the Take still in it (#1325).
+            let copy = Show(name: show, folder: deviceFolder.appending(path: show, directoryHint: .isDirectory), takeCount: 0)
+            writeReportsOffMain(([.device: copy], allowsProExtras))
+            await waitBounded(reportTask, for: reportWaitLimit)
             return .init(deleted: [.device], failed: [])
         case .kept(let reasons): return refuse(reasons)
         case .stopped: return refuse(["A Take started, so nothing was deleted."])
@@ -834,6 +913,8 @@ public final class Recorder {
         _ copies: Set<DestinationKind>,
         _ delete: @escaping @Sendable (_ device: URL, _ drive: URL?, _ openShow: String?) -> ShowDeleter.Outcome
     ) async -> ShowDeleter.Outcome {
+        // A queued rewrite that has read the Show would write the deleted Take back into its report (#1325).
+        await waitBounded(reportTask, for: reportWaitLimit)
         if let refused = deleteRefusal(copies) { return refused }
         editsInProgress += 1
         defer { endEdit() }
@@ -936,10 +1017,20 @@ public final class Recorder {
             destinationChecks = Task { [weak self] in
                 while !Task.isCancelled {
                     try? await Task.sleep(for: destinationCheckInterval)
-                    await self?.checkDestinations(awaitingDrive: false)
+                    self?.lookAtDestinations()
                 }
             }
         }
+    }
+
+    /// The one-second loop's look. A lost Drive comes first and never waits: a free-space read that hangs, this Take's or an
+    /// earlier one's, must not keep the stand-in from starting (#602). The rest of the check runs as its own task, unless a
+    /// read is still under way, and the loop doesn't wait for it.
+    private func lookAtDestinations() {
+        guard isRecording, let session else { return }
+        session.standInIfDriveLost()
+        guard freeSpaceRead == nil else { return }
+        Task { [weak self] in await self?.checkDestinations(awaitingDrive: false) }
     }
 
     /// How a Drive's start went (#914).
@@ -1195,16 +1286,20 @@ public final class Recorder {
         let pressReference = UInt64(date.timeIntervalSince(Calendar.current.startOfDay(for: date)) * Double(sampleRate))
         let timeReference = pressReference >= UInt64(preRollFrames) ? pressReference - UInt64(preRollFrames) : 0
         let resolved = naming.sources(for: sources, channelCount: capture.channelCount, allowance: allowance)
+        // The Stem's file is named by the shown name, and Take.json keeps the raw one (#1386).
         let channels = resolved.enumerated().map { index, source in
-            TakeMetadata.USBChannel(usbChannel: index + 1, stemFile: StemFileName.make(usbChannel: index + 1, sourceName: source.name), source: source)
+            TakeMetadata.USBChannel(usbChannel: index + 1, stemFile: StemFileName.make(usbChannel: index + 1, sourceName: source.displayName), source: source)
         }
         let recorded = allowance?.recordedChannels ?? Set(channels.map(\.usbChannel))
         lastAllowance = allowance
+        takeStartedThisLaunch = true
         // A 2-input interface with both channels armed records one stereo file named "Stereo" (#1088): Take.json lists it once,
         // as USB Channel 1 with 2 channels. With one channel armed, or where the rule is off, each channel is its own mono Stem.
         let stereo = StereoTake.isStereo(channelCount: channels.count, recorded: recorded, available: stereoPairRule())
         var listed = channels.filter { recorded.contains($0.usbChannel) }
         if stereo { listed = [StereoTake.listing(left: channels[0])] }
+        shownByRawName = Dictionary(resolved.map { ($0.name, $0.displayName) }) { first, _ in first }
+        stemNames = stereo ? [:] : Dictionary(uniqueKeysWithValues: resolved.enumerated().filter { recorded.contains($0.offset + 1) }.map { ($0.offset + 1, $0.element.displayName) })
         var metadata = TakeMetadata(
             show: show.name, take: show.takeCount, startedAt: date, sampleRate: sampleRate,
             timeReference: timeReference, usbChannels: listed)
@@ -1218,7 +1313,7 @@ public final class Recorder {
         let specs = zip(channels, resolved).enumerated().map { index, pair in
             stereo
                 ? StemSpec(file: StereoTake.fileName, description: StereoTake.name, isRecorded: true, stereoSide: index == 0 ? StemSpec.StereoSide.left : .right)
-                : StemSpec(file: pair.0.stemFile, description: pair.1.name, isRecorded: recorded.contains(pair.0.usbChannel))
+                : StemSpec(file: pair.0.stemFile, description: pair.1.displayName, isRecorded: recorded.contains(pair.0.usbChannel))
         }
         let info = StemWriter.Info(sampleRate: sampleRate, description: "", originator: "ShowRecorder", timeReference: timeReference, originationDate: date)
         return TakePlan(
@@ -1251,7 +1346,7 @@ public final class Recorder {
         var change = change
         change.at = now()
         if let session {
-            let name = session.channelName(change.usbChannel) ?? String(format: "USB %02d", change.usbChannel)
+            let name = shownChannelName(change.usbChannel, in: session)
             session.logGainChange(change, markerName: GainLog.markerName(for: change, channelName: name))
             refreshMarkers(from: session.metadata)
         } else if isFinishing {
@@ -1266,10 +1361,12 @@ public final class Recorder {
     public func offerSources(_ sources: [Source]) {
         guard isRecording else { return }
         var repatched = false
+        for source in sources where shownByRawName[source.name] == nil { shownByRawName[source.name] = source.displayName }
         for change in naming.mixerOffered(sources) {
             switch change {
             case .repatched(let channel, let from, let to):
-                session?.logRoutingChange(usbChannel: channel, from: from, to: to)
+                let names = shownByRawName
+                session?.logRoutingChange(usbChannel: channel, from: from, to: to, shown: { names[$0] ?? $0 })
                 routingChanges = session?.metadata.routingChanges ?? routingChanges
                 repatched = true
             case .renamed(let channel, let from, let to):
@@ -1277,6 +1374,13 @@ public final class Recorder {
             }
         }
         if repatched, let session { refreshMarkers(from: session.metadata) }
+    }
+
+    /// What the running Take's Stem for `usbChannel` is called on screen and in Markers: its shown name (#1386).
+    private func shownChannelName(_ usbChannel: Int, in session: TakeSession) -> String {
+        // Either channel of a stereo pair is named as the pair's file is (#1245), not "USB 02" for its right channel.
+        if let pair = session.metadata.usbChannels.first, pair.channels == 2, usbChannel <= 2 { return pair.name }
+        return stemNames[usbChannel] ?? session.channelName(usbChannel) ?? String(format: "USB %02d", usbChannel)
     }
 
     /// The USB routing changes of the running Take, for the record screen's warning (#21). Cleared when a Take starts.
@@ -1287,8 +1391,15 @@ public final class Recorder {
     public var routingNotice: String? {
         guard let session else { return nil }
         var stems: [Int: String] = [:]
-        for change in routingChanges { stems[change.usbChannel] = session.channelName(change.usbChannel) }
-        return RoutingChangeNotice.message(for: routingChanges, stemNames: stems)
+        for change in routingChanges { stems[change.usbChannel] = stemNames[change.usbChannel] ?? session.channelName(change.usbChannel) }
+        // Take.json keeps the Mixer's raw names; the warning shows them as shown (#1386).
+        let shown = routingChanges.map { change -> TakeMetadata.RoutingChange in
+            var change = change
+            change.from = shownByRawName[change.from] ?? change.from
+            change.to = shownByRawName[change.to] ?? change.to
+            return change
+        }
+        return RoutingChangeNotice.message(for: shown, stemNames: stems)
     }
 
     /// What the running Take was allowed at its press (#705), for what follows the Take, such as clip protection.
@@ -1538,7 +1649,7 @@ public final class Recorder {
         let reports: @Sendable (Show, Set<DestinationKind>) -> Void = { show, skipped in
             let copies = show.copies
             for kind in DestinationKind.allCases where !skipped.contains(kind) {
-                if let copy = copies[kind] { writeReports(copy, allowance?.showReport ?? true, allowance?.reaperExport ?? true) }
+                if let copy = copies[kind] { writeReports(copy, allowance?.showReport ?? true) }
             }
         }
         input.showEnd = TakeSession.ShowEnd(show: session.show, names: channelNames, date: now(), write: finishShowFiles, reports: reports)
@@ -1574,6 +1685,9 @@ public final class Recorder {
             abandonedDriveWriters[session.show.name, default: [:]][finished.metadata.take] = WeakWriter(writer: writer)
         }
         suspectCopies = finished.abandoned
+        let heldBack = reportsAfterTake
+        reportsAfterTake = []
+        for job in heldBack { writeReportsOffMain(job) }
         for change in gainChangesWhileFinishing { currentShow?.logGainChange(change, skipping: finished.abandoned) }
         gainChangesWhileFinishing = []
         repair.enqueue(finished.metadata, folders: finished.folders, holding: finished.access, abandoned: finished.abandoned)
@@ -1585,8 +1699,8 @@ public final class Recorder {
 
     /// Puts the names on the Take's files in each Copy's folder: renames the Stems and rewrites Take.json (and the report and
     /// project). It runs off the main thread (#652). Tests replace it.
-    @ObservationIgnored var renameChannels: @Sendable (_ names: [Int: String], _ late: Set<Int>, _ copies: [DestinationKind: URL], _ allowsProExtras: Bool) -> Void = {
-        _ = ChannelRenamer.rename(names: $0, lateChannels: $1, in: $2, allowsProExtras: $3)
+    @ObservationIgnored var renameChannels: @Sendable (_ names: [Int: String], _ late: Set<Int>, _ copies: [DestinationKind: URL], _ allowsProExtras: Bool, _ shown: [Int: String]) -> Void = {
+        _ = ChannelRenamer.rename(names: $0, lateChannels: $1, in: $2, allowsProExtras: $3, shown: $4)
     }
 
     /// Puts the names typed during the Take on its files. Waits for Repair first, which works on the Stems
@@ -1596,6 +1710,7 @@ public final class Recorder {
         let onFiles = Dictionary(metadata.usbChannels.map { ($0.usbChannel, $0.name) }) { first, _ in first }
         let (names, late) = atStop.takeEnded(allowance: lastAllowance, onFiles: onFiles)
         guard !names.isEmpty, let take = lastTake else { return }
+        let shown = atStop.lateShownNames
         let allowsProExtras = lastAllowance?.showReport ?? true
         let previous = namingTask
         namingTask = Task { @MainActor in
@@ -1621,40 +1736,63 @@ public final class Recorder {
             // File work on a Drive that may be slow: not on the main thread (#652). The names are the Take's own, so a later
             // Take's names can't reach these files.
             let rename = renameChannels, folders = copies
-            await runOffPool { rename(names, late, folders, allowsProExtras) }
+            await runOffPool { rename(names, late, folders, allowsProExtras, shown) }
         }
     }
 
-    /// Rewrites the Show report and Reaper project, when the last Take's allowance includes them (Pro or Trial). Never
-    /// during a Take: a Repair that finishes mid-Take leaves them for its end (#320). A Copy Stop gave up on is skipped.
+    /// Rewrites the Show report and Reaper project by `Show.refreshExtras`' rule: each one when the last Take's allowance
+    /// includes it (Pro or Trial), or when it is already there. Before the first Take of a launch there is no Take's
+    /// allowance, so the License's answer now decides (`extrasAllowed`, #1414). Never during a Take: a Repair that finishes
+    /// mid-Take leaves them for its end (#320). A Copy Stop gave up on is skipped. For a move and the launch's recoveries;
+    /// the writing runs off the main thread, after any earlier rewrite (`waitForRepair` waits for it), as a Repair's does (#1325).
     func regenerateReports(skipping skipped: Set<DestinationKind> = []) {
         guard let job = reportJob(skipping: skipped, whileFinishing: true) else { return }
-        for copy in job.copies { reportWriter(copy, job.report, job.projects) }
+        writeReportsOffMain(job)
     }
 
-    /// The same rewrite for a Repair that has finished, off the main thread and one at a time: a Drive that hangs (one Stop
-    /// didn't know about) can't block the UI, and two rewrites never overlap (#588).
+    /// The same rewrite for a Repair that has finished, which is never made while a Take is being saved.
     func regenerateReportsOffMain(skipping skipped: Set<DestinationKind>) {
         guard let job = reportJob(skipping: skipped, whileFinishing: false) else { return }
-        let previous = reportTask, write = reportWriter, limit = reportWaitLimit
+        writeReportsOffMain(job)
+    }
+
+    /// Queues a rewrite (a move's, a recovery's, a finished Repair's, Delete from iPhone's) off the main thread, so a Drive
+    /// that hangs (one Stop didn't know about) can't block the UI (#588). Queued rewrites go one at a time, up to
+    /// `reportWaitLimit`; Stop's own, and those of the other deletes and the renames, aren't queued.
+    private func writeReportsOffMain(_ job: (copies: [DestinationKind: Show], allowed: Bool)) {
+        let previous = reportTask, write = reportWriter, limit = reportWaitLimit, resolve = driveFolder
         reportTask = Task {
             // One that hangs on a Drive holds the next only for a while: they all rewrite the same files.
             await waitBounded(previous, for: limit)
-            await runOffPool { for copy in job.copies { write(copy, job.report, job.projects) } }
+            for kind in DestinationKind.allCases where !suspectCopies.contains(kind) {
+                guard let copy = job.copies[kind] else { continue }
+                // A Take may have started while this waited: never during it (#320).
+                guard !isRecording else {
+                    reportsAfterTake.append(([kind: copy], job.allowed))
+                    continue
+                }
+                await runOffPool {
+                    // Whoever queued this may have let the Drive go by now, so it is opened for the write.
+                    let access = kind == .drive ? resolve() : nil
+                    defer { access?.end() }
+                    write(copy, job.allowed)
+                }
+            }
         }
     }
 
     /// What a rewrite writes and where: not during a Take, and not on a Copy `skipped` or the last Take's abandoned Copy
     /// (`suspectCopies`) names, since its Destination may be hung (#673).
-    private func reportJob(skipping skipped: Set<DestinationKind>, whileFinishing: Bool) -> (copies: [Show], report: Bool, projects: Bool)? {
+    private func reportJob(skipping skipped: Set<DestinationKind>, whileFinishing: Bool) -> (copies: [DestinationKind: Show], allowed: Bool)? {
         // A Repair's rewrite is not made while a Take is being saved either: Stop rewrites them when it is published (that
         // call is `whileFinishing`), and the Drive it is waiting on may be the one that hangs.
         guard !isRecording, whileFinishing || !isFinishing else { return nil }
-        let allowance = lastAllowance
+        // Asked here, on the main actor, never from the writing off it.
+        let allowed = takeStartedThisLaunch ? (lastAllowance?.showReport ?? true) : extrasRule()
         let shows = currentShow?.copies ?? [:]
         let skip = skipped.union(suspectCopies)
-        let copies = DestinationKind.allCases.filter { !skip.contains($0) }.compactMap { shows[$0] }
-        return (copies, allowance?.showReport ?? true, allowance?.reaperExport ?? true)
+        let copies = shows.filter { !skip.contains($0.key) }
+        return (copies, allowed)
     }
 
     /// Writes the Show's end-of-Take state into every Copy's `Show.json` but those skipped, and returns the Show as it is then:
@@ -1668,13 +1806,16 @@ public final class Recorder {
         return show
     }
 
-    /// Writes one Copy's report and Reaper project. Tests replace it.
-    @ObservationIgnored var reportWriter: @Sendable (Show, _ report: Bool, _ projects: Bool) -> Void = Recorder.writeReports
-    nonisolated static let writeReports: @Sendable (Show, Bool, Bool) -> Void = { copy, report, projects in
-        if report { try? ShowReport.write(showFolder: copy.folder) }
-        if projects { try? copy.writeProjects() }
+    /// Brings one Copy's report and Reaper project up to date by the rule for a Show's extras (`Show.refreshExtras`, #1325).
+    /// Tests replace it.
+    @ObservationIgnored var reportWriter: @Sendable (Show, _ allowed: Bool) -> Void = Recorder.writeReports
+    nonisolated static let writeReports: @Sendable (Show, Bool) -> Void = { copy, allowed in
+        Show.refreshExtras(showFolder: copy.folder, allowed: allowed)
     }
     @ObservationIgnored private var reportTask: Task<Void, Never>?
+    /// Queued rewrites a running Take held back, made once it is saved: its Stop writes only its own Show, and no Drive Copy
+    /// when it had none.
+    @ObservationIgnored private var reportsAfterTake: [(copies: [DestinationKind: Show], allowed: Bool)] = []
     /// How long a report rewrite, or `waitForRepair`, waits for an earlier rewrite before going on without it.
     @ObservationIgnored var reportWaitLimit: Duration = .seconds(10)
     /// The Copies the last Take's Stop gave up on: their Destination may be hung, so nothing writes them from the main thread.
@@ -1889,14 +2030,15 @@ public final class Recorder {
         return nil
     }
 
-    /// Drive only (#630): moves the Drive only Takes of every Show to the Drive, when it is there, outside a Take and once
+    /// Finishes the cut-off Takes that waited for their Drive (`finishMarkedTakes`, #1503), then, with Drive only (#630), moves
+    /// the Drive only Takes of every Show to the Drive, when it is there, outside a Take and once
     /// Repair and the naming of the last Take are done. The App calls it when the Drive folder becomes available; the
     /// Recorder after each Take and when moving is turned on. Calls while one runs wait for it, then find nothing left
     /// to do or what has changed. What came of each Take is in `driveOnlyMoves`.
     public func driveMayHaveConnected() {
         // One waiting trigger takes in any more asked for before it starts.
         // Not while a Device Copy Stop gave up on may still have its writer alive: the mover could move and remove it (#838).
-        guard movesDriveOnlyTakes, !isRecording, !triggerWaiting, !suspectCopies.contains(.device) else { return }
+        guard !isRecording, !triggerWaiting, !suspectCopies.contains(.device) else { return }
         triggerWaiting = true
         let previous = moveTrigger
         moveTrigger = Task { [weak self] in
@@ -1905,6 +2047,8 @@ public final class Recorder {
             guard let self else { return }
             triggerWaiting = false
             guard !isRecording else { return }
+            await finishMarkedTakes()
+            guard movesDriveOnlyTakes else { return }
             await moveDriveOnlyTakes()
         }
     }

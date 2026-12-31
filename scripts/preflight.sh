@@ -57,6 +57,12 @@ for key in NSMicrophoneUsageDescription NSLocalNetworkUsageDescription; do
   [ -n "$(read_key $key)" ] && ok "$key present" || bad "$key is missing"
 done
 
+# The link to and from SoundcheckPlayer: our own URL scheme, and the one scheme we may ask canOpenURL about.
+/usr/libexec/PlistBuddy -c 'Print :CFBundleURLTypes' "$plist" 2>/dev/null | grep -q 'showrecorder' \
+  && ok "CFBundleURLTypes registers showrecorder" || bad "CFBundleURLTypes does not register the showrecorder scheme"
+/usr/libexec/PlistBuddy -c 'Print :LSApplicationQueriesSchemes' "$plist" 2>/dev/null | grep -q 'soundcheckplayer' \
+  && ok "LSApplicationQueriesSchemes lists soundcheckplayer" || bad "LSApplicationQueriesSchemes does not list soundcheckplayer"
+
 manifest="$resources/PrivacyInfo.xcprivacy"
 if [ -f "$manifest" ]; then
   plutil -lint "$manifest" >/dev/null && ok "privacy manifest is valid" || bad "privacy manifest is not a valid plist"
@@ -75,10 +81,16 @@ if [ $mac = 1 ]; then
   # The Mac App Store refuses an upload without a category or without the App Sandbox.
   [ -n "$(read_key LSApplicationCategoryType)" ] && ok "LSApplicationCategoryType = $(read_key LSApplicationCategoryType)" \
     || bad "LSApplicationCategoryType is missing (the Mac App Store needs it)"
+  # Every @rpath framework must resolve from the main binary's LC_RPATH entries; the iOS layout's
+  # @executable_path/Frameworks found nothing in a Mac app, which crashed at launch (Sentry.framework, #1354).
+  if python3 scripts/check_rpaths.py "$app"; then ok "every @rpath framework resolves from the app's LC_RPATH entries"; else bad "the Mac app can't find its frameworks at launch (see above)"; fi
   # An unsigned build is still ad hoc (linker) signed on Apple silicon, with no entitlements.
   if codesign -dvv "$app" 2>&1 | grep -q '^Authority='; then
     codesign -d --entitlements - --xml "$app" 2>/dev/null | grep -q 'com.apple.security.app-sandbox</key><true/>' \
       && ok "signed with the App Sandbox" || bad "signed without com.apple.security.app-sandbox"
+    # The Find Mixers scan receives mixer replies on a UDP socket; the sandbox blocks that without network.server (#1471).
+    codesign -d --entitlements - --xml "$app" 2>/dev/null | grep -q 'com.apple.security.network.server</key><true/>' \
+      && ok "signed with network.server (Find Mixers can receive)" || bad "signed without com.apple.security.network.server"
   else
     echo "skip: App Sandbox check (the app is not signed)"
   fi

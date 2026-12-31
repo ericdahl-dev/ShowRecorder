@@ -13,8 +13,8 @@ import { softwareApplicationJsonLd } from "@/lib/structuredData";
 
 // X32 and M32 support is in the App Store app: in release/1.1 (1.1.18, on sale since 2026-10-31) MixerFamily,
 // X32Driver, names, colors and re-patch naming have no availability rule. Only X32AutoGainAvailability is Debug
-// and TestFlight, so auto-gain on the X32 and M32 stays in the beta. It has run only against an X32 emulator (#503),
-// so every page still says to try it at a rehearsal first. Reverses #999 except for auto-gain.
+// and TestFlight, so auto-gain on the X32 and M32 stays in the beta. Recording has been run on real desks
+// (Eric, 2026-12-20, from usage telemetry), so the pages say so and keep the usual-setup first time out. Reverses #999 except for auto-gain.
 
 const ROOT = path.resolve(__dirname, "..");
 const read = (...p: string[]) => readFileSync(path.join(ROOT, ...p), "utf8");
@@ -41,11 +41,11 @@ describe("X32 and M32 in the App Store app (1.1.18)", () => {
     expect(x32Body).not.toMatch(/In the beta, start the 14-day Trial|Buying Pro in the beta/);
   });
 
-  it("the X32 page keeps the emulator warning near the top: a rehearsal first, and tell us how it goes", () => {
+  it("the X32 page keeps the real-desks callout near the top, and tell us how it goes", () => {
     const callout = x32Body.match(/^> .+$/m)?.[0] ?? "";
     expect(x32Body.indexOf(callout)).toBeLessThan(x32Body.indexOf("## What you get"));
-    expect(callout).toMatch(/emulator/);
-    expect(callout).toMatch(/rehearsal/);
+    expect(callout).toMatch(/real desks/);
+    expect(callout).toMatch(/first time out/);
     expect(callout).toMatch(/tell us/i);
   });
 

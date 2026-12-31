@@ -59,7 +59,8 @@ final class MonitorExperiment {
     /// wrapped in a `MonitorTap`; off, it's the same `SessionAudioDevice` as without this file.
     func openForGetReady(preferredInputUID: String?, sampleRate: Int?) throws -> any AudioIODevice {
         stopOutput()
-        readyPlan = isEnabled ? .monitorExperiment : .recording
+        // The monitor experiment, or the plan "Let other apps play while recording" chooses (#1486).
+        readyPlan = RecordingSessionChoice.shared.planForGetReady()
         return try open(preferredInputUID: preferredInputUID, sampleRate: sampleRate)
     }
 
@@ -71,7 +72,7 @@ final class MonitorExperiment {
 
     private func open(preferredInputUID: String?, sampleRate: Int?) throws -> any AudioIODevice {
         let device = try SessionAudioDevice.current(preferredInputUID: preferredInputUID, sampleRate: sampleRate, plan: readyPlan)
-        guard readyPlan.playsOutput else {
+        guard readyPlan == .monitorExperiment else {
             sessionDevice = nil
             return device
         }

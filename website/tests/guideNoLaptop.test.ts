@@ -46,7 +46,7 @@ describe("the no-laptop guide", () => {
     expect(prose).toMatch(/class-compliant/);
     expect(prose).toMatch(/one (mono )?(24-bit )?WAV file per channel/i);
     expect(prose).toMatch(/with Pro/i);
-    expect(prose).toMatch(/emulator/);
+    expect(prose).toMatch(/real desks/);
     expect(prose).toMatch(/hub/);
     expect(prose).toMatch(/Lightning/);
   });
