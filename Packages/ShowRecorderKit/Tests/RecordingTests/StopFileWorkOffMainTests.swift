@@ -106,4 +106,37 @@ struct StopFileWorkOffMainTests {
         let file = try Data(contentsOf: device.appending(path: "2026-10-06 Show/Show.json"))
         #expect(String(decoding: file, as: UTF8.self).contains("Kick"), "Show.json has the name")
     }
+
+    @Test("A name typed during a Take reaches no Copy's Show.json until Stop writes it, the last name winning (#1484)")
+    func nameTypedDuringTakeWritesNothing() async throws {
+        let (recorder, _) = try recorder()
+        let copies = [device, drive].map { $0.appending(path: "2026-10-06 Show/Show.json") }
+        func text(_ file: URL) -> String { (try? Data(contentsOf: file)).map { String(decoding: $0, as: UTF8.self) } ?? "" }
+        let finishThreads = Mutex<[Bool]>([])
+        let real = recorder.finishShowFiles
+        recorder.finishShowFiles = { show, names, date, skipped in
+            finishThreads.withLock { $0.append(Thread.isMainThread) }
+            return real(show, names, date, skipped)
+        }
+
+        recorder.setChannelName("Kick", forChannel: 1)
+        recorder.setChannelName("Snare", forChannel: 1)
+        recorder.setChannelName("Bass", forChannel: 2)
+        recorder.clearChannelName(forChannel: 2)
+
+        #expect(recorder.channelNames == [1: "Snare"], "the screen has the names at once")
+        for file in copies {
+            #expect(!text(file).contains("Kick") && !text(file).contains("Snare") && !text(file).contains("Bass"),
+                    "nothing is written on the main thread during the Take")
+        }
+
+        try await recorder.stopTake()
+
+        #expect(finishThreads.withLock { $0 } == [false], "Stop wrote the Show once, off the main thread")
+        #expect(recorder.currentShow?.channelNames == [1: "Snare"])
+        for file in copies {
+            #expect(text(file).contains("Snare") && !text(file).contains("Kick") && !text(file).contains("Bass"),
+                    "every Copy has the last names after Stop")
+        }
+    }
 }
