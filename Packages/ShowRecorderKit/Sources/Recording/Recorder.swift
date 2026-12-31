@@ -318,6 +318,8 @@ public final class Recorder {
         let access = driveFolder()
         let driveShow = access.map { $0.folder.appending(path: show.name, directoryHint: .isDirectory) }
             .flatMap { FileManager.default.fileExists(atPath: $0.path) ? $0 : nil }
+            // Another Drive's Show of the same name isn't this one (#1508). A Show.json that can't be read may be what the crash left.
+            .flatMap { (ShowFile.read(from: $0)?.startedAt ?? show.startedAt) == show.startedAt ? $0 : nil }
         guard let found = CutOffTake.finish(deviceShow: show.folder, driveShow: driveShow, lastTakeEndedAt: show.lastTakeEndedAt) else {
             access?.end()
             return
