@@ -30,7 +30,7 @@ export const XR18_FAQS: readonly Faq[] = [
   },
   {
     q: "What does it cost?",
-    a: `ShowRecorder is free to download, and Free records all 18 USB Channels. Pro is a one-time purchase, at a launch price of ${PRO_PRICE_TEXT}, with a 14-day Trial and no subscription.`,
+    a: `ShowRecorder is free to download, and Free records all 18 USB Channels. Pro is a one-time purchase of ${PRO_PRICE_TEXT}, with a 14-day Trial and no subscription.`,
   },
 ];
 
@@ -57,6 +57,6 @@ export const X32_FAQS: readonly Faq[] = [
   },
   {
     q: "What does it cost?",
-    a: `ShowRecorder is free to download, and Free records all 32 USB Channels, with generic names on the files. Pro adds the names and colors from the mixer, and is a one-time purchase, at a launch price of ${PRO_PRICE_TEXT}, with a 14-day Trial and no subscription.`,
+    a: `ShowRecorder is free to download, and Free records all 32 USB Channels, with generic names on the files. Pro adds the names and colors from the mixer, and is a one-time purchase of ${PRO_PRICE_TEXT}, with a 14-day Trial and no subscription.`,
   },
 ];

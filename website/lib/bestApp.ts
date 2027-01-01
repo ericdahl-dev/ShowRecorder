@@ -52,7 +52,7 @@ export const APP_ROWS: readonly AppRow[] = [
     maker: "Eric Dahl",
     source: TESTED_HARDWARE_URL,
     extraSource: RESEARCH_URL,
-    price: `Free records every channel. Pro is a one-time in-app purchase, ${PRO_PRICE_TEXT} in the US at its launch price.`,
+    price: `Free records every channel. Pro is a one-time in-app purchase, ${PRO_PRICE_TEXT} in the US.`,
     perChannel: "Yes. One mono WAV file per channel, on the Free tier too.",
     inputs:
       "Every channel a class-compliant USB mixer sends. All 18 XR18 channels recorded on an iPhone (owner test, 2026-11-06) and verified on a Mac; a full-length show through a hub is still being tested.",
