@@ -184,8 +184,9 @@ final class TakeRepair {
                         if !written { allWritten = false }
                     }
                 }
-                // Not while either Take.json still has the mark: the Take is looked at again then (#1505).
-                if isCutOff, allWritten, skip.isEmpty { CutOffTake.evenLastWrite(of: done, in: copies.map(\.folder)) }
+                // Not while either Take.json still has the mark: the Take is looked at again then (#1505). Not only a cut-off Take's:
+                // filling the Device's end can leave a Drive with no Gap a write short of it (#1512).
+                if allWritten, skip.isEmpty { CutOffTake.evenLastWrite(of: done, in: copies.map(\.folder)) }
                 // Only once the Drive's Take.json no longer names the stand-ins, so a failed write never strands it (#879).
                 guard removesDevice, driveWritten, let device = copies.first(where: { $0.kind == .device }) else { return false }
                 try? FileManager.default.removeItem(at: device.folder)

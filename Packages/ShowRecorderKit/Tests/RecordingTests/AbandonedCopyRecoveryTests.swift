@@ -302,4 +302,71 @@ struct AbandonedCopyRecoveryTests {
         try metadata.write(to: deviceTake)
         #expect(finishNow().isEmpty)
     }
+
+    /// Counts the Device's Stems as they are opened, so only the second one fails.
+    private final class Opened: @unchecked Sendable {
+        private let lock = NSLock()
+        private var count = 0
+        func next() -> Int { lock.withLock { count += 1; return count } }
+    }
+
+    // #1512. Both writers fail in one Take: the Drive's first, then the Device's between two Stems of one write, so the
+    // Device's first Stem is one write longer than its second. The Drive is pulled before Stop: with it there, Repair at Stop
+    // evens the Device's Stems. Reached through the Recorder, not built by hand.
+    // `committed`: the Take is long enough for a header commit (every 2 s), and both fail on the write right after it. The
+    // Drive's Stems then end at the commit, as long as the Device's shortest one.
+    @Test("A Device write that failed between two Stems, after the Drive was pulled: both Copies end the same and pass the check", arguments: [44_100, 48_000, 88_200, 96_000], [false, true])
+    func deviceFailedBetweenStems(rate: Int, committed: Bool) async throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        try FileManager.default.createDirectory(at: drive, withIntermediateDirectories: true)
+        let drive = drive, block = 4_096, opened = Opened(), away = root.appending(path: "Drive away")
+        let atCommit = (rate * 2 + block - 1) / block
+        let driveWrites = committed ? atCommit : 2, deviceWrites = committed ? atCommit : 5
+        let first = Recorder(
+            deviceFolder: device, driveFolder: { DriveAccess(folder: drive) }, now: { RecordingTakeTests.showDay },
+            makeStem: { url, info, resume in
+                let writer = try StemWriter.open(url: url, info: info, resumingAt: resume)
+                if url.path.hasPrefix(drive.path) || url.path.hasPrefix(drive.resolvingSymlinksInPath().path) {
+                    return FailingStem(writer, healthyFrames: block * driveWrites)
+                }
+                return opened.next() == 2 ? FailingStem(writer, healthyFrames: block * deviceWrites) : writer
+            },
+            destinationCheckInterval: nil)
+        let audio = FakeAudioDevice(inputChannelCount: 2, sampleRate: Double(rate))
+        try first.getReady(audio)
+        try first.startTake()
+        try await deliver(block * deviceWrites, to: audio, first, block: block, sample: counting())
+        try FileManager.default.moveItem(at: drive, to: away)
+        try await deliver(block, from: block * deviceWrites, to: audio, first, block: block, sample: counting())
+        try await waitUntil { !first.isRecording }
+        try? await first.stopTake()
+        await first.waitForRepair()
+        first.standDown()
+
+        let stems = try TakeMetadata.read(fromTakeFolder: deviceTake).usbChannels.map(\.stemFile)
+        func frames(_ folder: URL) throws -> [Int] { try stems.map { Int(try StemFile.inspect(folder.appending(path: $0)).framesOnDisk) } }
+        let held = try frames(deviceTake)
+        // The state the issue describes: the Device's Stems end at different lengths.
+        try #require(held == [block * (deviceWrites + 1), block * deviceWrites], "the Device's Stems: \(held)")
+        try FileManager.default.moveItem(at: away, to: drive)
+        try #require(try frames(driveTake) == [block * driveWrites, block * driveWrites])
+        let driveGap = try #require(try TakeMetadata.read(fromTakeFolder: deviceTake).gaps.first { $0.copy == .drive })
+        try #require(driveGap.start == (committed ? block * atCommit : 0), "the Drive's last header commit: \(driveGap)")
+
+        let recorder = Recorder(deviceFolder: device, driveFolder: { DriveAccess(folder: drive) }, now: { RecordingTakeTests.showDay })
+        await recorder.recoverAbandonedCopies()
+        await recorder.waitForRepair()
+
+        let onDevice = try frames(deviceTake), onDrive = try frames(driveTake)
+        #expect(onDevice == onDrive, "Device \(onDevice), Drive \(onDrive)")
+        // Nothing the Device held is gone, and the Drive has it too.
+        for (index, stem) in stems.enumerated() {
+            let expected = (0..<held[index]).map { counting()($0, index) }
+            for folder in [deviceTake, driveTake] {
+                let kept = try StemWriter.readSamples(url: folder.appending(path: stem), frames: 0..<held[index]) == expected
+                #expect(kept, "Stem \(index + 1) in \(folder.path) lacks audio the Device held")
+            }
+        }
+        #expect(CopyCheck.verify(show: show, device: device, drive: drive) == .passed)
+    }
 }
