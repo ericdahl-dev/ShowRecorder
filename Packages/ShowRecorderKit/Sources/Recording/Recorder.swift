@@ -318,6 +318,8 @@ public final class Recorder {
         let access = driveFolder()
         let driveShow = access.map { $0.folder.appending(path: show.name, directoryHint: .isDirectory) }
             .flatMap { FileManager.default.fileExists(atPath: $0.path) ? $0 : nil }
+            // Another Drive's Show of the same name isn't this one (#1508). A Show.json that can't be read may be what the crash left.
+            .flatMap { (ShowFile.read(from: $0)?.startedAt ?? show.startedAt) == show.startedAt ? $0 : nil }
         guard let found = CutOffTake.finish(deviceShow: show.folder, driveShow: driveShow, lastTakeEndedAt: show.lastTakeEndedAt) else {
             access?.end()
             return
@@ -637,15 +639,15 @@ public final class Recorder {
         naming.replace(with: [:])
     }
 
-    /// Names USB Channel `usbChannel` (from 1). Works Ready or during a Take; nothing on disk changes until the
-    /// Take ends (ADR 0002), and a name that is empty or only whitespace is refused (returns false).
+    /// Names USB Channel `usbChannel` (from 1). Works Ready or during a Take; a name typed during a Take
+    /// goes on the Take's files and to the Drive's `Show.json` after it ends (ADR 0002, #1484), and a name that is empty or only whitespace is refused (returns false).
     @discardableResult
     public func setChannelName(_ name: String, forChannel usbChannel: Int) -> Bool {
         let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty else { return false }
         if !isRecording, !isFinishing, !isStarting { endIdleShow(at: now()) }
         naming.type(name, for: usbChannel)
-        currentShow?.setChannelNames(channelNames)
+        saveChannelNames()
         naming.persist(to: savedNames)
         return true
     }
@@ -657,7 +659,7 @@ public final class Recorder {
         guard let current = currentShow, let previous = Show.lastShow(before: current, in: deviceFolder),
               !previous.channelNames.isEmpty else { return nil }
         let count = naming.copy(previous.channelNames)
-        currentShow?.setChannelNames(channelNames)
+        saveChannelNames()
         naming.persist(to: savedNames)
         return count
     }
@@ -676,7 +678,15 @@ public final class Recorder {
     /// again. A Take that is running keeps the name it started with.
     public func clearChannelName(forChannel usbChannel: Int) {
         guard naming.clear(usbChannel) else { return }
-        currentShow?.setChannelNames(channelNames)
+        saveChannelNames()
+    }
+
+    /// Puts the typed names in the open Show's `Show.json`: in every Copy between Takes, only the Device's while a Take is
+    /// starting or running (#1484). The Drive may be slow and this is the main thread; Stop's finish writes the names to
+    /// it off the main thread (`writeShowEnd`). The Device's file is the one a relaunch reads, so the
+    /// name is there after a crash, unless a Drive joined after it was typed: the join writes the names the Take started with.
+    private func saveChannelNames() {
+        currentShow?.setChannelNames(channelNames, skipping: isRecording || isStarting ? [.drive] : [])
     }
 
     /// Deletes the Show folder `name` from the chosen Copies, for good. Refused during a Take and for the open

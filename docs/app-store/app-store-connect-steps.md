@@ -121,7 +121,7 @@ The campaigns (40 characters or fewer; the list is `APP_STORE_CAMPAIGNS`):
 | `site-guide-ah-avantis` | Allen & Heath Avantis recording guide, "Where ShowRecorder fits" |
 | `site-guide-taps` | Pre or post fader guide, "With ShowRecorder" |
 | `site-guide-best-app` | Best app for iPhone and iPad guide, after "Which app for which job" |
-| `price-deadline` | The banner at the top of every page until Pro's price goes up on January 1, 2027 |
+| `price-deadline` | The banner that ran at the top of every page until Pro's price went up on January 1, 2027 (gone since; kept for historical attribution) |
 
 **Posts and ads: the `utm_campaign` becomes the `ct`.** A post, reply, email or ad that links to the site carries `utm_source` and `utm_campaign` (see "Website links in posts" below; paid Facebook ads use `utm_source=facebook&utm_medium=paid&utm_campaign=fbad-<ad>`, in use: `fbad-xr18`, `fbad-church`, `fbad-x32`). When a visitor lands with a `utm_campaign` of 1 to 40 lowercase letters, digits or hyphens (for example `xr18-group-beta-1-2`), the site remembers it for the visit, and every App Store link on every page they open carries it as its `ct` instead of the placement's. App Analytics then counts downloads per post or ad, under the same name PostHog shows for the visit. Details (`website/lib/adCampaign.ts`):
 
