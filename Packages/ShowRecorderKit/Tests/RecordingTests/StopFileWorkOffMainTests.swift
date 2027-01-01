@@ -106,4 +106,38 @@ struct StopFileWorkOffMainTests {
         let file = try Data(contentsOf: device.appending(path: "2026-10-06 Show/Show.json"))
         #expect(String(decoding: file, as: UTF8.self).contains("Kick"), "Show.json has the name")
     }
+
+    @Test("A name typed during a Take reaches the Device's Show.json at once and the Drive's only when Stop writes it (#1484)")
+    func nameTypedDuringTakeSkipsDriveUntilStop() async throws {
+        let (recorder, _) = try recorder()
+        let copies = [device, drive].map { $0.appending(path: "2026-10-06 Show/Show.json") }
+        func text(_ file: URL) -> String { (try? Data(contentsOf: file)).map { String(decoding: $0, as: UTF8.self) } ?? "" }
+        let finishThreads = Mutex<[Bool]>([])
+        let real = recorder.finishShowFiles
+        recorder.finishShowFiles = { show, names, date, skipped in
+            finishThreads.withLock { $0.append(Thread.isMainThread) }
+            return real(show, names, date, skipped)
+        }
+
+        recorder.setChannelName("Kick", forChannel: 1)
+        recorder.setChannelName("Snare", forChannel: 1)
+        recorder.setChannelName("Bass", forChannel: 2)
+        recorder.clearChannelName(forChannel: 2)
+
+        #expect(recorder.channelNames == [1: "Snare"], "the screen has the names at once")
+        #expect(text(copies[0]).contains("Snare") && !text(copies[0]).contains("Kick") && !text(copies[0]).contains("Bass"),
+                "the Device's Show.json has the last names, so a crash doesn't lose them")
+        #expect(text(copies[1]).contains("startedAt"), "the Drive has its Show.json")
+        #expect(!text(copies[1]).contains("Kick") && !text(copies[1]).contains("Snare") && !text(copies[1]).contains("Bass"),
+                "the Drive isn't written on the main thread during the Take")
+
+        try await recorder.stopTake()
+
+        #expect(finishThreads.withLock { $0 } == [false], "Stop wrote the Show once, off the main thread")
+        #expect(recorder.currentShow?.channelNames == [1: "Snare"])
+        for file in copies {
+            #expect(text(file).contains("Snare") && !text(file).contains("Kick") && !text(file).contains("Bass"),
+                    "every Copy has the last names after Stop")
+        }
+    }
 }

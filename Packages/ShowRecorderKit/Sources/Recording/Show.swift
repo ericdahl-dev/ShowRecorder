@@ -120,7 +120,7 @@ public struct Show: Sendable, Equatable {
         for kind in DestinationKind.allCases where !skipped.contains(kind) { if let copy = copies[kind] { try? file.write(to: copy.folder) } }
     }
 
-    /// Adopts `names` for later Takes without rewriting the files (they were written when the names were typed).
+    /// Adopts `names` for later Takes without rewriting the files (the Device's was written when the names were typed; the Drive's is written at Stop).
     mutating func keepChannelNames(_ names: [Int: String]) { channelNames = names }
 
     /// Keeps the typed channel names in `Show.json` in every Copy but `skipped`. A Copy that can't be written is skipped.
