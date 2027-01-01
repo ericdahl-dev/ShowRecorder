@@ -237,6 +237,98 @@ struct LateDriveTests {
         #expect(try cut.isWhole(driveTake, frames: rate, channels: [1, 1]))
     }
 
+    /// Every file under `folder`, by its path there: its bytes and when it was last written.
+    func files(under folder: URL) throws -> [String: [AnyHashable]] {
+        try FileManager.default.subpathsOfDirectory(atPath: folder.path).reduce(into: [:]) { files, path in
+            let url = folder.appending(path: path)
+            let attributes = try FileManager.default.attributesOfItem(atPath: url.path)
+            guard attributes[.type] as? FileAttributeType == .typeRegular else { return }
+            let written = try #require(attributes[.modificationDate] as? Date)
+            files[path] = [AnyHashable(try Data(contentsOf: url)), AnyHashable(written)]
+        }
+    }
+
+    /// Takes the Show's own Drive away, to the folder returned, and puts another Drive in its place: its Show has the same name
+    /// but began a day earlier, with one Take, number `number`, and its own reports.
+    func swapInAnotherDrive(_ show: Show, take number: Int) throws -> URL {
+        let right = cut.root.appending(path: "Right Drive")
+        try FileManager.default.moveItem(at: cut.drive, to: right)
+        let other = cut.drive.appending(path: show.name)
+        try FileManager.default.createDirectory(at: other, withIntermediateDirectories: true)
+        let otherTake = other.appending(path: TakeMetadata.name(take: number))
+        try FileManager.default.copyItem(at: right.appending(path: "\(show.name)/Take 01"), to: otherTake)
+        let began = show.startedAt.addingTimeInterval(-86_400)
+        var metadata = try take(otherTake)
+        metadata.take = number
+        metadata.startedAt = began
+        try metadata.write(to: otherTake)
+        let file = ShowFile(
+            name: show.name, startedAt: began, endedAt: began.addingTimeInterval(3_600), venue: "Another room",
+            lastTakeEndedAt: began.addingTimeInterval(60), driveCopyWritten: true, takes: number)
+        try file.write(to: other)
+        for name in ["Report.html", "Channels.csv", "\(show.name).RPP"] {
+            try Data("another Show's \(name)".utf8).write(to: other.appending(path: name))
+        }
+        return right
+    }
+
+    @Test("Another Drive's Show of the same name is left as it was, whether or not it has a Take of the same number; the right Drive is still looked at (#1508)", arguments: [1, 2])
+    func anotherDrivesShow(otherTake: Int) async throws {
+        let rate = 48_000
+        let (show, folders) = try cut.cutOffTake(rate: rate, device: [rate, rate], drive: [rate, rate / 2])
+        let right = try swapInAnotherDrive(show, take: otherTake)
+        let before = try files(under: cut.drive)
+        let plug = Plug(folder: cut.drive)
+        plug.connect()
+        let recorder = await launch(plug)
+        #expect(try files(under: cut.drive) == before)
+        #expect(ShowFile.read(from: show.folder)?.lastTakeEndedAt == RecordingTakeTests.showDay.addingTimeInterval(1), "the Take is finished on the Device")
+
+        try FileManager.default.moveItem(at: cut.drive, to: cut.root.appending(path: "Another Drive"))
+        try FileManager.default.moveItem(at: right, to: cut.drive)
+        await connect(plug, recorder)
+        #expect(recorder.copies[.drive] == .repaired)
+        for folder in folders.values { #expect(try cut.isWhole(folder, frames: rate, channels: [1, 1])) }
+    }
+
+    @Test("A Drive only Take, with nothing on the Device, isn't taken for the Take of its number in another Drive's Show of the same name (#1508)")
+    func anotherDrivesShowDriveOnly() async throws {
+        let rate = 48_000
+        let (show, folders) = try cut.cutOffTake(rate: rate, device: [], drive: [rate, rate / 2], channels: [1, 1])
+        try FileManager.default.removeItem(at: try #require(folders[.device]).appending(path: "Take.json"))
+        _ = try swapInAnotherDrive(show, take: 1)
+        let before = try files(under: cut.drive)
+        let plug = Plug(folder: cut.drive)
+        plug.connect()
+        _ = await launch(plug)
+        #expect(try files(under: cut.drive) == before)
+        let onDevice = try #require(ShowFile.read(from: show.folder))
+        #expect(onDevice.lastTakeEndedAt == nil, "the Take still waits for its own Drive")
+    }
+
+    enum DriveShowFile: CaseIterable { case whole, missing, unreadable }
+
+    @Test("The Show's own Drive gets its Show.json, report and Repair at launch, also when its Show.json is missing or can't be read (#1508)", arguments: DriveShowFile.allCases)
+    func rightDrivesShowFile(state: DriveShowFile) async throws {
+        let rate = 48_000
+        let (show, folders) = try cut.cutOffTake(rate: rate, device: [rate, rate], drive: [rate, rate / 2])
+        let driveShow = cut.drive.appending(path: show.name), file = driveShow.appending(path: ShowFile.fileName)
+        switch state {
+        case .whole: break
+        case .missing: try FileManager.default.removeItem(at: file)
+        case .unreadable: try Data("{".utf8).write(to: file)
+        }
+        let plug = Plug(folder: cut.drive)
+        plug.connect()
+        let recorder = await launch(plug)
+        #expect(recorder.copies[.drive] == .repaired)
+        for folder in folders.values { #expect(try cut.isWhole(folder, frames: rate, channels: [1, 1])) }
+        let onDrive = try #require(ShowFile.read(from: driveShow))
+        #expect(onDrive.lastTakeEndedAt == RecordingTakeTests.showDay.addingTimeInterval(1))
+        #expect(onDrive == ShowFile.read(from: show.folder))
+        #expect(FileManager.default.fileExists(atPath: driveShow.appending(path: "Report.html").path))
+    }
+
     @Test("A Drive pulled again before its Repair is done is finished at the next connection", arguments: [DestinationKind.device, .drive])
     func pulledAgain(short: DestinationKind) async throws {
         let rate = 48_000
