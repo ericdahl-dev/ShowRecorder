@@ -20,7 +20,7 @@ const OFFERS = [
     name: "Pro",
     price: PRO_PRICE,
     priceCurrency: "USD",
-    description: "One-time in-app purchase at a launch price, with a 14-day Trial, no subscription. Adds names from the mixer, a second Copy on a Drive, the Show report and Reaper project.",
+    description: "One-time in-app purchase, with a 14-day Trial, no subscription. Adds names from the mixer, a second Copy on a Drive, the Show report and Reaper project.",
   },
 ];
 

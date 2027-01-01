@@ -1,6 +1,5 @@
 import { GetBand } from "@/components/GetBand";
 import { SitePage } from "@/components/SitePage";
-import { PriceText } from "@/components/PriceText";
 import { AS_OF, COMPARE_FAQS, PRODUCTS, ROWS } from "@/lib/compare";
 import { pageMetadata } from "@/lib/metadata";
 import { faqPageJsonLd, jsonLdScript } from "@/lib/structuredData";
@@ -64,7 +63,7 @@ export default function ComparePage() {
                     </th>
                     {PRODUCTS.map((p) => (
                       <td key={p.id} role="cell" data-product={p.name}>
-                        <PriceText text={row.cells[p.id]} />
+                        {row.cells[p.id]}
                       </td>
                     ))}
                   </tr>
@@ -102,9 +101,7 @@ export default function ComparePage() {
             {COMPARE_FAQS.map((f) => (
               <div className="faq__item" key={f.q}>
                 <h3>{f.q}</h3>
-                <p>
-                  <PriceText text={f.a} />
-                </p>
+                <p>{f.a}</p>
               </div>
             ))}
           </div>
